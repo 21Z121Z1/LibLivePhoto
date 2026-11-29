@@ -4,9 +4,11 @@ use crate::isobmff::{parse_meta_box, scan_top_level_boxes, EXIF, META};
 const JPEG_CONTEXT: &str = "JPEG EXIF";
 const TIFF_CONTEXT: &str = "TIFF EXIF";
 const EXIF_APP1_SIGNATURE: &[u8] = b"Exif\0\0";
+const XMP_TAG: u16 = 0x02bc;
 const EXIF_IFD_POINTER_TAG: u16 = 0x8769;
 const MAKER_NOTE_TAG: u16 = 0x927c;
 const USER_COMMENT_TAG: u16 = 0x9286;
+const TYPE_BYTE: u16 = 1;
 const TYPE_LONG: u16 = 4;
 const TYPE_UNDEFINED: u16 = 7;
 
@@ -543,6 +545,88 @@ pub fn exif_user_comment(tiff: &[u8]) -> Result<Option<Vec<u8>>> {
     Ok(Some(value))
 }
 
+/// Read the IFD0 Tag 700 (`0x02BC`) embedded XMP payload, if present.
+pub fn exif_xmp(tiff: &[u8]) -> Result<Option<Vec<u8>>> {
+    let (order, ifd0_offset) = tiff_header(tiff)?;
+    let ifd0 = parse_ifd(tiff, ifd0_offset, order, "TIFF IFD0")?;
+    let entries = ifd0
+        .entries
+        .iter()
+        .filter(|entry| entry_tag(entry, order) == XMP_TAG)
+        .collect::<Vec<_>>();
+    let Some(entry) = entries.first() else {
+        return Ok(None);
+    };
+    if entries.len() != 1 {
+        return Err(invalid(TIFF_CONTEXT, "IFD0 has multiple XMP entries"));
+    }
+    let field_type = order.read_u16(&entry[2..4]);
+    if !matches!(field_type, TYPE_BYTE | 2 | TYPE_UNDEFINED) {
+        return Err(invalid(TIFF_CONTEXT, "IFD0 XMP entry has unsupported type"));
+    }
+    let count = usize::try_from(order.read_u32(&entry[4..8]))
+        .map_err(|_| FormatError::overflow("IFD0 XMP length"))?;
+    let value = if count <= 4 {
+        entry[8..8 + count].to_vec()
+    } else {
+        let offset = usize::try_from(order.read_u32(&entry[8..12]))
+            .map_err(|_| FormatError::overflow("IFD0 XMP offset"))?;
+        read_slice(tiff, offset, count, "TIFF IFD0 XMP")?.to_vec()
+    };
+    Ok(Some(value))
+}
+
+/// Replace or strip IFD0 Tag 700 (`0x02BC`) embedded XMP while preserving every other
+/// TIFF entry byte-for-byte. Returns `Ok(None)` when IFD0 does not contain Tag 700.
+pub fn replace_exif_xmp(tiff: &[u8], xmp: Option<&[u8]>) -> Result<Option<Vec<u8>>> {
+    let (order, ifd0_offset) = tiff_header(tiff)?;
+    let ifd0 = parse_ifd(tiff, ifd0_offset, order, "TIFF IFD0")?;
+    let xmp_count = ifd0
+        .entries
+        .iter()
+        .filter(|entry| entry_tag(entry, order) == XMP_TAG)
+        .count();
+    if xmp_count == 0 {
+        return Ok(None);
+    }
+    if xmp_count > 1 {
+        return Err(invalid(TIFF_CONTEXT, "IFD0 has multiple XMP entries"));
+    }
+    let mut output = tiff.to_vec();
+    let mut entries = ifd0
+        .entries
+        .into_iter()
+        .filter(|entry| entry_tag(entry, order) != XMP_TAG)
+        .collect::<Vec<_>>();
+    if let Some(payload) = xmp.filter(|p| !p.is_empty()) {
+        let count = u32::try_from(payload.len())
+            .map_err(|_| FormatError::overflow("replacement IFD0 XMP length"))?;
+        if payload.len() <= 4 {
+            let mut inline = [0u8; 4];
+            inline[..payload.len()].copy_from_slice(payload);
+            let val = order.read_u32(&inline);
+            entries.push(make_entry(order, XMP_TAG, TYPE_BYTE, count, val));
+        } else {
+            append_even_padding(&mut output);
+            let offset = u32_offset(output.len(), "replacement IFD0 XMP offset")?;
+            output.extend_from_slice(payload);
+            entries.push(make_entry(order, XMP_TAG, TYPE_BYTE, count, offset));
+        }
+        entries.sort_by_key(|entry| entry_tag(entry, order));
+    }
+    append_even_padding(&mut output);
+    let new_ifd0_offset = append_ifd(
+        &mut output,
+        order,
+        &Ifd {
+            entries,
+            next_ifd: ifd0.next_ifd,
+        },
+    )?;
+    order.write_u32_at(&mut output, 4, new_ifd0_offset)?;
+    Ok(Some(output))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -676,5 +760,45 @@ mod tests {
             jpeg_exif_tiff(&jpeg).unwrap().as_deref(),
             Some(tiff.as_slice())
         );
+    }
+
+    #[test]
+    fn replaces_and_strips_ifd0_xmp_tag_700_without_touching_unrelated_tags() {
+        let no_xmp = tiff_with_opaque_vendor_entry();
+        assert_eq!(exif_xmp(&no_xmp).unwrap(), None);
+        assert_eq!(replace_exif_xmp(&no_xmp, Some(b"<xmp/>")).unwrap(), None);
+
+        let order = ByteOrder::Little;
+        let old_xmp = b"<x:xmpmeta>old</x:xmpmeta>";
+        let mut tiff = b"II".to_vec();
+        order.write_u16(42, &mut tiff);
+        order.write_u32(8, &mut tiff);
+        let xmp_offset = 8 + 2 + 12 + 4;
+        let ifd0 = Ifd {
+            entries: vec![make_entry(
+                order,
+                XMP_TAG,
+                TYPE_BYTE,
+                old_xmp.len() as u32,
+                xmp_offset as u32,
+            )],
+            next_ifd: 0,
+        };
+        append_ifd(&mut tiff, order, &ifd0).unwrap();
+        tiff.extend_from_slice(old_xmp);
+        assert_eq!(
+            exif_xmp(&tiff).unwrap().as_deref(),
+            Some(old_xmp.as_slice())
+        );
+
+        let new_xmp = b"<x:xmpmeta>synced</x:xmpmeta>";
+        let synced = replace_exif_xmp(&tiff, Some(new_xmp)).unwrap().unwrap();
+        assert_eq!(
+            exif_xmp(&synced).unwrap().as_deref(),
+            Some(new_xmp.as_slice())
+        );
+
+        let stripped = replace_exif_xmp(&synced, None).unwrap().unwrap();
+        assert_eq!(exif_xmp(&stripped).unwrap(), None);
     }
 }

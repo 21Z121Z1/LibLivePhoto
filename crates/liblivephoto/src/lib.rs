@@ -8,6 +8,9 @@ mod capabilities;
 mod consumer_case;
 mod conversion;
 mod error;
+#[cfg(feature = "experimental-vendors")]
+#[path = "vendor/vivo.rs"]
+pub mod experimental_vivo;
 mod facade;
 mod heif;
 mod heif_io;
@@ -45,7 +48,7 @@ pub use facade::{
 };
 pub use live_photo_mov::{LivePhotoMovieError, LivePhotoMovieResult};
 pub use live_photo_still::{LivePhotoStillError, LivePhotoStillResult};
-pub use model::ByteRange;
+pub use model::{ByteRange, VivoXmpMetadata};
 
 pub(crate) use android::parse_android_motion_photo;
 pub(crate) use live_photo_mov::{

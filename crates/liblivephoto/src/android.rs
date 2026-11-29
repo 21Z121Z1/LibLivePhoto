@@ -10,6 +10,7 @@ use crate::error::{MotionPhotoError, Result};
 use crate::heif::{is_heif_mime, resolve_heif_motion_photo_ranges};
 use crate::model::{
     ByteRange, MotionPhotoAsset, MotionPhotoItem, MotionPhotoSourceKind, PresentationSource,
+    VivoXmpMetadata,
 };
 use crate::scanner::is_ftyp_box_start;
 
@@ -24,6 +25,7 @@ pub(crate) struct ParsedXmp {
     pub(crate) presentation_timestamp_us: Option<i64>,
     pub(crate) legacy_micro_video_offset: Option<i64>,
     pub(crate) items: Vec<MotionPhotoItem>,
+    pub(crate) vivo_xmp: VivoXmpMetadata,
 }
 
 fn find_bytes(haystack: &[u8], needle: &[u8], start: usize) -> Option<usize> {
@@ -93,6 +95,7 @@ fn canonical_name(
         "http://ns.google.com/photos/1.0/camera/" => "Camera",
         "http://ns.google.com/photos/1.0/container/" => "Container",
         "http://ns.google.com/photos/1.0/container/item/" => "Item",
+        "http://ns.vivo.com/photos/1.0/camera/" => "VCamera",
         "http://www.w3.org/1999/02/22-rdf-syntax-ns#" => "rdf",
         _ => return None,
     };
@@ -181,6 +184,15 @@ fn parse_description(parsed: &mut ParsedXmp, attrs: &BTreeMap<String, String>) {
         attrs,
         &["Camera:MicroVideoOffset", "GCamera:MicroVideoOffset"],
     );
+    if let Some(version) = first_i64(attrs, &["VCamera:VMotionPhotoVersion"]) {
+        parsed.vivo_xmp.motion_photo_version = Some(version);
+    }
+    if let Some(source) = first_i64(attrs, &["VCamera:VMotionPhotoSource"]) {
+        parsed.vivo_xmp.motion_photo_source = Some(source);
+    }
+    if let Some(kit) = bounded_string(attrs.get("VCamera:VMediaKitVersion")) {
+        parsed.vivo_xmp.media_kit_version = Some(kit);
+    }
 }
 
 fn parse_item(
@@ -431,6 +443,7 @@ pub fn parse_android_motion_photo(data: &[u8]) -> Result<Option<MotionPhotoAsset
             ranges
         };
 
+    let vivo_xmp = (!description.vivo_xmp.is_empty()).then_some(description.vivo_xmp);
     Ok(Some(MotionPhotoAsset {
         source_kind,
         items,
@@ -439,6 +452,7 @@ pub fn parse_android_motion_photo(data: &[u8]) -> Result<Option<MotionPhotoAsset
         presentation_timestamp_us: description.presentation_timestamp_us,
         presentation_source: timestamp_source,
         vendor_metadata: None,
+        vivo_xmp,
     }))
 }
 

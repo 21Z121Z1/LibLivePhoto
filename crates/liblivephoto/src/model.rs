@@ -75,6 +75,21 @@ impl PresentationSource {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+pub struct VivoXmpMetadata {
+    pub motion_photo_version: Option<i64>,
+    pub motion_photo_source: Option<i64>,
+    pub media_kit_version: Option<String>,
+}
+
+impl VivoXmpMetadata {
+    pub fn is_empty(&self) -> bool {
+        self.motion_photo_version.is_none()
+            && self.motion_photo_source.is_none()
+            && self.media_kit_version.is_none()
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct MotionPhotoAsset {
     pub source_kind: MotionPhotoSourceKind,
@@ -84,6 +99,7 @@ pub struct MotionPhotoAsset {
     pub presentation_timestamp_us: Option<i64>,
     pub presentation_source: Option<PresentationSource>,
     pub vendor_metadata: Option<OppoMetadata>,
+    pub vivo_xmp: Option<VivoXmpMetadata>,
 }
 
 #[derive(Debug, Clone, PartialEq)]

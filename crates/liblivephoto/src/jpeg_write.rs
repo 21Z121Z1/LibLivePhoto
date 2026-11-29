@@ -13,6 +13,7 @@ use std::ops::Range;
 type Result<T> = std::result::Result<T, Error>;
 const XMP: &[u8] = b"http://ns.adobe.com/xap/1.0/\0";
 const CAMERA: &str = "http://ns.google.com/photos/1.0/camera/";
+const VIVO_CAMERA: &str = "http://ns.vivo.com/photos/1.0/camera/";
 const CONTAINER: &str = "http://ns.google.com/photos/1.0/container/";
 const RDF: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
 fn motion_property(local: &str) -> bool {
@@ -25,6 +26,12 @@ fn motion_property(local: &str) -> bool {
             | "MicroVideoVersion"
             | "MicroVideoOffset"
             | "MicroVideoPresentationTimestampUs"
+    )
+}
+fn vivo_motion_property(local: &str) -> bool {
+    matches!(
+        local,
+        "VMotionPhotoVersion" | "VMotionPhotoSource" | "VMediaKitVersion"
     )
 }
 
@@ -90,8 +97,10 @@ fn retain_attributes(e: &BytesStart<'_>, reader: &NsReader<&[u8]>) -> Result<Byt
     for a in e.attributes() {
         let a = a.map_err(|_| Error::InvalidStill)?;
         let (ns, local) = reader.resolver().resolve_attribute(a.key);
-        if matches!(ns,ResolveResult::Bound(n) if n.as_ref()==CAMERA)
-            && motion_property(local.as_ref())
+        if (matches!(ns,ResolveResult::Bound(n) if n.as_ref()==CAMERA)
+            && motion_property(local.as_ref()))
+            || (matches!(ns,ResolveResult::Bound(n) if n.as_ref()==VIVO_CAMERA)
+                && vivo_motion_property(local.as_ref()))
         {
             continue;
         }
@@ -123,6 +132,8 @@ pub(crate) fn rewrite_packet(packet: &[u8], description: &str) -> Result<Vec<u8>
                 if is_ns(&reader, s.name(), CONTAINER, "Directory")
                     || (matches!(ns,ResolveResult::Bound(n) if n.as_ref()==CAMERA)
                         && motion_property(local.as_ref()))
+                    || (matches!(ns,ResolveResult::Bound(n) if n.as_ref()==VIVO_CAMERA)
+                        && vivo_motion_property(local.as_ref()))
                 {
                     skip = 1;
                     continue;
@@ -137,6 +148,8 @@ pub(crate) fn rewrite_packet(packet: &[u8], description: &str) -> Result<Vec<u8>
                 if is_ns(&reader, s.name(), CONTAINER, "Directory")
                     || (matches!(ns,ResolveResult::Bound(n) if n.as_ref()==CAMERA)
                         && motion_property(local.as_ref()))
+                    || (matches!(ns,ResolveResult::Bound(n) if n.as_ref()==VIVO_CAMERA)
+                        && vivo_motion_property(local.as_ref()))
                 {
                     continue;
                 }
@@ -295,6 +308,35 @@ fn splice(jpeg: &[u8], change: Range<usize>, bytes: &[u8]) -> Result<Vec<u8>> {
     Ok(output)
 }
 
+fn sync_exif_xmp(jpeg: Vec<u8>, raw_xmp: &[u8]) -> Result<Vec<u8>> {
+    let found: Vec<_> = segments(&jpeg)?
+        .into_iter()
+        .filter(|(m, _, p)| *m == 225 && jpeg[p.clone()].starts_with(b"Exif\0\0"))
+        .collect();
+    if found.len() != 1 {
+        return Ok(jpeg);
+    }
+    let (_, seg_range, payload_range) = &found[0];
+    let tiff = &jpeg[payload_range.start + 6..payload_range.end];
+    if !matches!(liblivephoto_format::exif_xmp(tiff), Ok(Some(_))) {
+        return Ok(jpeg);
+    }
+    // Sync Tag 700 when the updated EXIF fits inside the 64 KiB APP1 limit;
+    // otherwise strip the stale Tag 700 entry so consumers never read outdated XMP.
+    let updated_tiff = match liblivephoto_format::replace_exif_xmp(tiff, Some(raw_xmp)) {
+        Ok(Some(synced)) if synced.len() + 6 <= 65533 => Some(synced),
+        _ => match liblivephoto_format::replace_exif_xmp(tiff, None) {
+            Ok(Some(stripped)) if stripped.len() + 6 <= 65533 => Some(stripped),
+            _ => None,
+        },
+    };
+    let Some(new_tiff) = updated_tiff else {
+        return Ok(jpeg);
+    };
+    let payload = [b"Exif\0\0".as_slice(), new_tiff.as_slice()].concat();
+    splice(&jpeg, seg_range.clone(), &app1(&payload)?)
+}
+
 pub(crate) fn write_xmp(jpeg: &[u8], description: &str) -> Result<Vec<u8>> {
     let found: Vec<_> = segments(jpeg)?
         .into_iter()
@@ -303,7 +345,7 @@ pub(crate) fn write_xmp(jpeg: &[u8], description: &str) -> Result<Vec<u8>> {
     if found.len() > 1 {
         return Err(Error::InvalidStill);
     }
-    let (change, packet) = if let Some((_, s, p)) = found.first() {
+    let (change, raw_packet) = if let Some((_, s, p)) = found.first() {
         (
             s.clone(),
             rewrite_packet(&jpeg[p.start + XMP.len()..p.end], description)?,
@@ -311,8 +353,9 @@ pub(crate) fn write_xmp(jpeg: &[u8], description: &str) -> Result<Vec<u8>> {
     } else {
         (2..2,format!("<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"{RDF}\">{description}</rdf:RDF></x:xmpmeta>").into_bytes())
     };
-    let packet = app1(&[XMP, packet.as_slice()].concat())?;
-    splice(jpeg, change, &packet)
+    let packet = app1(&[XMP, raw_packet.as_slice()].concat())?;
+    let output = splice(jpeg, change, &packet)?;
+    sync_exif_xmp(output, &raw_packet)
 }
 
 pub(crate) fn read_xmp(jpeg: &[u8]) -> Result<Option<&[u8]>> {
@@ -382,13 +425,37 @@ pub(crate) fn android_description(
     time: Option<MediaTime>,
     items: &[(String, String, u64)],
 ) -> Result<String> {
+    android_description_with_vivo(video_len, mime, video_mime, time, items, None)
+}
+
+pub(crate) fn android_description_with_vivo(
+    video_len: usize,
+    mime: &str,
+    video_mime: &str,
+    time: Option<MediaTime>,
+    items: &[(String, String, u64)],
+    vivo: Option<&crate::VivoXmpMetadata>,
+) -> Result<String> {
     let us = time
         .map(|t| t.rescale_exact(1_000_000).ok_or(Error::InvalidPresentation))
         .transpose()?
         .map_or(-1, |t| t.value);
     let esc = |s: &str| quick_xml::escape::escape(s).into_owned();
     let padding = if mime == "image/jpeg" { 0 } else { 8 };
-    let mut d=format!("<rdf:Description xmlns:rdf=\"{RDF}\" xmlns:Camera=\"{CAMERA}\" xmlns:Container=\"{CONTAINER}\" xmlns:Item=\"http://ns.google.com/photos/1.0/container/item/\" Camera:MotionPhoto=\"1\" Camera:MotionPhotoVersion=\"1\" Camera:MotionPhotoPresentationTimestampUs=\"{us}\"><Container:Directory><rdf:Seq><rdf:li rdf:parseType=\"Resource\"><Container:Item Item:Mime=\"{}\" Item:Semantic=\"Primary\" Item:Length=\"0\" Item:Padding=\"{padding}\"/></rdf:li>",esc(mime));
+    let mut vivo_attrs = String::new();
+    if let Some(vivo) = vivo.filter(|v| !v.is_empty()) {
+        vivo_attrs.push_str(&format!(" xmlns:VCamera=\"{VIVO_CAMERA}\""));
+        if let Some(ver) = vivo.motion_photo_version {
+            vivo_attrs.push_str(&format!(" VCamera:VMotionPhotoVersion=\"{ver}\""));
+        }
+        if let Some(src) = vivo.motion_photo_source {
+            vivo_attrs.push_str(&format!(" VCamera:VMotionPhotoSource=\"{src}\""));
+        }
+        if let Some(ref kit) = vivo.media_kit_version {
+            vivo_attrs.push_str(&format!(" VCamera:VMediaKitVersion=\"{}\"", esc(kit)));
+        }
+    }
+    let mut d=format!("<rdf:Description xmlns:rdf=\"{RDF}\" xmlns:Camera=\"{CAMERA}\" xmlns:Container=\"{CONTAINER}\" xmlns:Item=\"http://ns.google.com/photos/1.0/container/item/\"{vivo_attrs} Camera:MotionPhoto=\"1\" Camera:MotionPhotoVersion=\"1\" Camera:MotionPhotoPresentationTimestampUs=\"{us}\"><Container:Directory><rdf:Seq><rdf:li rdf:parseType=\"Resource\"><Container:Item Item:Mime=\"{}\" Item:Semantic=\"Primary\" Item:Length=\"0\" Item:Padding=\"{padding}\"/></rdf:li>",esc(mime));
     for (mime, semantic, len) in items {
         d.push_str(&format!("<rdf:li rdf:parseType=\"Resource\"><Container:Item Item:Mime=\"{}\" Item:Semantic=\"{}\" Item:Length=\"{len}\"/></rdf:li>",esc(mime),esc(semantic)));
     }

@@ -10,6 +10,10 @@ readme = "../../README.md"
 # This test reads the repository-level external fixture manifest.
 exclude = ["tests/fixtures.rs", "tests/public_samples.rs"]
 
+[[example]]
+name = "vivo_pair"
+required-features = ["experimental-vendors"]
+
 [dependencies]
 quick-xml = "0.42"
 serde_json = "1.0"

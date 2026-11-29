@@ -261,6 +261,7 @@ pub fn parse_oppo_fallback(data: &[u8]) -> Result<Option<MotionPhotoAsset>> {
         presentation_timestamp_us: selected_presentation,
         presentation_source: selected_source,
         vendor_metadata: Some(metadata),
+        vivo_xmp: None,
     }))
 }
 
@@ -295,6 +296,7 @@ pub fn enrich_oppo_asset(data: &[u8], asset: MotionPhotoAsset) -> Result<MotionP
         presentation_timestamp_us: selected_presentation,
         presentation_source: selected_source,
         vendor_metadata: Some(metadata),
+        vivo_xmp: asset.vivo_xmp,
     })
 }
 

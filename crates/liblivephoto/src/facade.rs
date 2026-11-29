@@ -842,6 +842,13 @@ impl<'a> MotionPhoto<'a> {
     pub fn diagnostics(&self) -> &[Diagnostic] {
         &self.diagnostics
     }
+    /// Preserved vivo `http://ns.vivo.com/photos/1.0/camera/` (`VCamera:*`) XMP fields,
+    /// if present on an Android 1.0 single-file Motion Photo.
+    pub fn vivo_xmp(&self) -> Option<&crate::VivoXmpMetadata> {
+        self.android_asset
+            .as_ref()
+            .and_then(|asset| asset.vivo_xmp.as_ref())
+    }
     pub(crate) fn has_auxiliary_directory(&self) -> bool {
         self.android_asset.as_ref().is_some_and(|a| {
             a.items.iter().any(|i| {
