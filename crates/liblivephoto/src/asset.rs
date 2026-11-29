@@ -1,9 +1,11 @@
 //! Vendor-neutral descriptions. Resources and tracks occupy different levels.
 
 use crate::ByteRange;
+use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MediaTime {
+    #[serde(with = "crate::json::decimal_i64")]
     pub value: i64,
     pub timescale: u32,
 }
@@ -37,16 +39,18 @@ impl MediaTime {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
+#[serde(rename_all = "snake_case")]
 pub enum PhysicalLayout {
     PairedFiles,
     AppendedResources,
     BmffVideoBox,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
+#[serde(rename_all = "snake_case")]
 pub enum AssetFormat {
     AppleLivePhoto,
     AndroidMotionPhoto,
@@ -54,8 +58,9 @@ pub enum AssetFormat {
     Unspecified,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
+#[serde(rename_all = "snake_case")]
 pub enum VendorDialect {
     Apple,
     AndroidStandard,
@@ -65,8 +70,9 @@ pub enum VendorDialect {
     Unknown,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
+#[serde(rename_all = "snake_case")]
 pub enum ContainerKind {
     Jpeg,
     Heif,
@@ -75,7 +81,8 @@ pub enum ContainerKind {
     Opaque,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
 pub enum EvidenceKind {
     Declared,
     Observed,
@@ -83,7 +90,7 @@ pub enum EvidenceKind {
     Inferred,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct Provenance {
     pub kind: EvidenceKind,
     pub evidence: String,
@@ -110,14 +117,16 @@ impl Provenance {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct Source {
     pub index: usize,
+    #[serde(with = "crate::json::decimal_u64")]
     pub byte_length: u64,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
+#[serde(rename_all = "snake_case")]
 pub enum ResourceRole {
     PrimaryStill,
     PrimaryMotionVideo,
@@ -133,10 +142,11 @@ pub enum ResourceRole {
     Unknown,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ResourceId(pub usize);
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
 pub enum RelationshipKind {
     AuxiliaryTo,
     Substitutes,
@@ -144,13 +154,13 @@ pub enum RelationshipKind {
     SharedData,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct ResourceRelationship {
     pub kind: RelationshipKind,
     pub target: ResourceId,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct Resource {
     pub id: ResourceId,
     pub role: ResourceRole,
@@ -166,8 +176,9 @@ pub struct Resource {
     pub provenance: Provenance,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
+#[serde(rename_all = "snake_case")]
 pub enum TrackKind {
     Video,
     Audio,
@@ -175,22 +186,24 @@ pub enum TrackKind {
     Unknown,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct Edit {
+    #[serde(with = "crate::json::decimal_u64")]
     pub movie_duration: u64,
+    #[serde(with = "crate::json::decimal_i64")]
     pub media_start: i64,
     pub rate_integer: i16,
     pub rate_fraction: i16,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct TrackRelationship {
     pub kind: RelationshipKind,
     /// A tkhd identifier in the same MediaContainer.
     pub target_track_id: u32,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct Track {
     /// The tkhd track identifier. It is distinct from track order and resource identity.
     pub id: u32,
@@ -200,6 +213,7 @@ pub struct Track {
     pub handler: [u8; 4],
     pub sample_entries: Vec<[u8; 4]>,
     pub timescale: u32,
+    #[serde(with = "crate::json::decimal_u64")]
     pub duration: u64,
     pub edits: Vec<Edit>,
     pub relationship: Option<TrackRelationship>,
@@ -207,7 +221,7 @@ pub struct Track {
     pub provenance: Provenance,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct MediaContainer {
     pub resource: ResourceId,
     pub kind: ContainerKind,
@@ -215,7 +229,8 @@ pub struct MediaContainer {
     pub tracks: Vec<Track>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
 pub enum TimeSource {
     Xmp,
     AppleTimedMetadata,
@@ -223,18 +238,18 @@ pub enum TimeSource {
     Caller,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Presentation {
     pub time: MediaTime,
     pub source: TimeSource,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Default)]
 pub struct PairingMetadata {
     pub identifier: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct MotionAsset {
     pub layout: PhysicalLayout,
     pub format: AssetFormat,
@@ -249,8 +264,9 @@ pub struct MotionAsset {
     pub containers: Vec<MediaContainer>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
+#[serde(rename_all = "snake_case")]
 pub enum Diagnostic {
     /// The declared time is outside mvhd duration. Sample timestamp semantics
     /// and original consumer behavior require separate evidence.
@@ -270,8 +286,9 @@ pub enum Diagnostic {
     },
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
+#[serde(rename_all = "snake_case")]
 pub enum ValidationCheck {
     ResourceRanges,
     StillContainer,
@@ -282,7 +299,7 @@ pub enum ValidationCheck {
 }
 
 /// Structural evidence. This report does not establish device acceptance.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct ValidationReport {
     pub checks: Vec<ValidationCheck>,
     pub diagnostics: Vec<Diagnostic>,

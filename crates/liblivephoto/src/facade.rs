@@ -89,6 +89,16 @@ pub enum PathInput<'a> {
     ApplePair { still: &'a Path, movie: &'a Path },
 }
 
+/// An auxiliary resource supplied by the caller, not inferred from a vendor name.
+#[derive(Debug, Clone)]
+pub struct AssociatedResource<'a> {
+    pub data: &'a [u8],
+    pub role: ResourceRole,
+    pub mime: String,
+    pub vendor_role: Option<String>,
+    pub relationship: Option<ResourceRelationship>,
+}
+
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum MotionPhotoReadError {
@@ -107,11 +117,13 @@ pub enum MotionPhotoReadError {
     MissingPairMetadata,
     StrictViolation,
     ConversionBlocked(Vec<String>),
+    InvalidContract(String),
 }
 
 impl fmt::Display for MotionPhotoReadError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::InvalidContract(message) => write!(f, "invalid contract: {message}"),
             Self::Parse(error) => error.fmt(f),
             Self::Movie(error) => error.fmt(f),
             Self::Still(error) => error.fmt(f),
@@ -307,6 +319,78 @@ fn still_mime(data: &[u8]) -> ReadResult<&'static str> {
 }
 
 impl<'a> MotionPhoto<'a> {
+    /// Compose an explicitly associated resource set. Extra resources receive IDs
+    /// after the still/movie's parsed resources and remain unmapped on conversion.
+    pub fn parse_resources(
+        still: &'a [u8],
+        movie: &'a [u8],
+        presentation: Option<MediaTime>,
+        resources: &[AssociatedResource<'a>],
+        options: ParseOptions,
+    ) -> ReadResult<Self> {
+        let total = still.len().checked_add(movie.len()).and_then(|n| {
+            resources
+                .iter()
+                .try_fold(n, |sum, r| sum.checked_add(r.data.len()))
+        });
+        if resources.len() > 4096 || total.is_none_or(|n| n > options.max_input_bytes) {
+            return Err(MotionPhotoReadError::InputLimit);
+        }
+        let mut photo = Self::parse(
+            Input::Parts {
+                still,
+                movie,
+                presentation,
+            },
+            options,
+        )?;
+        for part in resources {
+            if part.data.is_empty()
+                || part.mime.is_empty()
+                || part.mime.len() > 4096
+                || part.vendor_role.as_ref().is_some_and(|s| s.len() > 4096)
+                || matches!(
+                    part.role,
+                    ResourceRole::PrimaryStill | ResourceRole::PrimaryMotionVideo
+                )
+                || part
+                    .relationship
+                    .as_ref()
+                    .is_some_and(|r| r.kind == RelationshipKind::SharedData)
+            {
+                return Err(MotionPhotoReadError::InvalidResource);
+            }
+            let id = ResourceId(photo.resources().map(|r| r.id.0).max().unwrap_or(1) + 1);
+            let index = photo.sources.len();
+            photo.sources.push(Cow::Borrowed(part.data));
+            photo.asset.sources.push(Source {
+                index,
+                byte_length: part.data.len() as u64,
+            });
+            photo.asset.auxiliary.push(Resource {
+                id,
+                role: part.role,
+                mime: part.mime.clone(),
+                source_index: index,
+                extents: vec![full_range(part.data)?],
+                parent: None,
+                container_item_id: None,
+                relationship: part.relationship.clone(),
+                vendor_role: part.vendor_role.clone(),
+                provenance: Provenance::declared("caller-associated resource"),
+            });
+        }
+        if photo.resources().any(|r| {
+            r.relationship.as_ref().is_some_and(|rel| {
+                rel.target == r.id || !photo.resources().any(|t| t.id == rel.target)
+            })
+        }) {
+            return Err(MotionPhotoReadError::InvalidResource);
+        }
+        photo.validate()?;
+        Ok(photo)
+    }
+
     pub fn parse(input: Input<'a>, options: ParseOptions) -> ReadResult<Self> {
         let lengths = match input {
             Input::SingleFile(data) => Some(data.len()),

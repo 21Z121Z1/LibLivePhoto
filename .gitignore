@@ -6,3 +6,6 @@
 /evidence/local/
 /research/private/
 /.codex/
+**/__pycache__/
+/bindings/python/build/
+/bindings/python/*.egg-info/

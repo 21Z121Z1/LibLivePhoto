@@ -1,0 +1,24 @@
+[package]
+name = "liblivephoto-cli"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Inspect, extract and remux Live Photo and Motion Photo resources"
+
+[[bin]]
+name = "liblivephoto"
+path = "src/main.rs"
+doc = false
+
+[dependencies]
+liblivephoto = { version = "0.1.0", path = "../liblivephoto" }
+serde_json = "1.0"
+sha2 = "0.11"
+
+[features]
+experimental-vendors = ["liblivephoto/experimental-vendors"]
+
+[lints]
+workspace = true

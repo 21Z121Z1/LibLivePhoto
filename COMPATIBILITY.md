@@ -21,8 +21,9 @@ exact presentation time or extracted resource bytes. Do not promote this evidenc
 to a claim about all vendor semantics.
 
 Apple conversion requires an explicit pairing identifier and known exact time.
-Android conversion requires an exact integer microsecond timestamp when time is
-known. No writer silently rounds time. The Samsung SEF writer currently requires
+Android conversion defaults to an exact integer microsecond timestamp when time is
+known. An explicit bounded quantization policy can authorize rounding. No writer
+silently rounds time. The Samsung SEF writer currently requires
 unknown time; a source with known time must use another target or source copy.
 
 Before device verification, bind evidence to the original sample digest, device,
@@ -45,16 +46,19 @@ The following limits apply before an OEM acceptance claim is possible.
 | Android JPEG, including evidenced ColorOS 15/16, Xiaomi and vivo files | Apple pair | Original fixtures; encoded movie payload and exact time comparisons; explicit sidecars for unmapped resources | Unverified |
 | Android HEIF and evidenced Samsung HEIF | Apple pair | Original fixtures; image item and encoded movie payload comparisons | Unverified |
 | Apple JPEG pair | Android JPEG | Synthetic Android → Apple → Android → Apple; unchanged video container on the Android leg, exact time and encoded media comparisons | Unverified |
-| Apple HEIF pair | Android HEIF | Existing HEIF writer; only times exactly expressible in integer microseconds are executable | Unverified |
+| Apple HEIF pair | Android HEIF | HEIF writer; exact default or explicitly bounded microsecond quantization | Unverified |
 | Parsed JPEG with no known presentation time | Samsung JPEG SEF | Bounded SEF direct-record writer and contract tests | Unverified |
 | Any implemented reader | Original source | Complete source byte comparisons | Does not establish cross-vendor recognition |
-| Apple or another vendor | ColorOS private, HyperOS private, vivo private | Dedicated private writers are not implemented | Unverified |
+| Explicit JPEG/movie parts + matching vivo reference profile | Experimental vivo dual pair | Synthetic footer/payload tests; copied reference stream metadata; explicit frame index | Unverified |
+| Apple or another vendor | ColorOS private, HyperOS private | Dedicated private writers are not implemented | Unverified |
 
 An Apple time such as 1/3 second cannot be expressed exactly in Android integer
-microseconds. The Android plan blocks it even when sidecars or explicit drops are
-allowed. Those policies do not authorize changing a known time. A still-container
-change also blocks until the caller supplies transcoded input. No codec backend,
-HDR conversion, implicit timestamp rounding or vendor field inference runs here.
+microseconds. The default Android plan blocks it even when sidecars or explicit drops
+are allowed. `TimePolicy::NearestMicrosecond { max_error_nanoseconds: 334 }` permits
+333333 microseconds and reports the exact signed error, -1000/3 nanoseconds.
+A 333 ns limit still blocks it. Reports use `PresentationQuantized`, not
+`ExactPresentationEqual`, for that change. A still-container change blocks until
+the caller supplies transcoded input. No codec or HDR conversion runs here.
 
 The Android directory declares the supported movie container's MIME type from its
 `ftyp` major brand. A `qt  ` movie uses `video/quicktime`; the MP4 profile uses
@@ -63,11 +67,19 @@ round trips and an HEIF-still fixture contract check the actual XMP value, movie
 bytes and exact time. A successful BMFF parse alone does not prove codec or
 Gallery compatibility. The permitted types are defined by the official
 [Motion Photo 1.0 MIME table](https://developer.android.com/media/platform/motion-photo-format#item-mime-type-values).
-The Android targets currently validate container, resource and time structure.
-They do not establish the specification's video codec or AAC channel/sample-rate
-requirements. The `google-*` example names select these directory writers; they
-do not certify full Google codec conformance or Google Photos acceptance. Callers
-must check those media capabilities. Explicit codec negotiation is follow-up work.
+`android_capabilities()` reports track count, AVC/HEVC/AV1 sample-entry/configuration
+headers, dimensions, and supported AAC-LC descriptor/channel/sample-rate fields.
+Conflicts and unsupported encodings remain `Unknown`; known violations are
+`Unsupported`. Two-video frame correspondence, complete codec configuration semantics
+and decoded media are not certified. Audio sample-entry versions beyond 0/1 and
+96 kHz configurations that cannot be reconciled with their fixed-point header remain
+unknown. See the [QuickTime sample-rate field](https://developer.apple.com/documentation/quicktime-file-format/sound_sample_description_version_1/sample_rate).
+
+`MediaPolicy::ReportOnly` preserves existing behavior. `RejectUnsupported` blocks
+known violations; `RequireKnownCompatible` also blocks unknown header capabilities.
+Neither policy establishes full specification conformance or Google Photos acceptance.
+The independent ffprobe/ffmpeg harness checks generated media and the cached public
+corpus. Its decoded frame/audio evidence remains distinct from Gallery evidence.
 
 `cargo run -p liblivephoto --example convert -- PROFILE NEW_OUTPUT_DIR STILL
 [MOVIE] [--pair-id ID] [--sidecars|--allow-drop]` is a complete standalone consumer.
@@ -82,4 +94,6 @@ Device acceptance must record the source and output SHA-256, target profile and
 policy, device, OS, Camera and Gallery versions. Record recognition, playback,
 cover display, cover selection, edit, save and export independently, then repeat
 resource/time/HDR checks on exported files. Until such a run exists, each field
-remains unverified. The example and all CI jobs provide structural evidence only.
+remains unverified. CI provides structural and independent decoder evidence.
+The [consumer-case workflow](evidence/CONSUMER_CASES.md) records actual device runs;
+record creation or completeness checking does not promote a writer's support state.

@@ -25,7 +25,7 @@ fn mime_xmp(data: &[u8], i: &ItemInfo) -> bool {
             .windows(b"application/rdf+xml\0".len())
             .any(|w| w == b"application/rdf+xml\0")
 }
-fn primary_xmp<'a>(
+pub(crate) fn primary_xmp<'a>(
     data: &[u8],
     info: &'a IinfBox,
     primary: u32,

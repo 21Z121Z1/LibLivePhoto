@@ -4,7 +4,7 @@ fn main() -> std::io::Result<()> {
     let root = std::env::args()
         .nth(1)
         .unwrap_or_else(|| "fuzz/corpus".into());
-    for target in ["asset_input", "container_headers", "remux"] {
+    for target in ["asset_input", "container_headers", "remux", "io_contracts"] {
         let dir = std::path::Path::new(&root).join(target);
         std::fs::create_dir_all(&dir)?;
         for (name, bytes) in [

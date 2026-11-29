@@ -3,12 +3,16 @@
 mod android;
 pub mod apple;
 mod asset;
+mod bundle;
+mod capabilities;
+mod consumer_case;
 mod conversion;
 mod error;
 mod facade;
 mod heif;
 mod heif_io;
 mod jpeg_write;
+mod json;
 mod live_photo_mov;
 mod live_photo_still;
 #[path = "vendor/oplus/lpex.rs"]
@@ -17,17 +21,28 @@ mod model;
 mod motion_video;
 #[path = "vendor/oplus/parser.rs"]
 mod oppo;
+mod range_io;
 mod scanner;
+mod time_policy;
 mod timeline;
 #[path = "vendor/oplus/topology.rs"]
 mod topology;
 mod tracks;
 mod vendor;
+pub use bundle::*;
+pub use capabilities::*;
+pub use consumer_case::*;
 pub use conversion::*;
+pub use json::REPORT_SCHEMA_VERSION;
+pub use range_io::*;
+pub use time_policy::*;
 
 pub use asset::*;
 pub use error::{MotionPhotoError, Result};
-pub use facade::{Input, MotionPhoto, MotionPhotoReadError, ParseMode, ParseOptions, PathInput};
+pub use facade::{
+    AssociatedResource, Input, MotionPhoto, MotionPhotoReadError, ParseMode, ParseOptions,
+    PathInput,
+};
 pub use live_photo_mov::{LivePhotoMovieError, LivePhotoMovieResult};
 pub use live_photo_still::{LivePhotoStillError, LivePhotoStillResult};
 pub use model::ByteRange;

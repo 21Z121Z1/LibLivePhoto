@@ -30,6 +30,28 @@ jobs:
       - run: cargo test --locked --workspace --all-targets
       - run: cargo test --locked --workspace --all-targets --all-features
       - run: python scripts/external_consumer.py
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python scripts/python_consumer.py
+  release:
+    name: MSRV and unpacked release artifacts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@1.96.0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: cargo fetch --locked
+      - run: python scripts/release_check.py --output evidence/local/release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tested-crates-and-cli-linux
+          path: evidence/local/release
   fixtures:
     name: Exact original fixture round trips
     runs-on: ubuntu-latest
@@ -46,6 +68,12 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - run: python3 scripts/fixtures.py --fetch
       - run: cargo test --locked -p liblivephoto --test fixtures -- --ignored --nocapture
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: python3 scripts/independent_media.py --output evidence/local/independent-media --fixtures
+      - uses: actions/upload-artifact@v4
+        with:
+          name: independent-media-evidence
+          path: evidence/local/independent-media/independent-media.json
   fuzz:
     name: Sanitizer and coverage campaign
     runs-on: ubuntu-latest

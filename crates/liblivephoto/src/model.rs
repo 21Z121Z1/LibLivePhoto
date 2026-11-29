@@ -2,9 +2,11 @@ use std::collections::BTreeMap;
 
 use crate::error::{MotionPhotoError, Result};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ByteRange {
+    #[serde(with = "crate::json::decimal_u64")]
     pub lower_bound: u64,
+    #[serde(with = "crate::json::decimal_u64")]
     pub upper_bound: u64,
 }
 
