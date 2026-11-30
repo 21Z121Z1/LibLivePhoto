@@ -29,13 +29,8 @@ pub const DEFAULT_MOTION_PHOTO_OWNER: &str = "oplus";
 const EXIF_ASCII_PREFIX: &[u8; 8] = b"ASCII\0\0\0";
 
 /// Known OPlus EXIF `UserComment` tagflag prefixes, ordered longest-first.
-pub const OPLUS_TAGFLAG_PREFIXES: &[&str] = &[
-    "ASCIIOplus_",
-    "ASCIIoppo_",
-    "Oplus_",
-    "oplus_",
-    "oppo_",
-];
+pub const OPLUS_TAGFLAG_PREFIXES: &[&str] =
+    &["ASCIIOplus_", "ASCIIoppo_", "Oplus_", "oplus_", "oppo_"];
 
 fn invalid(s: &str) -> Error {
     Error::InvalidContract(s.into())
@@ -369,10 +364,7 @@ pub fn write_oplus_jpeg(
     combined.extend_from_slice(&still);
     combined.extend_from_slice(movie);
 
-    let reparsed = MotionPhoto::parse(
-        crate::Input::SingleFile(&combined),
-        ParseOptions::strict(),
-    )?;
+    let reparsed = MotionPhoto::parse(crate::Input::SingleFile(&combined), ParseOptions::strict())?;
     if reparsed.motion_video_bytes()? != movie {
         return Err(Error::InvalidResource);
     }

@@ -1229,8 +1229,7 @@ pub fn write_vivo_single_file(
         &description,
         photo.asset().layout == crate::PhysicalLayout::PairedFiles,
     )?;
-    if crate::jpeg_write::encoded_payload(raw_still)?
-        != crate::jpeg_write::encoded_payload(&still)?
+    if crate::jpeg_write::encoded_payload(raw_still)? != crate::jpeg_write::encoded_payload(&still)?
     {
         return Err(Error::InvalidStill);
     }

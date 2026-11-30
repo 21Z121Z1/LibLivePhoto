@@ -252,7 +252,10 @@ fn write_oplus_jpeg_reorders_mpf_before_xmp_and_preserves_ultrahdr_gainmap_and_b
     let mpf_tiff_start = 2 + 2 + 2 + 4;
     let primary_size = 2 + exif_seg.len() + mpf_placeholder.len() + xmp_seg.len() + body_tail.len();
     let sec_offset = (primary_size - mpf_tiff_start) as u32;
-    let mpf_seg = build_mpf_app2(primary_size as u32, Some((gainmap.len() as u32, sec_offset)));
+    let mpf_seg = build_mpf_app2(
+        primary_size as u32,
+        Some((gainmap.len() as u32, sec_offset)),
+    );
 
     let mut ultrahdr_still = vec![0xff, 0xd8];
     ultrahdr_still.extend_from_slice(&mpf_seg);
@@ -311,8 +314,12 @@ fn write_oplus_jpeg_reorders_mpf_before_xmp_and_preserves_ultrahdr_gainmap_and_b
     assert!(xmp_text.contains("OpCamera:OLivePhotoVersion=\"2\""));
 
     // Verify UserComment merged bit 23 without losing existing ProXDR/HDR bits.
-    let tiff = liblivephoto_format::jpeg_exif_tiff(still_out).unwrap().unwrap();
-    let uc = liblivephoto_format::exif_user_comment(&tiff).unwrap().unwrap();
+    let tiff = liblivephoto_format::jpeg_exif_tiff(still_out)
+        .unwrap()
+        .unwrap();
+    let uc = liblivephoto_format::exif_user_comment(&tiff)
+        .unwrap()
+        .unwrap();
     assert_eq!(uc, b"ASCII\0\0\0oplus_8735752242");
     let repeated = write_oplus_jpeg(
         &reparsed,
