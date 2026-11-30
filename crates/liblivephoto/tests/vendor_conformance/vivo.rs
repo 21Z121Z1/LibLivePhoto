@@ -54,8 +54,9 @@ mod experimental {
     use crate::{common, ALGEBRA};
     use liblivephoto::experimental_oplus::{write_oplus_jpeg, OplusJpegOptions};
     use liblivephoto::experimental_vivo::{
-        frame_index_to_ms, ms_to_frame_index, parse_vivo_pair, resolve_cover_time, still_media_end,
-        write_vivo_pair_minimal, write_vivo_single_file, VivoExtendStream, VivoExtendStreamEntry,
+        extract_hdr_gain_map, extract_original_cover, frame_index_to_ms, ms_to_frame_index,
+        parse_vivo_pair, resolve_cover_time, still_media_end, write_vivo_pair_minimal,
+        write_vivo_single_file, VivoCoverTimeSource, VivoExtendStream, VivoExtendStreamEntry,
         VivoFooter, VivoSingleFileOptions, VivoWriteOptions,
     };
     use liblivephoto::UnmappedPolicy;
@@ -177,11 +178,32 @@ mod experimental {
             );
             assert!(bytes.ends_with(&magic));
             assert_eq!(VivoFooter::parse(&bytes).unwrap(), input);
+
+            let bare_tail = &bytes[begin..];
+            let legacy = VivoFooter {
+                legacy_tail_only: true,
+                ..input
+            };
+            assert_eq!(legacy.encode().unwrap(), bare_tail);
+            let legacy_jpeg = [JPEG, bare_tail].concat();
+            let parsed = VivoFooter::parse(&legacy_jpeg).unwrap();
+            assert!(parsed.legacy_tail_only);
+            assert_eq!(parsed.identifier, ID);
+            assert_eq!(parsed.refocus_algo_source, refocus);
+            assert_eq!(parsed.start, JPEG.len());
+            assert!((0..bytes.len()).all(|end| VivoFooter::parse(&bytes[..end]).is_err()));
+
             let mut bad = bytes;
             let length_position = bad.len() - base;
             bad[length_position..length_position + 4].copy_from_slice(&48u32.to_be_bytes());
             assert!(VivoFooter::parse(&bad).is_err());
         }
+        let mut invalid = footer(ID, false);
+        invalid.refocus_algo_source = Some(0);
+        assert!(invalid.encode().is_err());
+        invalid.refocus_algo_source = None;
+        invalid.fields.insert(ID_KEY.into(), json!("different"));
+        assert!(invalid.encode().is_err());
     }
 
     fn best_moment_tail(clause: &Value) {
@@ -254,6 +276,12 @@ mod experimental {
             .unwrap()
             .unwrap();
         assert_eq!(parsed.entries, entries);
+        let jpeg = [JPEG, &bytes, &footer(ID, false).encode().unwrap()].concat();
+        assert_eq!(still_media_end(&jpeg).unwrap(), JPEG.len());
+        assert_eq!(
+            extract_hdr_gain_map(&jpeg).unwrap().as_deref(),
+            Some(b"gain".as_slice())
+        );
         let mut invalid = bytes;
         invalid[index_start + 15..index_start + 19].copy_from_slice(&u32::MAX.to_be_bytes());
         assert!(VivoExtendStream::parse(&invalid, invalid.len(), false).is_err());
@@ -304,31 +332,22 @@ mod experimental {
         .as_object()
         .unwrap()
         .clone();
-        assert_eq!(
-            resolve_cover_time(&keys, Some(60))
-                .unwrap()
-                .unwrap()
-                .time
-                .value,
-            0
-        );
+        let time = resolve_cover_time(&keys, Some(60)).unwrap().unwrap();
+        assert_eq!(time.time.value, 0);
+        assert_eq!(time.source, VivoCoverTimeSource::IosVersionZero);
         keys.remove("com.vivo.gallery.livePhoto.iosVersion");
-        assert_eq!(
-            resolve_cover_time(&keys, Some(60))
-                .unwrap()
-                .unwrap()
-                .time
-                .value,
-            905_000
-        );
+        let time = resolve_cover_time(&keys, Some(60)).unwrap().unwrap();
+        assert_eq!(time.time.value, 905_000);
+        assert_eq!(time.source, VivoCoverTimeSource::NewCoverTimeMs);
         keys.remove("com.vivo.gallery.livePhoto.newCoverTime");
+        let time = resolve_cover_time(&keys, Some(60)).unwrap().unwrap();
+        assert_eq!(time.time.value, 3_333_000);
         assert_eq!(
-            resolve_cover_time(&keys, Some(60))
-                .unwrap()
-                .unwrap()
-                .time
-                .value,
-            3_333_000
+            time.source,
+            VivoCoverTimeSource::ImageTimeFrameIndex {
+                frame_index: 200,
+                fps: 60,
+            }
         );
     }
 
@@ -345,7 +364,14 @@ mod experimental {
         let still_streams =
             VivoExtendStream::encode_raw(&[stream(key, b"old still"), stream(7, b"keep still")])
                 .unwrap();
-        let jpeg = [JPEG, &still_streams, &footer(ID, false).encode().unwrap()].concat();
+        let mut still_footer = footer(ID, false);
+        still_footer
+            .fields
+            .insert("com.android.camera.hdr".into(), json!(1));
+        still_footer
+            .fields
+            .insert("com.vivo.xdr.maxGain".into(), json!(3.5));
+        let jpeg = [JPEG, &still_streams, &still_footer.encode().unwrap()].concat();
         let movie_streams =
             VivoExtendStream::encode_box(&[stream(key, b"new movie"), stream(8, b"keep movie")])
                 .unwrap();
@@ -366,6 +392,8 @@ mod experimental {
         let candidate = strict(&output);
         let output_movie = candidate.motion_video_bytes().unwrap();
         let parsed_footer = VivoFooter::parse(output_movie).unwrap();
+        assert_eq!(parsed_footer.fields["com.android.camera.hdr"], 1);
+        assert_eq!(parsed_footer.fields["com.vivo.xdr.maxGain"], 3.5);
         for field in cleared {
             assert!(!parsed_footer.fields.contains_key(field.as_str().unwrap()));
         }
@@ -562,6 +590,17 @@ mod experimental {
         assert_eq!(first_pair.identifier, expected_identifier);
         assert_eq!(first_pair.still_footer.identifier, expected_identifier);
         assert_eq!(first_pair.movie_footer.identifier, expected_identifier);
+        let embedded_cover = extract_original_cover(&dual.files[1].bytes)
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            embedded_cover,
+            dual.files[0].bytes[..first_pair.still_footer.start]
+        );
+        assert_eq!(
+            liblivephoto_format::jpeg_image_end(&embedded_cover, 0).unwrap(),
+            embedded_cover.len()
+        );
         let input = parts(&dual.files[0].bytes, &dual.files[1].bytes, 669_000);
         let repeat = write_vivo_pair_minimal(
             &input,

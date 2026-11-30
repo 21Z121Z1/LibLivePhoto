@@ -19,3 +19,4 @@
 /android/**/build/
 /scripts/__pycache__/
 /dist/
+.DS_Store

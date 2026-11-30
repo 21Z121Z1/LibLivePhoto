@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Real CLI and independent packet/timeline/index checks for the round3 subset."""
+"""Check CLI syntax, packet preservation, and decoded media against FFmpeg."""
 import hashlib,json,platform,struct,subprocess,tempfile
 from fractions import Fraction
 from pathlib import Path
@@ -40,6 +40,25 @@ def packet_facts(path):
         scale=scales[p['stream_index']]
         result.append((p['stream_index'],str(int(p['dts'])*scale),str(int(p['pts'])*scale),str(int(p['duration'])*scale),n,digest))
     return result,r
+
+
+def decoded_media(path):
+    command = ['ffmpeg', '-nostdin', '-v', 'error', '-xerror', '-i', str(path)]
+    video = subprocess.check_output(
+        [*command, '-map', '0:v:0', '-fps_mode', 'passthrough', '-f', 'framehash', '-hash', 'sha256', '-'],
+        text=True, timeout=40,
+    )
+    frame_hashes = [line.rsplit(',', 1)[1].strip() for line in video.splitlines() if not line.startswith('#')]
+    assert frame_hashes, ('no video frames decoded', path)
+    audio = subprocess.check_output(
+        [*command, '-map', '0:a:0', '-c:a', 'pcm_s16le', '-f', 'hash', '-hash', 'sha256', '-'],
+        text=True, timeout=40,
+    )
+    algorithm, pcm_hash = audio.strip().split('=', 1)
+    assert algorithm == 'SHA256' and pcm_hash != hashlib.sha256(b'').hexdigest(), ('no audio samples decoded', path)
+    return {'frames_sha256': frame_hashes, 'pcm_s16le_sha256': pcm_hash}
+
+
 def main():
     subprocess.run(['cargo','build','--locked','-p','liblivephoto-cli'],cwd=ROOT,check=True)
     cli=ROOT/'target/debug'/('llp.exe' if platform.system()=='Windows' else 'llp')
@@ -115,11 +134,34 @@ def main():
     unused=b'LLP round4 unreferenced media '+bytes(range(73))
     preserved=(profiles/'golden-stz2-preserve-0.bin').read_bytes();compacted=(profiles/'golden-stz2-compact-0.bin').read_bytes()
     assert unused in preserved and unused not in compacted and len(preserved)-len(compacted)==len(unused)==103
+
+    apple = out/'decoder-apple'
+    android = out/'decoder-android'
+    extracted = out/'decoder-extracted'
+    decode_source = out/'decoder-source.mp4'
+    subprocess.run(
+        ['ffmpeg', '-nostdin', '-v', 'error', '-xerror', '-i', str(ROOT/'web/public/demo/motion.mp4'),
+         '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000', '-map', '0:v:0', '-map', '1:a:0',
+         '-c:v', 'copy', '-c:a', 'aac', '-ac', '2', '-shortest', '-movflags', '+faststart', str(decode_source)],
+        check=True, timeout=40,
+    )
+    run('build', profiles/'cover.jpg', '--movie', decode_source, '--time', '1/8',
+        '--target', 'apple', '--pair-id', 'DECODE-CONVERGENCE', '--out', apple, '--sidecars', success=True)
+    paired_movie = apple/'asset-1.mov'
+    run('build', apple/'asset-0.jpg', '--movie', paired_movie, '--target', 'google-jpeg',
+        '--out', android, '--sidecars', success=True)
+    run('extract', android/'assetMP.jpg', '--video', '--out', extracted, success=True)
+    baseline_decode = decoded_media(decode_source)
+    for candidate in [paired_movie, extracted/'resource-1.mov']:
+        assert decoded_media(candidate) == baseline_decode, ('decoded media changed', candidate)
+
     receipt={'implementation_sha':subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip(),
         'tracked_diff_sha256':hashlib.sha256(subprocess.check_output(['git','diff','HEAD'],cwd=ROOT)).hexdigest(),
         'scope':'CLI ICC envelope and AAC-LC/PCE/wave; two-track real owned MOV converted to stz2. ffprobe demux DTS/PTS include its edit handling; raw stts/ctts preservation is also checked by Rust tests. No colour/audio rendering or device acceptance.',
         'source_sha256':original_hash,'stz2_tables':tables,'packets':legacy,'outputs':outputs,'calls':calls,
         'acceptance':acceptance,'vendor_acceptance':vendor_acceptance,'selection_acceptance':selection_acceptance,'independent_packet_checks':packet_checks,'actual_discarded_unreferenced_media_bytes':len(unused),
+        'decoded_media': {**baseline_decode, 'matched': ['apple_mate', 'android_extraction'],
+                          'ffmpeg_version': subprocess.check_output(['ffmpeg','-version'],text=True).splitlines()[0]},
         'ffprobe_version':subprocess.check_output(['ffprobe','-version'],text=True).splitlines()[0]}
     (out/'receipt.json').write_text(json.dumps(receipt,indent=2)+'\n')
     print('INDEPENDENT_PACKET_CONTRACTS_PASSED '+json.dumps({'implementation_sha':receipt['implementation_sha'],'outputs':len(packet_checks),'packets':sum(len(row['packets']) for row in packet_checks),'actual_discarded_media_bytes':len(unused),'ffprobe_version':receipt['ffprobe_version']}),flush=True)
