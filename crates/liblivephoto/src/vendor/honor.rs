@@ -33,6 +33,20 @@ fn tag(raw: &[u8]) -> Option<&str> {
         .ok()
         .map(|s| s.trim_matches(['\0', ' ', '\r', '\n', '\t']))
 }
+fn versioned_tag(tag: &str) -> bool {
+    let Some((version, frame)) = tag
+        .strip_prefix(['v', 'V'])
+        .and_then(|tag| tag.split_once('_'))
+    else {
+        return false;
+    };
+    !version.is_empty()
+        && version.bytes().all(|byte| byte.is_ascii_digit())
+        && version.parse::<i32>().is_ok()
+        && frame
+            .strip_prefix(['f', 'F'])
+            .is_some_and(|frame| frame.as_bytes().first().is_some_and(u8::is_ascii_digit))
+}
 fn tlv_tag(s: &str) -> bool {
     s.starts_with("HiHonor_") || s.starts_with("LivePhoto_")
 }
@@ -80,19 +94,34 @@ pub fn inspect_honor_metadata(data: &[u8]) -> Result<Option<HonorMetadata>> {
             .checked_sub(20)
             .and_then(|e| e.checked_sub(size).map(|s| (s, e)))
             .filter(|(s, e)| *s >= jpeg_end && movie(data, *s, *e));
-        if normal.is_some() && extended.is_some() {
+        let versioned = end
+            .checked_sub(40)
+            .filter(|&e| tag(&data[e..e + 20]).is_some_and(versioned_tag))
+            .and_then(|e| e.checked_sub(size.checked_sub(20)?).map(|s| (s, e)))
+            .filter(|(s, e)| *s >= jpeg_end && movie(data, *s, *e));
+        if [normal.is_some(), extended.is_some(), versioned.is_some()]
+            .into_iter()
+            .filter(|found| *found)
+            .count()
+            > 1
+        {
             return Err(Error::AmbiguousRecovery);
         }
-        let (start, end) = if let Some((start, end)) = extended {
-            let cover = tag(&data[end..end + 20]).ok_or_else(invalid)?;
-            let ms = cover.parse::<i64>().map_err(|_| invalid())?;
-            if ms < 0 {
-                return Err(invalid());
+        let (start, end) = if let Some(range) = versioned {
+            // The two tagged fields carry a frame and a playback interval.
+            // Their relationship to a movie presentation timestamp is unknown.
+            range
+        } else if let Some((start, end)) = extended {
+            if let Some(ms) = tag(&data[end..end + 20]).and_then(|field| field.parse::<u64>().ok())
+            {
+                result.presentation = MediaTime::new(
+                    i64::try_from(ms)
+                        .ok()
+                        .and_then(|ms| ms.checked_mul(1000))
+                        .ok_or(Error::InvalidPresentation)?,
+                    1_000_000,
+                );
             }
-            result.presentation = MediaTime::new(
-                ms.checked_mul(1000).ok_or(Error::InvalidPresentation)?,
-                1_000_000,
-            );
             (start, end)
         } else {
             (normal.ok_or_else(invalid)?, end)

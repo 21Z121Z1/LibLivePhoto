@@ -53,6 +53,14 @@ pub use metadata_samples::*;
 pub use video_metadata::*;
 pub use vivo_consistency::*;
 pub use vivo_media::*;
+#[cfg(feature = "experimental-vendors")]
+#[path = "vendor/oplus/writer.rs"]
+pub mod experimental_oplus;
+#[cfg(feature = "experimental-vendors")]
+#[path = "vendor/vivo.rs"]
+pub mod experimental_vivo;
+#[cfg(feature = "experimental-vendors")]
+pub use experimental_vivo::VivoXmpMetadata;
 #[path = "vendor/oplus/topology.rs"]
 mod topology;
 mod tracks;
@@ -73,6 +81,7 @@ pub use live_photo_still::{LivePhotoStillError, LivePhotoStillResult};
 pub use media::*;
 pub use model::ByteRange;
 pub use presentation::*;
+pub use vendor::gallery_jpeg::{oplus_gallery_jpeg_probe, xiaomi_legacy_gallery_jpeg_probe};
 pub use vendor::honor::{inspect_honor_metadata, HonorMetadata, HonorRecord, HonorVariant};
 pub use vendor::samsung::{
     inspect_samsung_metadata, inspect_samsung_videos, Record as SamsungRecord, SamsungMetadata,

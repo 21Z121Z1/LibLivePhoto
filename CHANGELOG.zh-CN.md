@@ -6,6 +6,12 @@
 
 - `llp build --target apple-pvt` 可从实况照片配对或其他受支持输入写出 Apple `.pvt` 目录。`llp parse` 和 `llp check` 可以读取该目录。已有配对保留原字节。新配对使用 `--pair-id` 和现有 Apple 静图/视频写入器。不宣称 Photos 可以导入。
 
+- 增加 OPlus、vivo、小米、荣耀、华为、魅族、中兴及 Apple 的可执行契约。样本任务核对每份公开样本的 SHA-256。
+- 兼容模式读取有明确边界的荣耀、华为与魅族 JPEG 尾部或 XMP 格式。增加 ColorOS 与旧版小米相册的 JPEG 识别检查。
+- JPEG 元数据编辑保留 GainMap 目录与 MPF 引用。替换可定位的旧视频，并保持 Android 重复保存字节相同。
+- 验证 Apple 封面样本并计算精确的编辑后时间。相同参数重复封装保留文件字节。保留描述辅助图像的 HEIF XMP。
+- 通过 `experimental-vendors` 启用 OPlus JPEG、vivo 单文件和 vivo 最小双文件写入。
+
 ## 0.1.0 — 2026-11-06
 
 Rust 核心和 `llp` CLI 的首个普通版本。GitHub SDK/源码发布与 crates.io 上传分别记录可用状态。

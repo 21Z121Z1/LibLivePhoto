@@ -1,0 +1,137 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "LibLivePhoto vendor contract",
+  "type": "object",
+  "required": ["schema_version", "vendor", "recognize", "read", "edit", "save", "sdk_capabilities"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": { "const": 1 },
+    "vendor": { "enum": ["oplus", "vivo", "xiaomi", "honor", "huawei", "meizu", "zte", "apple"] },
+    "recognize": { "$ref": "#/$defs/clauses" },
+    "read": { "$ref": "#/$defs/clauses" },
+    "edit": { "$ref": "#/$defs/clauses" },
+    "save": { "$ref": "#/$defs/clauses" },
+    "sdk_capabilities": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/capability" }
+    }
+  },
+  "$defs": {
+    "nonemptyString": { "type": "string", "minLength": 1 },
+    "stringList": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/nonemptyString" }
+    },
+    "layers": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "enum": ["L1-SDK", "L2-Gallery", "L2-Framework", "L3-Fixture", "L4-Device", "UNKNOWN"] }
+    },
+    "formalizability": {
+      "enum": ["EXECUTABLE_BYTE_PREDICATE", "ALGEBRAIC_INVARIANT", "RUNTIME_OR_BLACKBOX", "UNKNOWN"]
+    },
+    "sources": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/source" } },
+    "source": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["layer"],
+          "additionalProperties": false,
+          "properties": {
+            "layer": { "const": "L1-SDK" },
+            "package": { "$ref": "#/$defs/nonemptyString" },
+            "version": { "$ref": "#/$defs/nonemptyString" },
+            "symbol": { "$ref": "#/$defs/nonemptyString" },
+            "offset": { "$ref": "#/$defs/nonemptyString" },
+            "observation": { "$ref": "#/$defs/nonemptyString" }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["layer"],
+          "additionalProperties": false,
+          "properties": { "layer": { "const": "L4-Device" } }
+        },
+        {
+          "type": "object",
+          "required": ["layer", "package", "version", "symbol"],
+          "additionalProperties": false,
+          "properties": {
+            "layer": { "const": "L2-Gallery" },
+            "package": { "$ref": "#/$defs/nonemptyString" },
+            "version": { "$ref": "#/$defs/nonemptyString" },
+            "symbol": { "$ref": "#/$defs/nonemptyString" },
+            "offset": { "$ref": "#/$defs/nonemptyString" }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["layer", "framework", "version", "build", "symbol", "method", "observation"],
+          "additionalProperties": false,
+          "properties": {
+            "layer": { "const": "L2-Framework" },
+            "framework": { "$ref": "#/$defs/nonemptyString" },
+            "version": { "$ref": "#/$defs/nonemptyString" },
+            "build": { "$ref": "#/$defs/nonemptyString" },
+            "symbol": { "$ref": "#/$defs/nonemptyString" },
+            "offset": { "$ref": "#/$defs/nonemptyString" },
+            "method": { "enum": ["runtime", "disassembly", "introspection"] },
+            "observation": { "$ref": "#/$defs/nonemptyString" }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["layer", "sha256"],
+          "additionalProperties": false,
+          "properties": {
+            "layer": { "const": "L3-Fixture" },
+            "sha256": { "$ref": "#/$defs/nonemptyString" }
+          }
+        }
+      ]
+    },
+    "clauses": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/clause" } },
+    "clause": {
+      "type": "object",
+      "required": ["id", "scope", "requirement", "evidence_layer", "formalizability", "sources"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/nonemptyString" },
+        "scope": { "enum": ["SDK", "GALLERY", "FRAMEWORK", "FIXTURE", "LIBRARY"] },
+        "requirement": { "$ref": "#/$defs/nonemptyString" },
+        "evidence_layer": { "$ref": "#/$defs/layers" },
+        "formalizability": { "$ref": "#/$defs/formalizability" },
+        "sources": { "$ref": "#/$defs/sources" },
+        "oracle": {
+          "type": "object",
+          "required": ["feature", "parameters"],
+          "additionalProperties": false,
+          "properties": {
+            "feature": { "enum": ["default", "experimental-vendors"] },
+            "parameters": { "type": "object" }
+          }
+        }
+      }
+    },
+    "capability": {
+      "type": "object",
+      "required": ["id", "name", "variants", "classification", "status", "evidence_layer", "formalizability", "sources", "clauses"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/nonemptyString" },
+        "name": { "$ref": "#/$defs/nonemptyString" },
+        "variants": { "$ref": "#/$defs/stringList" },
+        "classification": { "enum": ["CONTAINER_CORE", "CODEC_OR_TRANSCODE", "PLATFORM_RUNTIME"] },
+        "status": { "enum": ["implemented", "partial", "missing", "blocked_by_unknown", "out_of_scope"] },
+        "evidence_layer": { "$ref": "#/$defs/layers" },
+        "formalizability": { "$ref": "#/$defs/formalizability" },
+        "sources": { "$ref": "#/$defs/sources" },
+        "clauses": { "$ref": "#/$defs/stringList" }
+      }
+    }
+  }
+}

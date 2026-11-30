@@ -238,7 +238,7 @@ fn payload(bytes: &[u8], parsed: &ParsedMeta, item_id: u32) -> Vec<u8> {
 
 /// Gain-map XMP is declared before the primary item's XMP, with another item
 /// between them. Photos 8.0 keeps whichever rdf+xml infe comes first.
-fn heif_with_leading_auxiliary_xmp(aux_xmp: &[u8], primary_xmp: &[u8]) -> Vec<u8> {
+fn heif_with_leading_auxiliary_xmp(aux_xmp: &[u8], primary_xmp: Option<&[u8]>) -> Vec<u8> {
     let image = b"synthetic-encoded-item";
     let gain = b"synthetic-gain-map-item";
     let mut offset = 0u64;
@@ -254,7 +254,6 @@ fn heif_with_leading_auxiliary_xmp(aux_xmp: &[u8], primary_xmp: &[u8]) -> Vec<u8
     let image_extent = extent(image.len());
     let gain_extent = extent(gain.len());
     let aux_extent = extent(aux_xmp.len());
-    let primary_extent = extent(primary_xmp.len());
     let entry = |item_id, extent| IlocEntry {
         item_id,
         construction_method: 1,
@@ -262,46 +261,35 @@ fn heif_with_leading_auxiliary_xmp(aux_xmp: &[u8], primary_xmp: &[u8]) -> Vec<u8
         base_offset: 0,
         extents: vec![extent],
     };
-    let iinf = make_iinf_box(
-        1,
-        &[
-            make_infe_box(1, FourCC::new(*b"hvc1"), 0).unwrap(),
-            mime_infe(3),
-            make_infe_box(2, FourCC::new(*b"hvc1"), 0).unwrap(),
-            mime_infe(4),
-        ],
-    )
-    .unwrap();
-    let iloc = make_iloc_box(
-        1,
-        4,
-        4,
-        0,
-        0,
-        &[
-            entry(1, image_extent),
-            entry(3, aux_extent),
-            entry(2, gain_extent),
-            entry(4, primary_extent),
-        ],
-    )
-    .unwrap();
-    let iref = make_iref_box(
-        1,
-        &[
-            IrefEntry {
-                kind: FourCC::new(*b"cdsc"),
-                from_item_id: 3,
-                to_item_ids: vec![2],
-            },
-            IrefEntry {
-                kind: FourCC::new(*b"cdsc"),
-                from_item_id: 4,
-                to_item_ids: vec![1],
-            },
-        ],
-    )
-    .unwrap();
+    let mut items = vec![
+        make_infe_box(1, FourCC::new(*b"hvc1"), 0).unwrap(),
+        mime_infe(3),
+        make_infe_box(2, FourCC::new(*b"hvc1"), 0).unwrap(),
+    ];
+    let mut locations = vec![
+        entry(1, image_extent),
+        entry(3, aux_extent),
+        entry(2, gain_extent),
+    ];
+    let mut references = vec![IrefEntry {
+        kind: FourCC::new(*b"cdsc"),
+        from_item_id: 3,
+        to_item_ids: vec![2],
+    }];
+    let mut item_data = [image.as_slice(), gain, aux_xmp].concat();
+    if let Some(packet) = primary_xmp {
+        items.push(mime_infe(4));
+        locations.push(entry(4, extent(packet.len())));
+        references.push(IrefEntry {
+            kind: FourCC::new(*b"cdsc"),
+            from_item_id: 4,
+            to_item_ids: vec![1],
+        });
+        item_data.extend_from_slice(packet);
+    }
+    let iinf = make_iinf_box(1, &items).unwrap();
+    let iloc = make_iloc_box(1, 4, 4, 0, 0, &locations).unwrap();
+    let iref = make_iref_box(1, &references).unwrap();
     let iprp = common::boxed(
         b"iprp",
         &[
@@ -321,10 +309,7 @@ fn heif_with_leading_auxiliary_xmp(aux_xmp: &[u8], primary_xmp: &[u8]) -> Vec<u8
         ]
         .concat(),
     );
-    let idat = common::boxed(
-        b"idat",
-        &[image.as_slice(), gain, aux_xmp, primary_xmp].concat(),
-    );
+    let idat = common::boxed(b"idat", &item_data);
     let meta = common::full(
         b"meta",
         &[make_pitm_box(0, 1).unwrap(), iinf, iloc, iref, iprp, idat].concat(),
@@ -337,7 +322,7 @@ fn heif_with_leading_auxiliary_xmp(aux_xmp: &[u8], primary_xmp: &[u8]) -> Vec<u8
 fn primary_motion_xmp_becomes_the_first_rdf_xml_infe() {
     let aux_xmp = br#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmlns:hdrgm="http://ns.adobe.com/hdr-gain-map/1.0/" hdrgm:Version="1.0"/></rdf:RDF></x:xmpmeta>"#;
     let primary_xmp = br#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmlns:Vendor="urn:llp:test" Vendor:keep="yes"/></rdf:RDF></x:xmpmeta>"#;
-    let still = heif_with_leading_auxiliary_xmp(aux_xmp, primary_xmp);
+    let still = heif_with_leading_auxiliary_xmp(aux_xmp, Some(primary_xmp));
     let before = parsed_meta(&still);
     assert_eq!(
         before
@@ -397,4 +382,31 @@ fn primary_motion_xmp_becomes_the_first_rdf_xml_infe() {
     let parsed = MotionPhoto::parse(Input::SingleFile(bytes), ParseOptions::strict()).unwrap();
     assert_eq!(parsed.motion_video_bytes().unwrap(), movie);
     assert!(xmp_of(bytes).contains("Camera:MotionPhoto=\"1\""));
+}
+
+#[test]
+fn new_primary_motion_xmp_precedes_existing_auxiliary_xmp() {
+    let aux_xmp = b"auxiliary XMP bytes";
+    let still = heif_with_leading_auxiliary_xmp(aux_xmp, None);
+    let before = parsed_meta(&still);
+    let movie = common::movie(1000, 1);
+    let out = build(&still, &movie, TargetProfile::AndroidHeif, false);
+    let bytes = &out.files[0].bytes;
+    let after = parsed_meta(bytes);
+    let rdf: Vec<_> = after
+        .iinf
+        .entries
+        .iter()
+        .filter(|item| is_rdf_xml(bytes, item))
+        .map(|item| item.item_id)
+        .collect();
+    assert_eq!(rdf, [4, 3]);
+    assert_eq!(payload(bytes, &after, 3), aux_xmp);
+    assert_eq!(payload(bytes, &after, 2), payload(&still, &before, 2));
+    let references = after.iref.unwrap().entries;
+    assert_eq!(references[0].to_item_ids, [2]);
+    assert_eq!(references[1].from_item_id, 4);
+    assert_eq!(references[1].to_item_ids, [1]);
+    let parsed = MotionPhoto::parse(Input::SingleFile(bytes), ParseOptions::strict()).unwrap();
+    assert_eq!(parsed.motion_video_bytes().unwrap(), movie);
 }

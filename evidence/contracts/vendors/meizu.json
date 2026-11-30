@@ -1,0 +1,340 @@
+{
+  "schema_version": 1,
+  "vendor": "meizu",
+  "recognize": [
+    {
+      "id": "MEIZU-REC-001",
+      "scope": "GALLERY",
+      "requirement": "The OEM Gallery recognition formula and rejection paths are UNKNOWN.",
+      "evidence_layer": [
+        "UNKNOWN"
+      ],
+      "formalizability": "UNKNOWN",
+      "sources": []
+    }
+  ],
+  "read": [
+    {
+      "id": "MEIZU-READ-001",
+      "scope": "SDK",
+      "requirement": "If the Android and MicroVideo flags do not select a branch, parse the legacy LivePhoto property as two decimal fields separated by an underscore. The first field is the original cover time in milliseconds. Use LiveCover when present. The positive second field gives the movie byte length from the end of the file.",
+      "evidence_layer": [
+        "L1-SDK"
+      ],
+      "formalizability": "EXECUTABLE_BYTE_PREDICATE",
+      "sources": [
+        {
+          "layer": "L1-SDK",
+          "symbol": "LiveStruct.getLiveStruct",
+          "offset": "classes17.dex code_item 0x332038",
+          "observation": "The reader selects MotionPhoto, then MicroVideo, then Meizu LivePhoto. The legacy branch reads an underscore-separated origin time and movie length."
+        },
+        {
+          "layer": "L1-SDK",
+          "symbol": "LiveStruct.tryFillMzLiveInfo",
+          "offset": "classes17.dex code_item 0x33270c",
+          "observation": "The SDK reads LiveCover, LiveCrop and LiveMute. LiveCover takes precedence over the origin time."
+        }
+      ],
+      "oracle": {
+        "feature": "default",
+        "parameters": {
+          "namespace": "http://com.meizu.media/camera/2.0"
+        }
+      }
+    },
+    {
+      "id": "MEIZU-READ-002",
+      "scope": "SDK",
+      "requirement": "The supported Android and MicroVideo forms use size from the end of the file to locate the appended video. The standard cover field counts microseconds.",
+      "evidence_layer": [
+        "L1-SDK"
+      ],
+      "formalizability": "EXECUTABLE_BYTE_PREDICATE",
+      "sources": [
+        {
+          "layer": "L1-SDK",
+          "symbol": "LiveStruct.getLiveStruct",
+          "offset": "classes17.dex code_item 0x332038",
+          "observation": "The reader selects MotionPhoto, then MicroVideo, then Meizu LivePhoto. The legacy branch reads an underscore-separated origin time and movie length."
+        }
+      ],
+      "oracle": {
+        "feature": "default",
+        "parameters": {
+          "timestamp_us": 541000
+        }
+      }
+    },
+    {
+      "id": "MEIZU-READ-003",
+      "scope": "SDK",
+      "requirement": "Media duration retrieval and playback depend on Android media components.",
+      "evidence_layer": [
+        "L1-SDK"
+      ],
+      "formalizability": "RUNTIME_OR_BLACKBOX",
+      "sources": [
+        {
+          "layer": "L1-SDK",
+          "observation": "Evidence boundary: documented vendor SDK contract only; no local vendor SDK binary, package identifier or symbol was verified."
+        }
+      ]
+    }
+  ],
+  "edit": [
+    {
+      "id": "MEIZU-EDIT-001",
+      "scope": "LIBRARY",
+      "requirement": "When replacing the video, remove the legacy live-photo assertion and prior origin time, cover, crop and mute fields. Keep unrelated XMP. A same-movie rewrite can retain the vendor controls.",
+      "evidence_layer": [
+        "L1-SDK"
+      ],
+      "formalizability": "EXECUTABLE_BYTE_PREDICATE",
+      "sources": [
+        {
+          "layer": "L1-SDK",
+          "symbol": "SaveLivePhoto.setLivePhotoXmpInfo",
+          "offset": "classes17.dex code_item 0x332bf0",
+          "observation": "The SDK declares eight primary padding bytes and writes version 1. If an existing Meizu LivePhoto property has an origin prefix, the SDK updates its length."
+        },
+        {
+          "layer": "L1-SDK",
+          "symbol": "LiveStruct.tryFillMzLiveInfo",
+          "offset": "classes17.dex code_item 0x33270c",
+          "observation": "The SDK reads LiveCover, LiveCrop and LiveMute. LiveCover takes precedence over the origin time."
+        }
+      ],
+      "oracle": {
+        "feature": "default",
+        "parameters": {
+          "namespace": "http://com.meizu.media/camera/2.0",
+          "clear": [
+            "LivePhoto",
+            "OriginPresentationTime",
+            "LiveCover",
+            "LiveCrop",
+            "LiveMute"
+          ]
+        }
+      }
+    },
+    {
+      "id": "MEIZU-EDIT-009",
+      "scope": "GALLERY",
+      "requirement": "The OEM Gallery edit, cover selection and trim behavior are UNKNOWN.",
+      "evidence_layer": [
+        "UNKNOWN"
+      ],
+      "formalizability": "UNKNOWN",
+      "sources": []
+    }
+  ],
+  "save": [
+    {
+      "id": "MEIZU-SAVE-001",
+      "scope": "LIBRARY",
+      "requirement": "The SDK declares eight primary padding bytes but appends the movie directly after JPEG data. The library must use the actual padding when it builds a replacement directory. Keep the encoded still and bounded movie intervals.",
+      "evidence_layer": [
+        "L1-SDK"
+      ],
+      "formalizability": "ALGEBRAIC_INVARIANT",
+      "sources": [
+        {
+          "layer": "L1-SDK",
+          "symbol": "SaveLivePhoto.setLivePhotoXmpInfo",
+          "offset": "classes17.dex code_item 0x332bf0",
+          "observation": "The SDK declares eight primary padding bytes and writes version 1. If an existing Meizu LivePhoto property has an origin prefix, the SDK updates its length."
+        },
+        {
+          "layer": "L1-SDK",
+          "symbol": "SaveLivePhoto.saveLivePhoto(LivePhoto, File, XMPMeta)",
+          "offset": "classes17.dex code_item 0x3327ec",
+          "observation": "The JPEG branch copies the still, then the video. That branch does not emit the eight declared padding bytes."
+        }
+      ],
+      "oracle": {
+        "feature": "default",
+        "parameters": {
+          "sdk_primary_padding": 8
+        }
+      }
+    },
+    {
+      "id": "MEIZU-SAVE-002",
+      "scope": "LIBRARY",
+      "requirement": "Converting the legacy appended form to standard JPEG must preserve the movie and exact cover timestamp. A second conversion must reproduce the same bytes.",
+      "evidence_layer": [
+        "L1-SDK"
+      ],
+      "formalizability": "ALGEBRAIC_INVARIANT",
+      "sources": [
+        {
+          "layer": "L1-SDK",
+          "symbol": "LiveStruct.getLiveStruct",
+          "offset": "classes17.dex code_item 0x332038",
+          "observation": "The reader selects MotionPhoto, then MicroVideo, then Meizu LivePhoto. The legacy branch reads an underscore-separated origin time and movie length."
+        },
+        {
+          "layer": "L1-SDK",
+          "symbol": "LiveStruct.tryFillMzLiveInfo",
+          "offset": "classes17.dex code_item 0x33270c",
+          "observation": "The SDK reads LiveCover, LiveCrop and LiveMute. LiveCover takes precedence over the origin time."
+        }
+      ],
+      "oracle": {
+        "feature": "default",
+        "parameters": {
+          "namespace": "http://com.meizu.media/camera/2.0"
+        }
+      }
+    },
+    {
+      "id": "MEIZU-SAVE-009",
+      "scope": "GALLERY",
+      "requirement": "The OEM Gallery save, reimport and export requirements are UNKNOWN.",
+      "evidence_layer": [
+        "UNKNOWN"
+      ],
+      "formalizability": "UNKNOWN",
+      "sources": []
+    }
+  ],
+  "sdk_capabilities": [
+    {
+      "id": "MEIZU-SDK-001",
+      "name": "Probe and demultiplex motion JPEGs",
+      "variants": [
+        "probe a path or input stream",
+        "decode legacy or Android forms from a path or URI",
+        "extract still and video to files or streams",
+        "read video offsets and cover from the data model"
+      ],
+      "classification": "CONTAINER_CORE",
+      "status": "implemented",
+      "evidence_layer": [
+        "L1-SDK"
+      ],
+      "formalizability": "EXECUTABLE_BYTE_PREDICATE",
+      "sources": [
+        {
+          "layer": "L1-SDK",
+          "symbol": "LiveStruct.getLiveStruct",
+          "offset": "classes17.dex code_item 0x332038",
+          "observation": "The reader selects MotionPhoto, then MicroVideo, then Meizu LivePhoto. The legacy branch reads an underscore-separated origin time and movie length."
+        }
+      ],
+      "clauses": [
+        "MEIZU-READ-001",
+        "MEIZU-READ-002"
+      ]
+    },
+    {
+      "id": "MEIZU-SDK-002",
+      "name": "Read or edit Live Photo properties",
+      "variants": [
+        "read or set duration, frame, legacy cover, crop or mute data",
+        "read or replace the Adobe JPEG XMP section",
+        "clear the legacy fields on still extraction",
+        "compare or copy metadata"
+      ],
+      "classification": "CONTAINER_CORE",
+      "status": "partial",
+      "evidence_layer": [
+        "L1-SDK"
+      ],
+      "formalizability": "EXECUTABLE_BYTE_PREDICATE",
+      "sources": [
+        {
+          "layer": "L1-SDK",
+          "symbol": "LiveStruct.tryFillMzLiveInfo",
+          "offset": "classes17.dex code_item 0x33270c",
+          "observation": "The SDK reads LiveCover, LiveCrop and LiveMute. LiveCover takes precedence over the origin time."
+        }
+      ],
+      "clauses": [
+        "MEIZU-READ-001",
+        "MEIZU-EDIT-001"
+      ]
+    },
+    {
+      "id": "MEIZU-SDK-003",
+      "name": "Create and save a motion file",
+      "variants": [
+        "prepare a motion JPEG writer with file or stream inputs",
+        "append encoded movie data",
+        "set XMP and declared primary padding",
+        "write the legacy or Android metadata branch"
+      ],
+      "classification": "CONTAINER_CORE",
+      "status": "partial",
+      "evidence_layer": [
+        "L1-SDK"
+      ],
+      "formalizability": "EXECUTABLE_BYTE_PREDICATE",
+      "sources": [
+        {
+          "layer": "L1-SDK",
+          "symbol": "SaveLivePhoto.setLivePhotoXmpInfo",
+          "offset": "classes17.dex code_item 0x332bf0",
+          "observation": "The SDK declares eight primary padding bytes and writes version 1. If an existing Meizu LivePhoto property has an origin prefix, the SDK updates its length."
+        },
+        {
+          "layer": "L1-SDK",
+          "symbol": "SaveLivePhoto.saveLivePhoto(LivePhoto, File, XMPMeta)",
+          "offset": "classes17.dex code_item 0x3327ec",
+          "observation": "The JPEG branch copies the still, then the video. That branch does not emit the eight declared padding bytes."
+        }
+      ],
+      "clauses": [
+        "MEIZU-SAVE-001",
+        "MEIZU-SAVE-002"
+      ]
+    },
+    {
+      "id": "MEIZU-SDK-004",
+      "name": "Check platform and load media streams",
+      "variants": [
+        "device support checks",
+        "path or URI adapter methods",
+        "close or release inputs"
+      ],
+      "classification": "PLATFORM_RUNTIME",
+      "status": "out_of_scope",
+      "evidence_layer": [
+        "L1-SDK"
+      ],
+      "formalizability": "RUNTIME_OR_BLACKBOX",
+      "sources": [
+        {
+          "layer": "L1-SDK"
+        }
+      ],
+      "clauses": [
+        "MEIZU-READ-003"
+      ]
+    },
+    {
+      "id": "MEIZU-SDK-005",
+      "name": "Retrieve media timing from decoder",
+      "variants": [
+        "duration probing",
+        "frame rendering when needed"
+      ],
+      "classification": "CODEC_OR_TRANSCODE",
+      "status": "out_of_scope",
+      "evidence_layer": [
+        "L1-SDK"
+      ],
+      "formalizability": "RUNTIME_OR_BLACKBOX",
+      "sources": [
+        {
+          "layer": "L1-SDK"
+        }
+      ],
+      "clauses": [
+        "MEIZU-READ-003"
+      ]
+    }
+  ]
+}

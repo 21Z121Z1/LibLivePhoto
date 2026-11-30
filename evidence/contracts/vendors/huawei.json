@@ -1,0 +1,303 @@
+{
+  "schema_version": 1,
+  "vendor": "huawei",
+  "recognize": [
+    {
+      "id": "HUAWEI-REC-001",
+      "scope": "GALLERY",
+      "requirement": "The OEM Gallery recognition formula and rejection paths are UNKNOWN.",
+      "evidence_layer": [
+        "UNKNOWN"
+      ],
+      "formalizability": "UNKNOWN",
+      "sources": []
+    },
+    {
+      "id": "HUAWEI-REC-002",
+      "scope": "SDK",
+      "requirement": "The public recognition method delegates to the device CameraKit implementation. The legacy fallback has a separate byte read rule.",
+      "evidence_layer": [
+        "L1-SDK"
+      ],
+      "formalizability": "RUNTIME_OR_BLACKBOX",
+      "sources": [
+        {
+          "layer": "L1-SDK",
+          "symbol": "LivePhotoUtils.isLivePhoto(Context, String, boolean)",
+          "offset": "classes17.dex code_item 0x1d29f8",
+          "observation": "The Huawei wrapper dispatches recognition through CameraKit after its availability check. This method does not contain a byte parser."
+        }
+      ]
+    }
+  ],
+  "read": [
+    {
+      "id": "HUAWEI-READ-001",
+      "scope": "LIBRARY",
+      "requirement": "The shared legacy JPEG demultiplexer supports the 40-byte form of the Honor SDK reader. Two 20-byte fields follow the movie. The LIVE_ number gives the movie length. The CameraKit wrapper does not establish which Huawei files use this variant.",
+      "evidence_layer": [
+        "L1-SDK"
+      ],
+      "formalizability": "EXECUTABLE_BYTE_PREDICATE",
+      "sources": [
+        {
+          "layer": "L1-SDK",
+          "symbol": "HnLivePhotoUtils.getMediaInfo",
+          "offset": "classes17.dex code_item 0x1a09fc",
+          "observation": "The length is parsed from the final 20-byte field. A recognized version tag selects a 60-byte trailer and reduces the declared movie length by 20. The legacy branch uses 40 bytes and the full declared length."
+        },
+        {
+          "layer": "L1-SDK",
+          "symbol": "LivePhotoUtils.isLivePhoto(Context, String, boolean)",
+          "offset": "classes17.dex code_item 0x1d29f8",
+          "observation": "The Huawei wrapper dispatches recognition through CameraKit after its availability check. This method does not contain a byte parser."
+        }
+      ],
+      "oracle": {
+        "feature": "default",
+        "parameters": {
+          "field_width": 20,
+          "trailer_bytes": 40,
+          "length_bias": 0,
+          "prefix": "LIVE_",
+          "play_fields": "0:500"
+        }
+      }
+    },
+    {
+      "id": "HUAWEI-READ-002",
+      "scope": "SDK",
+      "requirement": "CameraKit-backed recognition and image, movie and cover-position queries delegate to a device implementation. The wrapper also checks runtime availability.",
+      "evidence_layer": [
+        "L1-SDK"
+      ],
+      "formalizability": "RUNTIME_OR_BLACKBOX",
+      "sources": [
+        {
+          "layer": "L1-SDK",
+          "symbol": "LivePhotoUtils.isLivePhoto(Context, String, boolean)",
+          "offset": "classes17.dex code_item 0x1d29f8",
+          "observation": "The Huawei wrapper dispatches recognition through CameraKit after its availability check. This method does not contain a byte parser."
+        }
+      ]
+    },
+    {
+      "id": "HUAWEI-READ-003",
+      "scope": "SDK",
+      "requirement": "The device implementation byte offsets, frame mapping and variants beyond the verified JPEG fallback are UNKNOWN.",
+      "evidence_layer": [
+        "L1-SDK",
+        "UNKNOWN"
+      ],
+      "formalizability": "UNKNOWN",
+      "sources": [
+        {
+          "layer": "L1-SDK",
+          "observation": "Evidence boundary: documented vendor SDK contract only; no local vendor SDK binary, package identifier or symbol was verified."
+        }
+      ]
+    }
+  ],
+  "edit": [
+    {
+      "id": "HUAWEI-EDIT-001",
+      "scope": "LIBRARY",
+      "requirement": "PreserveSource must reproduce the input, including the 40-byte trailer. Converted JPEG output must keep the movie and require an explicit sidecar or drop policy for the trailer.",
+      "evidence_layer": [
+        "L1-SDK"
+      ],
+      "formalizability": "ALGEBRAIC_INVARIANT",
+      "sources": [
+        {
+          "layer": "L1-SDK",
+          "symbol": "HnLivePhotoUtils.getMediaInfo",
+          "offset": "classes17.dex code_item 0x1a09fc",
+          "observation": "The length is parsed from the final 20-byte field. A recognized version tag selects a 60-byte trailer and reduces the declared movie length by 20. The legacy branch uses 40 bytes and the full declared length."
+        }
+      ],
+      "oracle": {
+        "feature": "default",
+        "parameters": {
+          "field_width": 20,
+          "trailer_bytes": 40,
+          "length_bias": 0,
+          "prefix": "LIVE_",
+          "play_fields": "0:500"
+        }
+      }
+    },
+    {
+      "id": "HUAWEI-EDIT-009",
+      "scope": "GALLERY",
+      "requirement": "The OEM Gallery edit, cover selection and trim behavior are UNKNOWN.",
+      "evidence_layer": [
+        "UNKNOWN"
+      ],
+      "formalizability": "UNKNOWN",
+      "sources": []
+    }
+  ],
+  "save": [
+    {
+      "id": "HUAWEI-SAVE-001",
+      "scope": "SDK",
+      "requirement": "Saving through the public wrapper delegates to the device CameraKit implementation and uses runtime support checks.",
+      "evidence_layer": [
+        "L1-SDK"
+      ],
+      "formalizability": "RUNTIME_OR_BLACKBOX",
+      "sources": [
+        {
+          "layer": "L1-SDK",
+          "symbol": "LivePhotoUtils.saveLivePhoto",
+          "offset": "classes17.dex code_item 0x1d2a28",
+          "observation": "The Huawei wrapper delegates serialization to CameraKit. Native serialization bytes are UNKNOWN."
+        }
+      ]
+    },
+    {
+      "id": "HUAWEI-SAVE-002",
+      "scope": "SDK",
+      "requirement": "The exact native serialized layout and metadata written by CameraKit are UNKNOWN.",
+      "evidence_layer": [
+        "L1-SDK",
+        "UNKNOWN"
+      ],
+      "formalizability": "UNKNOWN",
+      "sources": [
+        {
+          "layer": "L1-SDK",
+          "observation": "Evidence boundary: documented vendor SDK contract only; no local vendor SDK binary, package identifier or symbol was verified."
+        }
+      ]
+    },
+    {
+      "id": "HUAWEI-SAVE-009",
+      "scope": "GALLERY",
+      "requirement": "The OEM Gallery save, reimport and export requirements are UNKNOWN.",
+      "evidence_layer": [
+        "UNKNOWN"
+      ],
+      "formalizability": "UNKNOWN",
+      "sources": []
+    }
+  ],
+  "sdk_capabilities": [
+    {
+      "id": "HUAWEI-SDK-001",
+      "name": "Recognize and demultiplex the legacy JPEG fallback",
+      "variants": [
+        "check LIVE_ footer",
+        "extract JPEG or encoded video",
+        "return the movie range or stream bytes"
+      ],
+      "classification": "CONTAINER_CORE",
+      "status": "implemented",
+      "evidence_layer": [
+        "L1-SDK"
+      ],
+      "formalizability": "EXECUTABLE_BYTE_PREDICATE",
+      "sources": [
+        {
+          "layer": "L1-SDK",
+          "symbol": "HnLivePhotoUtils.getMediaInfo",
+          "offset": "classes17.dex code_item 0x1a09fc",
+          "observation": "The length is parsed from the final 20-byte field. A recognized version tag selects a 60-byte trailer and reduces the declared movie length by 20. The legacy branch uses 40 bytes and the full declared length."
+        },
+        {
+          "layer": "L1-SDK",
+          "symbol": "LivePhotoUtils.isLivePhoto(Context, String, boolean)",
+          "offset": "classes17.dex code_item 0x1d29f8",
+          "observation": "The Huawei wrapper dispatches recognition through CameraKit after its availability check. This method does not contain a byte parser."
+        }
+      ],
+      "clauses": [
+        "HUAWEI-READ-001",
+        "HUAWEI-EDIT-001"
+      ]
+    },
+    {
+      "id": "HUAWEI-SDK-002",
+      "name": "Return CameraKit container metadata and resources",
+      "variants": [
+        "get image and video bytes",
+        "get image and video positions or lengths",
+        "get cover position",
+        "save an individual component by offset",
+        "release the delegated model"
+      ],
+      "classification": "CONTAINER_CORE",
+      "status": "blocked_by_unknown",
+      "evidence_layer": [
+        "L1-SDK",
+        "UNKNOWN"
+      ],
+      "formalizability": "UNKNOWN",
+      "sources": [
+        {
+          "layer": "L1-SDK"
+        }
+      ],
+      "clauses": [
+        "HUAWEI-READ-002",
+        "HUAWEI-READ-003"
+      ]
+    },
+    {
+      "id": "HUAWEI-SDK-003",
+      "name": "Create a native motion file",
+      "variants": [
+        "save a JPEG and movie to a supplied output stream"
+      ],
+      "classification": "CONTAINER_CORE",
+      "status": "blocked_by_unknown",
+      "evidence_layer": [
+        "L1-SDK",
+        "UNKNOWN"
+      ],
+      "formalizability": "UNKNOWN",
+      "sources": [
+        {
+          "layer": "L1-SDK"
+        }
+      ],
+      "clauses": [
+        "HUAWEI-SAVE-001",
+        "HUAWEI-SAVE-002"
+      ]
+    },
+    {
+      "id": "HUAWEI-SDK-004",
+      "name": "Check and dispatch to CameraKit",
+      "variants": [
+        "check device support or installed interface",
+        "delegate path recognition and the caller option",
+        "load the native implementation"
+      ],
+      "classification": "PLATFORM_RUNTIME",
+      "status": "out_of_scope",
+      "evidence_layer": [
+        "L1-SDK"
+      ],
+      "formalizability": "RUNTIME_OR_BLACKBOX",
+      "sources": [
+        {
+          "layer": "L1-SDK",
+          "symbol": "LivePhotoUtils.isLivePhoto(Context, String, boolean)",
+          "offset": "classes17.dex code_item 0x1d29f8",
+          "observation": "The Huawei wrapper dispatches recognition through CameraKit after its availability check. This method does not contain a byte parser."
+        },
+        {
+          "layer": "L1-SDK",
+          "symbol": "LivePhotoUtils.saveLivePhoto",
+          "offset": "classes17.dex code_item 0x1d2a28",
+          "observation": "The Huawei wrapper delegates serialization to CameraKit. Native serialization bytes are UNKNOWN."
+        }
+      ],
+      "clauses": [
+        "HUAWEI-READ-002",
+        "HUAWEI-SAVE-001"
+      ]
+    }
+  ]
+}

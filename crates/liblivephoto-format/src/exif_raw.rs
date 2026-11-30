@@ -6,6 +6,8 @@ const TIFF_CONTEXT: &str = "TIFF EXIF";
 const EXIF_APP1_SIGNATURE: &[u8] = b"Exif\0\0";
 const EXIF_IFD_POINTER_TAG: u16 = 0x8769;
 const MAKER_NOTE_TAG: u16 = 0x927c;
+const XMP_TAG: u16 = 0x02bc;
+const TYPE_BYTE: u16 = 1;
 const USER_COMMENT_TAG: u16 = 0x9286;
 const TYPE_LONG: u16 = 4;
 const TYPE_UNDEFINED: u16 = 7;
@@ -541,6 +543,245 @@ pub fn exif_user_comment(tiff: &[u8]) -> Result<Option<Vec<u8>>> {
         read_slice(tiff, offset, count, "TIFF UserComment")?.to_vec()
     };
     Ok(Some(value))
+}
+
+/// Read the IFD0 Tag 700 (`0x02BC`) embedded XMP payload, if present.
+pub fn exif_xmp(tiff: &[u8]) -> Result<Option<Vec<u8>>> {
+    let (order, ifd0_offset) = tiff_header(tiff)?;
+    let ifd0 = parse_ifd(tiff, ifd0_offset, order, "TIFF IFD0")?;
+    let entries = ifd0
+        .entries
+        .iter()
+        .filter(|entry| entry_tag(entry, order) == XMP_TAG)
+        .collect::<Vec<_>>();
+    let Some(entry) = entries.first() else {
+        return Ok(None);
+    };
+    if entries.len() != 1 {
+        return Err(invalid(TIFF_CONTEXT, "IFD0 has multiple XMP entries"));
+    }
+    let field_type = order.read_u16(&entry[2..4]);
+    if !matches!(field_type, TYPE_BYTE | 2 | TYPE_UNDEFINED) {
+        return Err(invalid(TIFF_CONTEXT, "IFD0 XMP entry has unsupported type"));
+    }
+    let count = usize::try_from(order.read_u32(&entry[4..8]))
+        .map_err(|_| FormatError::overflow("IFD0 XMP length"))?;
+    let value = if count <= 4 {
+        entry[8..8 + count].to_vec()
+    } else {
+        let offset = usize::try_from(order.read_u32(&entry[8..12]))
+            .map_err(|_| FormatError::overflow("IFD0 XMP offset"))?;
+        read_slice(tiff, offset, count, "TIFF IFD0 XMP")?.to_vec()
+    };
+    Ok(Some(value))
+}
+
+/// Replace or strip IFD0 Tag 700 (`0x02BC`) embedded XMP while preserving every other
+/// TIFF entry byte-for-byte. Returns `Ok(None)` when IFD0 does not contain Tag 700.
+pub fn replace_exif_xmp(tiff: &[u8], xmp: Option<&[u8]>) -> Result<Option<Vec<u8>>> {
+    let (order, ifd0_offset) = tiff_header(tiff)?;
+    let ifd0 = parse_ifd(tiff, ifd0_offset, order, "TIFF IFD0")?;
+    let xmp_count = ifd0
+        .entries
+        .iter()
+        .filter(|entry| entry_tag(entry, order) == XMP_TAG)
+        .count();
+    if xmp_count == 0 {
+        return Ok(None);
+    }
+    if xmp_count > 1 {
+        return Err(invalid(TIFF_CONTEXT, "IFD0 has multiple XMP entries"));
+    }
+    let mut output = tiff.to_vec();
+    let mut entries = ifd0
+        .entries
+        .into_iter()
+        .filter(|entry| entry_tag(entry, order) != XMP_TAG)
+        .collect::<Vec<_>>();
+    if let Some(payload) = xmp.filter(|p| !p.is_empty()) {
+        let count = u32::try_from(payload.len())
+            .map_err(|_| FormatError::overflow("replacement IFD0 XMP length"))?;
+        if payload.len() <= 4 {
+            let mut inline = [0u8; 4];
+            inline[..payload.len()].copy_from_slice(payload);
+            let val = order.read_u32(&inline);
+            entries.push(make_entry(order, XMP_TAG, TYPE_BYTE, count, val));
+        } else {
+            append_even_padding(&mut output);
+            let offset = u32_offset(output.len(), "replacement IFD0 XMP offset")?;
+            output.extend_from_slice(payload);
+            entries.push(make_entry(order, XMP_TAG, TYPE_BYTE, count, offset));
+        }
+        entries.sort_by_key(|entry| entry_tag(entry, order));
+    }
+    append_even_padding(&mut output);
+    let new_ifd0_offset = append_ifd(
+        &mut output,
+        order,
+        &Ifd {
+            entries,
+            next_ifd: ifd0.next_ifd,
+        },
+    )?;
+    order.write_u32_at(&mut output, 4, new_ifd0_offset)?;
+    Ok(Some(output))
+}
+
+fn minimal_tiff_with_user_comment(user_comment: &[u8]) -> Result<Vec<u8>> {
+    let order = ByteOrder::Big;
+    let mut output = b"MM".to_vec();
+    order.write_u16(42, &mut output);
+    order.write_u32(8, &mut output);
+
+    let ifd0_len = 2 + 12 + 4;
+    let exif_ifd_offset = u32_offset(8 + ifd0_len, "minimal ExifIFD offset")?;
+    let exif_ifd_len = 2 + 12 + 4;
+    let count = u32::try_from(user_comment.len())
+        .map_err(|_| FormatError::overflow("minimal UserComment length"))?;
+    let value_or_offset = if user_comment.len() <= 4 {
+        let mut inline = [0u8; 4];
+        inline[..user_comment.len()].copy_from_slice(user_comment);
+        order.read_u32(&inline)
+    } else {
+        u32_offset(
+            usize::try_from(exif_ifd_offset).unwrap_or(usize::MAX) + exif_ifd_len,
+            "minimal UserComment offset",
+        )?
+    };
+
+    let ifd0 = Ifd {
+        entries: vec![make_entry(
+            order,
+            EXIF_IFD_POINTER_TAG,
+            TYPE_LONG,
+            1,
+            exif_ifd_offset,
+        )],
+        next_ifd: 0,
+    };
+    let exif = Ifd {
+        entries: vec![make_entry(
+            order,
+            USER_COMMENT_TAG,
+            TYPE_UNDEFINED,
+            count,
+            value_or_offset,
+        )],
+        next_ifd: 0,
+    };
+    append_ifd(&mut output, order, &ifd0)?;
+    append_ifd(&mut output, order, &exif)?;
+    if user_comment.len() > 4 {
+        output.extend_from_slice(user_comment);
+    }
+    Ok(output)
+}
+
+/// Replace or insert the TIFF ExifIFD UserComment (`0x9286`) while preserving every other
+/// entry byte-for-byte.
+///
+/// Existing TIFF-relative value offsets remain valid because the original TIFF prefix is left
+/// untouched; a replacement ExifIFD (and, only when necessary, a replacement IFD0) is appended
+/// and the single structural pointer is redirected to it.
+pub fn replace_exif_user_comment(tiff: Option<&[u8]>, user_comment: &[u8]) -> Result<Vec<u8>> {
+    if user_comment.is_empty() {
+        return Err(invalid(TIFF_CONTEXT, "replacement UserComment is empty"));
+    }
+    let Some(tiff) = tiff else {
+        return minimal_tiff_with_user_comment(user_comment);
+    };
+    if exif_user_comment(tiff).is_ok_and(|existing| existing.as_deref() == Some(user_comment)) {
+        return Ok(tiff.to_vec());
+    }
+    let (order, ifd0_offset) = tiff_header(tiff)?;
+    let ifd0 = parse_ifd(tiff, ifd0_offset, order, "TIFF IFD0")?;
+    let mut output = tiff.to_vec();
+    let count = u32::try_from(user_comment.len())
+        .map_err(|_| FormatError::overflow("replacement UserComment length"))?;
+    let value_or_offset = if user_comment.len() <= 4 {
+        let mut inline = [0u8; 4];
+        inline[..user_comment.len()].copy_from_slice(user_comment);
+        order.read_u32(&inline)
+    } else {
+        append_even_padding(&mut output);
+        let offset = u32_offset(output.len(), "replacement UserComment offset")?;
+        output.extend_from_slice(user_comment);
+        append_even_padding(&mut output);
+        offset
+    };
+
+    match exif_ifd_pointer(&ifd0, order)? {
+        Some((pointer_index, old_exif_offset)) => {
+            let old_exif_offset = usize::try_from(old_exif_offset)
+                .map_err(|_| FormatError::overflow("ExifIFD offset"))?;
+            let old_exif = parse_ifd(tiff, old_exif_offset, order, "TIFF ExifIFD")?;
+            let mut entries = old_exif
+                .entries
+                .into_iter()
+                .filter(|entry| entry_tag(entry, order) != USER_COMMENT_TAG)
+                .collect::<Vec<_>>();
+            entries.push(make_entry(
+                order,
+                USER_COMMENT_TAG,
+                TYPE_UNDEFINED,
+                count,
+                value_or_offset,
+            ));
+            entries.sort_by_key(|entry| entry_tag(entry, order));
+            append_even_padding(&mut output);
+            let new_exif_offset = append_ifd(
+                &mut output,
+                order,
+                &Ifd {
+                    entries,
+                    next_ifd: old_exif.next_ifd,
+                },
+            )?;
+            let pointer_value_offset = ifd0_offset
+                .checked_add(2)
+                .and_then(|value| value.checked_add(pointer_index.checked_mul(12)?))
+                .and_then(|value| value.checked_add(8))
+                .ok_or_else(|| FormatError::overflow("ExifIFD pointer patch offset"))?;
+            order.write_u32_at(&mut output, pointer_value_offset, new_exif_offset)?;
+        }
+        None => {
+            append_even_padding(&mut output);
+            let new_exif_offset = append_ifd(
+                &mut output,
+                order,
+                &Ifd {
+                    entries: vec![make_entry(
+                        order,
+                        USER_COMMENT_TAG,
+                        TYPE_UNDEFINED,
+                        count,
+                        value_or_offset,
+                    )],
+                    next_ifd: 0,
+                },
+            )?;
+            append_even_padding(&mut output);
+            let mut entries = ifd0.entries;
+            entries.push(make_entry(
+                order,
+                EXIF_IFD_POINTER_TAG,
+                TYPE_LONG,
+                1,
+                new_exif_offset,
+            ));
+            entries.sort_by_key(|entry| entry_tag(entry, order));
+            let new_ifd0_offset = append_ifd(
+                &mut output,
+                order,
+                &Ifd {
+                    entries,
+                    next_ifd: ifd0.next_ifd,
+                },
+            )?;
+            order.write_u32_at(&mut output, 4, new_ifd0_offset)?;
+        }
+    }
+    Ok(output)
 }
 
 #[cfg(test)]
