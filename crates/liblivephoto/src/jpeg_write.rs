@@ -453,13 +453,13 @@ pub(crate) fn write_xmp(jpeg: &[u8], description: &str, replace_private: bool) -
             )?,
         )
     } else {
+        // Keep a leading EXIF segment before the new XMP. A JPEG without
+        // leading EXIF keeps the standard writer's established APP1 position.
         let insert_pos = segs
             .iter()
-            .take_while(|(m, _, p)| {
-                *m == 224 || (*m == 225 && jpeg[p.clone()].starts_with(b"Exif\0\0"))
-            })
-            .last()
-            .map_or(2, |(_, s, _)| s.end);
+            .find(|(marker, _, _)| *marker != 224)
+            .filter(|(marker, _, p)| *marker == 225 && jpeg[p.clone()].starts_with(b"Exif\0\0"))
+            .map_or(2, |(_, segment, _)| segment.end);
         let packet = liblivephoto_format::jpeg_exif_tiff(jpeg)
             .map_err(|_| Error::InvalidStill)?
             .and_then(|tiff| liblivephoto_format::exif_xmp(&tiff).ok().flatten());
