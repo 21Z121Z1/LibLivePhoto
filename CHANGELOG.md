@@ -9,6 +9,18 @@
   An existing pair keeps its bytes. A new pair uses `--pair-id` and the existing
   Apple still/movie writers. Photos import is not claimed.
 
+- Add executable contracts for OPlus, vivo, Xiaomi, Honor, Huawei, Meizu,
+  ZTE and Apple. The fixture job checks the SHA-256 of each public sample.
+- Read bounded Honor, Huawei and Meizu JPEG trailer or XMP forms in Compatible
+  mode. Expose the ColorOS and older Xiaomi Gallery JPEG probes.
+- Preserve JPEG GainMap directories and MPF references during metadata edits.
+  Replace a bounded old motion payload and keep repeated Android saves identical.
+- Validate the Apple still-image-time sample and compute its exact edited time.
+  Keep an identical remux byte for byte. Preserve HEIF XMP that describes
+  auxiliary items.
+- Enable the experimental OPlus JPEG and vivo single-file and minimal
+  dual-file writers with `experimental-vendors`.
+
 ## 0.1.0 — 2026-11-06
 
 First ordinary release of the Rust core and `llp` CLI.
@@ -35,5 +47,5 @@ For the supported Rust core and `llp`, patch releases in 0.1.x preserve public
 source compatibility and existing CLI option/JSON field meanings. Breaking
 changes require a new minor version. JSON consumers must accept additional
 fields and diagnostics; human-readable messages are not stable identifiers.
-The minimum Rust version remains 1.88 throughout 0.1.x. Experimental bindings and
-`xdremux-compat` are outside this guarantee and will document incompatible changes.
+The minimum Rust version remains 1.88 throughout 0.1.x. Experimental bindings,
+`experimental-vendors` and `xdremux-compat` are outside this guarantee and will document incompatible changes.

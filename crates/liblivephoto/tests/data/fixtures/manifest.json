@@ -4,59 +4,120 @@
   "fixtures": [
     {
       "path": "motion-photo/oppo/coloros15-ultrahdr-01.jpg",
+      "public": true,
       "sha256": "83a4f9f3c978f541e1255bff3bd89cffe0da182aef5558c1d9d081c41f4cdb01"
     },
     {
       "path": "motion-photo/oppo/coloros15-ultrahdr-02.jpg",
+      "public": true,
       "sha256": "3f5cc79c1cf26f18acf22522964e7b8e009bf35b36c4c509d7618b1fd7cd6707"
     },
     {
       "path": "motion-photo/oppo/coloros15-ultrahdr-03.jpg",
+      "public": true,
       "sha256": "20afbcfb3f6fbcd7ea7b2ca306b8208dbfd10eaeb7a9fb91cf86a5a9b21c3920"
     },
     {
       "path": "motion-photo/oppo/coloros16-dualstream-ultrahdr-01.jpg",
+      "public": true,
       "sha256": "5b555b0fffcec9ffb64a082a0532822431b59fc0490b677cc557e9810b764e70"
     },
     {
       "path": "motion-photo/oppo/coloros16-dualstream-ultrahdr-02.jpg",
+      "public": true,
       "sha256": "15c19972c3328da9c4bfb8ad9134f92764c6c51827853f8118d5d2d986e967ff"
     },
     {
       "path": "motion-photo/xiaomi/android-v1-ultrahdr-01.jpg",
+      "public": true,
       "sha256": "18f5d5b9243dec290626b446f6812d7bf41399bdc66d7feb794e562a9ffca4dc"
     },
     {
       "path": "motion-photo/samsung/jpeg-ultrahdr-01.jpg",
+      "public": true,
       "sha256": "d95c3bfe772d681c3b7b4c33ab39f6a9da46517b3e88209fe263843dfa49cfa4"
     },
     {
       "path": "motion-photo/samsung/jpeg-ultrahdr-02.jpg",
+      "public": true,
       "sha256": "c9e97669689fcc975f3d511cc15274b047c6b340d12c434fd04ceaa249bfee9b"
     },
     {
       "path": "motion-photo/samsung/heif-ultrahdr-01.heic",
+      "public": true,
       "sha256": "06eb244bc69ae464bd7b0a60b769f4fc3429dc543451481f5331586a7536b8d0"
     },
     {
       "path": "motion-photo/samsung/heif-ultrahdr-01-duplicate-r002.heic",
+      "public": true,
       "sha256": "06eb244bc69ae464bd7b0a60b769f4fc3429dc543451481f5331586a7536b8d0"
     },
     {
       "path": "motion-photo/samsung/heif-ultrahdr-02.heic",
+      "public": true,
       "sha256": "d33f502276f0d8e8a0f49c9f5674ed1728812f7432f355a5a3325007fc780f1f"
     },
     {
       "path": "motion-photo/samsung/heif-ultrahdr-02-duplicate-r003.heic",
+      "public": true,
       "sha256": "d33f502276f0d8e8a0f49c9f5674ed1728812f7432f355a5a3325007fc780f1f"
     },
     {
       "path": "motion-photo/vivo/android-v1-sdr-01.jpg",
+      "public": true,
       "sha256": "f71104787d3ce236e5543a71cfc50f8208fd9acbaeef057178350dfbacecd277"
     },
     {
       "path": "motion-photo/vivo/android-v1-sdr-02.jpg",
+      "public": true,
       "sha256": "7a00f4a63b51abfde5d1a93bc08053b3f4f28222b2234212da030ab8ed12d321"
+    }
+  ],
+  "local_only_fixtures": [
+    {
+      "path": "extra/15cb6fed8a2626dc29b71c5108f4155890edf75a6e3dc8056e931aabb36b40d6.jpg",
+      "sha256": "15cb6fed8a2626dc29b71c5108f4155890edf75a6e3dc8056e931aabb36b40d6",
+      "public": false
+    },
+    {
+      "path": "extra/16f35afd8badd7da56cfdd0d6f8c09e8388b6dcb9c688e18201b8beb8708367e.jpg",
+      "sha256": "16f35afd8badd7da56cfdd0d6f8c09e8388b6dcb9c688e18201b8beb8708367e",
+      "public": false
+    },
+    {
+      "path": "extra/1fee072af4f5a955d9a4672dcfe9d5f5281e8df3fce7bd8fb0ae4622c76e3159.jpg",
+      "sha256": "1fee072af4f5a955d9a4672dcfe9d5f5281e8df3fce7bd8fb0ae4622c76e3159",
+      "public": false
+    },
+    {
+      "path": "extra/af062a12487de814d67f0a0239476d2747a9cbdf4859ff9527406daaa0884030.jpg",
+      "sha256": "af062a12487de814d67f0a0239476d2747a9cbdf4859ff9527406daaa0884030",
+      "public": false
+    },
+    {
+      "path": "extra/b67c0616fcd7afcc24e7a985c555e0192bf54954696852c939d2bd324e119fc6.jpg",
+      "sha256": "b67c0616fcd7afcc24e7a985c555e0192bf54954696852c939d2bd324e119fc6",
+      "public": false
+    },
+    {
+      "path": "extra/ea1c6b8e7a68d360df5ad7b05598e086904ee10affd0569092bfc9fc05fd7f57.jpg",
+      "sha256": "ea1c6b8e7a68d360df5ad7b05598e086904ee10affd0569092bfc9fc05fd7f57",
+      "public": false
+    },
+    {
+      "path": "extra/efddbfd3ddc2f62a3f32837057b7bbf6f16399f24c944a33c8f40734e3d961a4.jpg",
+      "sha256": "efddbfd3ddc2f62a3f32837057b7bbf6f16399f24c944a33c8f40734e3d961a4",
+      "public": false
+    },
+    {
+      "path": "extra/f4eb8fb91fa6e5573789a917bc0485f11add9a08e8e435fa95aa6aa9f713e70f.jpg",
+      "sha256": "f4eb8fb91fa6e5573789a917bc0485f11add9a08e8e435fa95aa6aa9f713e70f",
+      "public": false
+    },
+    {
+      "path": "extra/ff8a3245cc383537fd4b0a22428cbc9cdf35136918d3684b14295528597f19b5.jpg",
+      "sha256": "ff8a3245cc383537fd4b0a22428cbc9cdf35136918d3684b14295528597f19b5",
+      "public": false
     }
   ]
 }

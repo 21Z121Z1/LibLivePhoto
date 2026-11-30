@@ -12,25 +12,29 @@
 | Apple JPEG/HEIF + MOV 配对 | 原始 iPhone15 配对与生成样本 | 配对元数据、精确时间线、媒体比较 | 配对及已支持定时元数据 | 未验证 |
 | Apple `.pvt` 目录 | 一张静图、一个 MOV，以及版本 1 的 XML plist | 封装已验证的 JPEG/HEIC 配对；已有配对保留原字节 | 成员、plist 与配对检查 | 未验证；结构有效不等于 Photos 导入 |
 | 旧 Google MicroVideo | 合成约定测试 | Android 转换及源复制 | 边界与目录检查 | 未验证 |
-| OPlus ColorOS15/16 扩展 | 原始样本，含双流 | 源复制；明确侧车转换 | LPEX、拓扑及边界测试 | 未验证 |
+| OPlus ColorOS 15/16 JPEG | L2-Gallery JPEG 识别与 L3-Fixture 单流、双流样本 | 源复制、Android 转换或实验 OPlus JPEG | LPEX、APP 顺序、MPF 引用、GainMap 与 XMP | L4-Device 实机编辑器可播放 SDR 与 UltraHDR 输出 |
 | Oplus OpCamera/JXRS 提供者布局 | 合成同输入参考用例；区分 HEIC 声明和视频 | 源复制，或在明确无法映射资源策略下写标准目标 | 普通/短/校验和/JSON 目录结构及类型字段；保留校验和字节但不宣称验证其语义 | 未验证；原始 LPEX 样本不能证明这些变体 |
 | Samsung SEF106/107 | 原始直接及指针记录，含无版本 HEIF | 时间未知的 JPEG 直接 SEF；明确无法映射策略 | 目录及无效输入测试 | 未验证 |
-| 小米 Android 风格实况照片 | 一份原始样本 | Android 目标及明确侧车 | 标准约定检查 | 未验证 |
-| vivo Android 风格单文件/CameraAlbum43 尾部 | 两份原始样本；有界尾部/JSON 检查 | Android 目标及明确侧车，无原生尾部写入器 | 标准约定、精确尾部区间/字节及声明 ID 一致性 | 未验证；imageTime 单位与拍摄配对唯一性未确定 |
+| 小米 Android 风格实况照片 | L2-Gallery 识别与 L3-Fixture JPEG 样本 | 标准 Android JPEG | 标准目录、旧版时间范围和 GainMap | 设备接收 UNKNOWN |
+| vivo Android JPEG 与双文件配对 | L2-Gallery 元数据路径与 L3-Fixture JPEG 样本 | Android 或实验 vivo 单文件、最小双文件写入 | 配对 ID、尾部及 UUID 区间、元数据迁移与 EXIF Tag 700 | 设备接收 UNKNOWN |
 | CameraAlbum55 尾部 | 只有合成/静态约定 | 无原生写入器 | 精确结构、限额、原 JSON 和无效声明 | 未验证；无原设备样本 |
-| vivoMediaEStream / vivoMediaExtInfo UUID | 两份独立原件，各 31 个不透明流；ftyp 在首的连续快照，有界有序提取及尾部结构 | 保留原影片字节，无原生 UUID 写入器 | 流/目录/结构区间、大小、重复键报告及错误/预算检查 | 未验证；键/tag 不代表已解码流角色或原生相册证据 |
-| 小米人像/深度、vivo 双流/人像 | 无原始样本集 | 无专用写入器 | 可保留未知字节 | 未验证 |
+| vivoMediaEStream / vivoMediaExtInfo UUID | 两份独立原件，各 31 个不透明流；ftyp 在首的连续快照，有界有序提取及尾部结构 | 保留原影片字节或启用实验 vivo UUID 写入 | 流/目录/结构区间、大小、重复键报告及错误/预算检查 | 未验证；键/tag 不代表已解码流角色或原生相册证据 |
+| 小米与 vivo 人像、深度 | 流角色与关联 UNKNOWN | 源保留或明确侧车 | 字节保留测试 | 设备接收 UNKNOWN |
 | HarmonyOS MovingPhoto | 已研究平台 API | 调用方负责平台集成 | 不宣称私有磁盘格式约定 | 未验证 |
-| 荣耀 JPEG `LIVE_` 20/40 字节尾部与反向 TLV | 合成约定及同输入参考比较 | 源复制或明确侧车，无荣耀原生写入器 | 有界记录、时间、歧义与无效输入 | 未验证；无荣耀原始样本 |
-| 其他华为/荣耀私有方言 | 无匹配原始样本 | 无专用写入器 | 不作声明 | 未验证 |
+| 荣耀 JPEG `LIVE_` 与反向 TLV | L1-SDK JPEG 尾部约定，20、40、60 字节合成用例 | 源复制或标准 Android JPEG 与侧车 | 尾部长度、视频区间及剪辑字段清理 | 相册接收 UNKNOWN |
+| 华为 JPEG `LIVE_` | 共用 L1-SDK 40 字节回退，CameraKit 布局 UNKNOWN | 源复制或标准 Android JPEG 与侧车 | 尾部长度及视频区间 | 相册接收 UNKNOWN |
+| 魅族旧式 JPEG 与 Android 目录 | L1-SDK 字段及视频边界，合成用例 | 标准 Android JPEG | 旧式封面时间选择、视频边界与旧 XMP 清理 | 相册接收 UNKNOWN |
+| 中兴 Android 目录 | L1-SDK 容器字段，合成用例 | 标准 Android JPEG | 视频 MIME、精确时间及重复保存字节相同 | 相册接收 UNKNOWN |
 
 Google 相册播放不是本表的一行。写入器按 Motion Photo 1.0 的容器规则处理 JPEG、HEIC 和 AVIF。对一份相册 APK 的静态阅读显示更窄的 HEIC 定位器，且没有追到 AVIF 动态路径。见[兼容性](COMPATIBILITY.zh-CN.md)。
 
 样本不能覆盖全部固件、模式、编解码器或元数据编码。严格模式要求满足已实现标准约定，或明确的 Apple 配对；兼容模式可在 Android 目录不可用时使用有效 SEF 目录；取证模式报告恢复来源，不捏造时间戳。
 
-Apple 时间读取器支持已有证据的 `mebx` still-time 编辑列表形式。其他定时元数据编码、分片影片重封装与不支持的编辑列表仍有限制。大文件需提高输入预算，未实现流式随机访问解析。
+L2-Framework 观察。Apple 读取器从 `mebx` 样本取得媒体时间，并应用已验证的空编辑和单位速率媒体编辑。没有编辑列表时返回样本的媒体时间。其他定时元数据布局及分片影片重封装仍有限制。大文件需提高输入预算，未实现流式随机访问解析。
 
-Google 的 Oplus JXRS 校验和/JSON 目录用例及纯 OpCamera XMP 有独立于原始 ColorOS LPEX 样本的有界合成/参考覆盖。校验和语义与原生相册兼容性仍未确定。不新增 Oplus 原生写入器或 stream2 语义角色。见[源码/测试映射](https://github.com/21Z121Z1/LibLivePhoto/blob/archive/evidence-20261030/evidence/SOURCE_TEST_MAP.md)和[五厂商证据矩阵](https://github.com/21Z121Z1/LibLivePhoto/blob/archive/evidence-20261030/evidence/VENDOR_RESEARCH_20261019.md)。
+Google 的 Oplus JXRS 校验和/JSON 目录用例及纯 OpCamera XMP 有独立于原始 ColorOS LPEX 样本的有界合成/参考覆盖。校验和语义与原生相册兼容性仍未确定。OPlus 第二条流的角色为 UNKNOWN。见[源码/测试映射](https://github.com/21Z121Z1/LibLivePhoto/blob/archive/evidence-20261030/evidence/SOURCE_TEST_MAP.md)和[五厂商证据矩阵](https://github.com/21Z121Z1/LibLivePhoto/blob/archive/evidence-20261030/evidence/VENDOR_RESEARCH_20261019.md)。
+
+[厂商契约](evidence/contracts/vendors/)记录各字节规则的证据及测试。通过 `experimental-vendors` 启用 OPlus JPEG 和 vivo 写入器。标准写入器使用公开的 `TargetProfile`。
 
 仓库包含合成测试向量及外部原件哈希，不再分发外部照片或专有组件。
 

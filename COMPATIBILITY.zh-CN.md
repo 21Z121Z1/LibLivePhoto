@@ -8,6 +8,18 @@
 
 下表描述自动化证据，使用方字段反映已发布的逐格式记录，不要求重复维护者的实测。运行报告继续返回 `Unverified`，因为库无法从文件结构检查推断设备接收。掌握具体范围后可将已有实测结果补入此处，不从 CI 推导。
 
+## 厂商接收条件
+
+- L2-Gallery 观察。ColorOS Gallery 17024084 的 `JpegOLiveReader.b` 检查首段 Adobe XMP APP1，要求 `MotionPhoto=1` 并拒绝 `MicroVideoVersion`。调用方可用 `oplus_gallery_jpeg_probe` 检查此条件。
+- L4-Device 观察。ColorOS 编辑器播放了实验写入器生成的 SDR 与 UltraHDR JPEG。相册网格识别为 UNKNOWN。
+- L2-Gallery 观察。小米相册 4.3.1.15-global 的 `XmpHelper.isGoogleMotionPhoto` 要求以微秒为单位的非负有符号 32 位封面时间。调用方可用 `xiaomi_legacy_gallery_jpeg_probe` 检查此条件。Android 读取器使用有符号 64 位时间，并接受表示未知时间的标准值 `-1`。
+- L2-Gallery 观察。vivo 相册 11.0.6.9 的 `z60/n.c` 把选定静图元数据迁移到视频 UUID box。同一 stream key 同时出现在两个文件中时，实验写入器取视频端的条目。
+- L1-SDK 观察。魅族 `SaveLivePhoto.setLivePhotoXmpInfo` 声明 8 字节 padding，JPEG 保存路径未写入这些字节。Android 写入器使用输入中实际存在的 padding。
+- L1-SDK 观察。ZTE 的 `xme.c.c` 将负的请求时间写成零。标准写入器用 `-1` 表示未知时间。
+- UNKNOWN。荣耀、华为、魅族及中兴的 OEM 相册接收。库使用标准 Android JPEG 写入器执行转换。
+
+详见[厂商证据与测试](evidence/contracts/vendors/)。
+
 ## 转换策略
 
 读取、写入、验证及目标使用方状态是独立字段。运行报告对目标使用方使用 `Unverified`；解析或写入成功不证明相机、相册、照片、编辑或设备接收。
@@ -36,7 +48,8 @@ Apple 转换要求明确配对标识符与已知精确时间。Android 转换在
 | Apple HEIF 配对 | Android HEIF | 现有 HEIF 写入器；只有可精确表示为整数微秒的时间才能执行 | 未验证 |
 | 照片呈现时间未知的已解析 JPEG | Samsung JPEG SEF | 有界 SEF 直接记录写入器与约定测试 | 未验证 |
 | 任意已实现读取器 | 原始源 | 比较完整源字节 | 不证明跨厂商识别 |
-| Apple 或其他厂商 | ColorOS、HyperOS、vivo 私有格式 | 未实现专用私有写入器 | 未验证 |
+| 已解析的 JPEG 资源 | 实验 OPlus JPEG | 比较 EXIF 标记、XMP、MPF、GainMap 和视频字节 | L4-Device ColorOS 编辑器播放 |
+| 已解析的 JPEG 资源 | 实验 vivo 单文件或最小配对 | 尾部、流 box、Tag 700 与重复保存检查 | 设备接收 UNKNOWN |
 
 例如 Apple 的 1/3 秒不能精确表示成 Android 整数微秒。即使允许侧车或明确丢弃，Android 计划也会阻断；这些策略不授权改变已知时间。静图容器变化也会阻断，直到调用方提供已转码输入。库不运行编解码后端、HDR 转换、隐式时间舍入或厂商字段推测。
 

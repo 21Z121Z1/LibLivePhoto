@@ -14,6 +14,32 @@ Runtime reports retain `Unverified`: the library cannot infer device acceptance
 from a file's structural checks. Add the existing device results here when the
 specific coverage is available; do not infer it from CI.
 
+## Vendor admission rules
+
+- L2-Gallery observation. ColorOS Gallery 17024084
+  `JpegOLiveReader.b` checks the first Adobe XMP APP1 packet. It requires
+  `MotionPhoto=1` and rejects a `MicroVideoVersion` declaration.
+  `oplus_gallery_jpeg_probe` applies this check.
+- L4-Device observation. The ColorOS editor played experimental SDR and
+  UltraHDR JPEG output. Album-grid recognition is UNKNOWN.
+- L2-Gallery observation. Xiaomi Gallery 4.3.1.15-global
+  `XmpHelper.isGoogleMotionPhoto` requires a nonnegative signed 32-bit cover
+  time in microseconds. `xiaomi_legacy_gallery_jpeg_probe` applies this
+  check. The Android reader uses signed 64-bit time and accepts the standard
+  `-1` sentinel for unknown time.
+- L2-Gallery observation. vivo Gallery 11.0.6.9 `z60/n.c` transfers selected
+  still metadata to movie UUID boxes. The experimental writer uses the movie
+  entry when both files declare the same stream key.
+- L1-SDK observation. Meizu `SaveLivePhoto.setLivePhotoXmpInfo` declares
+  eight padding bytes. Its JPEG copy path emits none. The Android writer uses
+  the padding present in the input.
+- L1-SDK observation. ZTE `xme.c.c` writes zero for a negative requested time.
+  The standard writer uses `-1` for unknown time.
+- UNKNOWN. OEM Gallery acceptance for Honor, Huawei, Meizu and ZTE.
+  The library uses the standard Android JPEG writer for conversion.
+
+See the [vendor source records and tests](evidence/contracts/vendors/).
+
 ## Conversion policy
 
 Read, write, validation and target-consumer status are separate fields.
@@ -37,6 +63,9 @@ exact presentation time or extracted resource bytes. Do not promote this evidenc
 to a claim about all vendor semantics.
 
 Apple conversion requires an explicit pairing identifier and known exact time.
+New Apple still identifiers must contain at least four ASCII characters and
+exclude NUL. L2-Framework observation. ImageIO misreads short identifiers in
+the inline big-endian MakerApple Tag 17 field.
 Android conversion requires an exact integer microsecond timestamp when time is
 known. No writer silently rounds time. The Samsung SEF writer currently requires
 unknown time; a source with known time must use another target or source copy.
@@ -64,7 +93,8 @@ The following limits apply before an OEM acceptance claim is possible.
 | Apple HEIF pair | Android HEIF | Existing HEIF writer; only times exactly expressible in integer microseconds are executable | Unverified |
 | Parsed JPEG with no known presentation time | Samsung JPEG SEF | Bounded SEF direct-record writer and contract tests | Unverified |
 | Any implemented reader | Original source | Complete source byte comparisons | Does not establish cross-vendor recognition |
-| Apple or another vendor | ColorOS private, HyperOS private, vivo private | Dedicated private writers are not implemented | Unverified |
+| Parsed JPEG resources | Experimental OPlus JPEG | EXIF tag flags, XMP, MPF, GainMap and motion byte comparisons | L4-Device ColorOS editor playback |
+| Parsed JPEG resources | Experimental vivo single file or minimal pair | Footer, stream box, Tag 700 and repeated-save checks | Device acceptance UNKNOWN |
 
 An Apple time such as 1/3 second cannot be expressed exactly in Android integer
 microseconds. The Android plan blocks it even when sidecars or explicit drops are

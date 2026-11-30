@@ -31,27 +31,31 @@ fn primary_xmp<'a>(
     primary: u32,
     iref: Option<&IrefBox>,
 ) -> Result<Option<&'a ItemInfo>> {
-    let all: Vec<_> = info.entries.iter().filter(|i| mime_xmp(data, i)).collect();
-    let related: Vec<_> = all
-        .iter()
-        .copied()
-        .filter(|i| {
-            iref.is_some_and(|r| {
-                r.entries.iter().any(|e| {
-                    e.kind.as_bytes() == b"cdsc"
-                        && e.from_item_id == i.item_id
-                        && e.to_item_ids.contains(&primary)
-                })
-            })
-        })
-        .collect();
-    if related.len() == 1 {
-        return Ok(Some(related[0]));
+    let mut explicit = Vec::new();
+    let mut unassociated = Vec::new();
+    for item in info.entries.iter().filter(|item| mime_xmp(data, item)) {
+        let mut describes_any = false;
+        let mut describes_primary = false;
+        if let Some(iref) = iref {
+            for reference in iref.entries.iter().filter(|reference| {
+                reference.kind.as_bytes() == b"cdsc" && reference.from_item_id == item.item_id
+            }) {
+                describes_any |= !reference.to_item_ids.is_empty();
+                describes_primary |= reference.to_item_ids.contains(&primary);
+            }
+        }
+        if describes_primary {
+            explicit.push(item);
+        } else if !describes_any {
+            unassociated.push(item);
+        }
     }
-    if related.len() > 1 || all.len() > 1 {
-        return Err(Error::InvalidStill);
+    // XMP that describes a different image item cannot describe the primary.
+    match (explicit.as_slice(), unassociated.as_slice()) {
+        ([item], _) | ([], [item]) => Ok(Some(*item)),
+        ([], []) => Ok(None),
+        _ => Err(Error::InvalidStill),
     }
-    Ok(all.first().copied())
 }
 pub(crate) fn read_xmp(data: &[u8]) -> Result<Option<Vec<u8>>> {
     let m = meta(data)?;
@@ -174,7 +178,7 @@ pub(crate) fn items(data: &[u8], start_id: usize) -> Result<Vec<Resource>> {
 
 pub(crate) fn replace_xmp(data: &[u8], description: &str) -> Result<Vec<u8>> {
     let packet=match read_xmp(data)? {
-        Some(old)=>crate::jpeg_write::rewrite_packet(&old,description)?,
+        Some(old)=>crate::jpeg_write::rewrite_packet(&old,description,false)?,
         None=>format!("<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">{description}</rdf:RDF></x:xmpmeta>").into_bytes(),
     };
     replace_metadata(data, &packet, false)
@@ -325,4 +329,45 @@ fn replace_metadata(data: &[u8], packet: &[u8], exif: bool) -> Result<Vec<u8>> {
     output.extend_from_slice(&fmt(make_box(FourCC::new(*b"mdat"), packet))?);
     output.extend_from_slice(&new_meta);
     Ok(output)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn primary_xmp_excludes_items_linked_to_auxiliary_images() {
+        let data = b"application/rdf+xml\0";
+        let info = IinfBox {
+            version: 0,
+            entries: (2..=3)
+                .map(|item_id| ItemInfo {
+                    item_id,
+                    item_type: Some(FourCC::new(*b"mime")),
+                    flags: 0,
+                    box_range: 0..data.len(),
+                })
+                .collect(),
+        };
+        let mut references = IrefBox {
+            version: 0,
+            entries: (2..=3)
+                .map(|from_item_id| IrefEntry {
+                    kind: FourCC::new(*b"cdsc"),
+                    from_item_id,
+                    to_item_ids: vec![4],
+                })
+                .collect(),
+        };
+        assert!(primary_xmp(data, &info, 1, Some(&references))
+            .unwrap()
+            .is_none());
+        references.entries[0].to_item_ids = vec![1];
+        assert_eq!(
+            primary_xmp(data, &info, 1, Some(&references))
+                .unwrap()
+                .map(|item| item.item_id),
+            Some(2)
+        );
+    }
 }

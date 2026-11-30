@@ -34,3 +34,14 @@ Fetch and verify the public corpus:
 python3 scripts/fixtures.py --fetch
 LIBLIVEPHOTO_FIXTURE_ROOT="$PWD/fixtures/cache" cargo test -p liblivephoto --test fixtures -- --ignored
 ```
+
+The public contract test requires every public fixture and checks its SHA-256.
+
+```sh
+LIBLIVEPHOTO_FIXTURE_STRICT=1 cargo test -p liblivephoto --features experimental-vendors --test vendor_conformance
+```
+
+The `local_only_fixtures` manifest lists hashes for private originals.
+For a full run, set `LIBLIVEPHOTO_FIXTURE_ROOT` to a directory with the
+public fixture paths and each private original at `extra/<sha256>.jpg`.
+The full run fails if a listed file is absent or its digest differs.

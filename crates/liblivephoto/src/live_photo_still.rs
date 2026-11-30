@@ -37,6 +37,12 @@ impl Error for LivePhotoStillError {}
 
 pub type LivePhotoStillResult<T> = std::result::Result<T, LivePhotoStillError>;
 
+/// Build an Apple MakerNote that stores the pairing identifier out-of-line.
+///
+/// The identifier must be at least 4 ASCII characters. TIFF stores an ASCII value
+/// of at most 4 bytes inline, and macOS ImageIO/PFMetadataImage mis-decodes an
+/// inline tag 17 value, so a shorter identifier cannot be represented in a pair
+/// that the platform decodes correctly.
 pub fn build_apple_makernote(content_identifier: &str) -> LivePhotoStillResult<Vec<u8>> {
     if content_identifier.is_empty()
         || !content_identifier.is_ascii()
@@ -44,6 +50,16 @@ pub fn build_apple_makernote(content_identifier: &str) -> LivePhotoStillResult<V
     {
         return Err(LivePhotoStillError::new(
             "Live Photo content identifier must be non-empty ASCII without NUL bytes",
+        ));
+    }
+    // TIFF stores an ASCII value of 4 bytes or fewer inline in the value field,
+    // and macOS ImageIO/PFMetadataImage mis-decodes inline Apple tag 17 values.
+    // An identifier of 1..=3 characters plus its NUL terminator would have to be
+    // inline, so it cannot be represented interoperably. Reject it instead of
+    // emitting a pair that the platform decoder reads as garbage.
+    if content_identifier.len() < 4 {
+        return Err(LivePhotoStillError::new(
+            "Live Photo content identifier must be at least 4 ASCII characters so the MakerNote value can be stored out-of-line",
         ));
     }
 
@@ -55,6 +71,13 @@ pub fn build_apple_makernote(content_identifier: &str) -> LivePhotoStillResult<V
 
     let mut output = APPLE_MAKERNOTE_PREFIX.to_vec();
     output.extend_from_slice(&1_u16.to_be_bytes());
+    output.extend_from_slice(&APPLE_ASSET_IDENTIFIER_TAG.to_be_bytes());
+    output.extend_from_slice(&ASCII_TIFF_TYPE.to_be_bytes());
+    output.extend_from_slice(&value_count.to_be_bytes());
+    // macOS ImageIO and PFMetadataImage mis-decode inline ASCII values whose
+    // component count is <= 4 (the decoder drops the first value byte and
+    // reverses the rest). Identifiers that would fit inline are rejected above
+    // and the value is always referenced out-of-line.
     let value_offset = APPLE_MAKERNOTE_IFD_OFFSET
         .checked_add(2)
         .and_then(|offset| offset.checked_add(APPLE_MAKERNOTE_ENTRY_SIZE))
@@ -62,9 +85,6 @@ pub fn build_apple_makernote(content_identifier: &str) -> LivePhotoStillResult<V
         .ok_or_else(|| LivePhotoStillError::new("Apple MakerNote offset overflow"))?;
     let value_offset = u32::try_from(value_offset)
         .map_err(|_| LivePhotoStillError::new("Apple MakerNote offset exceeds u32"))?;
-    output.extend_from_slice(&APPLE_ASSET_IDENTIFIER_TAG.to_be_bytes());
-    output.extend_from_slice(&ASCII_TIFF_TYPE.to_be_bytes());
-    output.extend_from_slice(&value_count.to_be_bytes());
     output.extend_from_slice(&value_offset.to_be_bytes());
     output.extend_from_slice(&0_u32.to_be_bytes());
     output.extend_from_slice(&value);
@@ -113,15 +133,12 @@ pub(crate) fn pairing_makernote(
             .map_err(|_| LivePhotoStillError::new("identifier too large"))?;
         output[start + 2..start + 4].copy_from_slice(&ASCII_TIFF_TYPE.to_be_bytes());
         output[start + 4..start + 8].copy_from_slice(&len.to_be_bytes());
-        output[start + 8..start + 12].fill(0);
-        if value.len() <= 4 {
-            output[start + 8..start + 8 + value.len()].copy_from_slice(&value);
-        } else {
-            let offset = u32::try_from(output.len())
-                .map_err(|_| LivePhotoStillError::new("MakerNote too large"))?;
-            output[start + 8..start + 12].copy_from_slice(&offset.to_be_bytes());
-            output.extend_from_slice(&value);
-        }
+        // The platform decoder mis-reads inline values, so re-keying uses the
+        // same out-of-line form that build_apple_makernote always emits.
+        let offset = u32::try_from(output.len())
+            .map_err(|_| LivePhotoStillError::new("MakerNote too large"))?;
+        output[start + 8..start + 12].copy_from_slice(&offset.to_be_bytes());
+        output.extend_from_slice(&value);
     }
     if !found {
         return Err(LivePhotoStillError::new(
@@ -334,6 +351,49 @@ mod tests {
         assert_eq!(
             apple_makernote_identifier(&maker).unwrap().as_deref(),
             Some("DF64C2AE-ED3C-4778-BFCA-C15277E521D2")
+        );
+    }
+
+    #[test]
+    fn apple_makernote_rejects_unrepresentable_short_identifiers() {
+        // An ASCII value of at most 4 bytes is stored inline by TIFF, and the
+        // platform decoder mis-decodes inline tag 17 values.
+        for short in ["A", "AB", "ABC"] {
+            let error = build_apple_makernote(short).unwrap_err();
+            assert!(
+                error.to_string().contains("at least 4 ASCII characters"),
+                "{short}: {error}"
+            );
+        }
+        // The 4-character boundary is representable: the value is 5 bytes.
+        for identifier in ["ABCD", "ABCDE"] {
+            let maker = build_apple_makernote(identifier).unwrap();
+            let entry = &maker[APPLE_MAKERNOTE_IFD_OFFSET + 2..][..APPLE_MAKERNOTE_ENTRY_SIZE];
+            assert_eq!(
+                u16::from_be_bytes([entry[0], entry[1]]),
+                APPLE_ASSET_IDENTIFIER_TAG
+            );
+            assert_eq!(u16::from_be_bytes([entry[2], entry[3]]), ASCII_TIFF_TYPE);
+            let count = u32::from_be_bytes([entry[4], entry[5], entry[6], entry[7]]);
+            assert_eq!(count as usize, identifier.len() + 1);
+            let offset = u32::from_be_bytes([entry[8], entry[9], entry[10], entry[11]]) as usize;
+            assert_eq!(
+                &maker[offset..offset + identifier.len()],
+                identifier.as_bytes()
+            );
+            assert_eq!(maker[offset + identifier.len()], 0);
+        }
+    }
+
+    #[test]
+    fn rekeying_short_identifiers_is_rejected() {
+        let maker = build_apple_makernote("LONG-INITIAL-ID").unwrap();
+        let tiff = replace_exif_makernote(None, &maker).unwrap();
+        assert!(pairing_makernote(Some(&tiff), "A").is_err());
+        let rekeyed = pairing_makernote(Some(&tiff), "ABCD").unwrap();
+        assert_eq!(
+            apple_makernote_identifier(&rekeyed).unwrap().as_deref(),
+            Some("ABCD")
         );
     }
 

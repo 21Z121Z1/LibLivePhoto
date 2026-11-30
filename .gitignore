@@ -3,7 +3,8 @@
 /fixtures/cache/
 /fuzz/corpus/
 /fuzz/artifacts/
-/evidence/
+/evidence/*
+!/evidence/contracts/
 /research/private/
 /.codex/
 /web/node_modules/
