@@ -97,21 +97,40 @@ Forensic mode reports recovered provenance and does not invent a timestamp.
 ## Vendor conformance tests
 
 The [contract schema](evidence/contracts/schema.json) defines the fields for
-the [seven vendor contracts](evidence/contracts/vendors). Each byte predicate
+the [eight vendor contracts](evidence/contracts/vendors). Each byte predicate
 and algebraic invariant must have a test with the same clause ID.
 `cargo test -p liblivephoto --features experimental-vendors --test vendor_conformance`
 also runs the experimental profile tests.
 
-**Fixture observation (L3-Fixture)** The tests include seven OPlus JPEGs, six
-Xiaomi JPEGs and two vivo motion JPEGs. Two vivo JPEGs with appended HEIF
-images and four distinct Samsung SEF files serve as recognition controls.
+**Fixture observation (L3-Fixture)** The tests include seven OPlus JPEGs (five
+public and two local-only), six Xiaomi JPEGs (one public and five local-only),
+two public vivo motion JPEGs and two local-only vivo JPEGs with appended HEIF
+images. Four distinct public Samsung SEF files serve as recognition controls.
 The Xiaomi to OPlus to vivo test compares GainMap bytes, MPF ranges, movie
 payloads and cover time. A second vivo write produces identical bytes.
 
-Set `LIBLIVEPHOTO_FIXTURE_ROOT` to require all cited original files. Use the
-paths in `fixtures/manifest.json` for listed files and `extra/<sha256>.jpg`
-for additional files. Without this setting, the tests use available files in
-`fixtures/cache`. Each loaded file must match its recorded SHA-256 digest.
+The tests cite 21 unique original digests. Twelve are public.
+`fixtures/manifest.json` lists 14 public rows for them, because two rows are
+duplicate path aliases, and `python3 scripts/fixtures.py --fetch` downloads and
+verifies each public file. The other nine are local-only samples that are not
+published. The manifest marks every public row with `public: true` and lists the
+nine local-only rows in the separate `local_only_fixtures` section with
+`public: false` and path `extra/<sha256>.jpg`. Full verification needs a tree
+with all 21 digests.
+
+The fixture tests enforce three strictness tiers. **Full** applies when
+`LIBLIVEPHOTO_FIXTURE_ROOT` is set: every declared digest is required, and a
+missing file stops the test run. **Public** applies when `CI=true` or
+`LIBLIVEPHOTO_FIXTURE_STRICT=1` is set and the root is not set: every public
+digest is required, and a missing local-only digest prints one
+`Local-only fixture not supplied` line and does not print `Unavailable fixture`.
+**Lenient** applies when none of these settings is present: an absent file is
+skipped with an `Unavailable fixture` line. A strict run prints the coverage,
+for example `fixtures: checked=12 public=12 local_only=0 skipped=9` in the
+public tier and `fixtures: checked=21 public=12 local_only=9 skipped=0` in the
+full tier. Each loaded file must match its recorded SHA-256 digest. CI runs the
+public tier after it fetches the public corpus, so a missing or modified public
+fixture turns CI red. CI does not enforce the nine local-only digests.
 
 The Apple time reader supports the evidenced `mebx` still-time edit-list forms.
 Other timed metadata encodings, fragmented movie remux and unsupported edit lists

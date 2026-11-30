@@ -5,7 +5,11 @@ use liblivephoto::{
 };
 use quick_xml::{events::Event, name::ResolveResult, reader::NsReader, XmlVersion};
 use serde_json::Value;
-use std::{collections::BTreeMap, path::PathBuf};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::PathBuf,
+    sync::Mutex,
+};
 
 pub(super) const JPEG: &[u8] = b"\xff\xd8\xff\xd9";
 pub(super) const ADOBE: &[u8] = b"http://ns.adobe.com/xap/1.0/\0";
@@ -199,43 +203,194 @@ pub(super) fn string<'a>(clause: &'a Value, key: &str) -> &'a str {
     param(clause, key).as_str().unwrap()
 }
 
+const FIXTURE_ROOT: &str = "LIBLIVEPHOTO_FIXTURE_ROOT";
+const FIXTURE_STRICT: &str = "LIBLIVEPHOTO_FIXTURE_STRICT";
+const CI: &str = "CI";
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum FixtureTier {
+    Full,
+    Public,
+    Lenient,
+}
+
+impl FixtureTier {
+    pub(super) fn detect() -> Self {
+        if std::env::var_os(FIXTURE_ROOT).is_some() {
+            Self::Full
+        } else if enabled(CI) || enabled(FIXTURE_STRICT) {
+            Self::Public
+        } else {
+            Self::Lenient
+        }
+    }
+
+    pub(super) fn name(self) -> &'static str {
+        match self {
+            Self::Full => "full",
+            Self::Public => "public",
+            Self::Lenient => "lenient",
+        }
+    }
+}
+
+fn enabled(variable: &str) -> bool {
+    std::env::var(variable).is_ok_and(|value| {
+        matches!(
+            value.trim().to_ascii_lowercase().as_str(),
+            "1" | "true" | "yes"
+        )
+    })
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum FixtureClass {
+    Public,
+    LocalOnly,
+    Undeclared,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum MissingFixture {
+    PanicPublic,
+    PanicLocalOnly,
+    PanicUndeclared,
+    SkipLocalOnly,
+    SkipUnavailable,
+}
+
+pub(super) fn missing_fixture(tier: FixtureTier, class: FixtureClass) -> MissingFixture {
+    match (tier, class) {
+        (FixtureTier::Full, FixtureClass::Public) => MissingFixture::PanicPublic,
+        (FixtureTier::Full, FixtureClass::LocalOnly) => MissingFixture::PanicLocalOnly,
+        (FixtureTier::Full, FixtureClass::Undeclared) => MissingFixture::PanicUndeclared,
+        (FixtureTier::Public, FixtureClass::Public) => MissingFixture::PanicPublic,
+        (FixtureTier::Public, FixtureClass::LocalOnly) => MissingFixture::SkipLocalOnly,
+        (FixtureTier::Public, FixtureClass::Undeclared) => MissingFixture::PanicUndeclared,
+        (FixtureTier::Lenient, _) => MissingFixture::SkipUnavailable,
+    }
+}
+
+#[derive(Default)]
+struct Coverage {
+    public: BTreeSet<String>,
+    local_only: BTreeSet<String>,
+    skipped: BTreeSet<String>,
+}
+
+static COVERAGE: Mutex<Option<Coverage>> = Mutex::new(None);
+
+fn coverage(update: impl FnOnce(&mut Coverage)) {
+    let mut state = COVERAGE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    update(state.get_or_insert_with(Coverage::default));
+}
+
+pub(super) fn coverage_counts() -> (usize, usize, usize) {
+    let mut state = COVERAGE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let state = state.get_or_insert_with(Coverage::default);
+    (
+        state.public.len(),
+        state.local_only.len(),
+        state.skipped.len(),
+    )
+}
+
+pub(super) fn print_coverage_summary() {
+    let (public, local_only, skipped) = coverage_counts();
+    println!("fixture tier: {}", FixtureTier::detect().name());
+    println!(
+        "fixtures: checked={} public={public} local_only={local_only} skipped={skipped}",
+        public + local_only
+    );
+}
+
+fn fixture_manifest() -> Value {
+    let file = repository().join("fixtures/manifest.json");
+    serde_json::from_slice(
+        &std::fs::read(&file).unwrap_or_else(|error| panic!("{}: {error}", file.display())),
+    )
+    .unwrap_or_else(|error| panic!("{}: {error}", file.display()))
+}
+
+fn fixture_root() -> PathBuf {
+    std::env::var_os(FIXTURE_ROOT)
+        .map(PathBuf::from)
+        .unwrap_or_else(|| repository().join("fixtures/cache"))
+}
+
 pub(super) fn fixtures(clause: &Value) -> impl Iterator<Item = (&Value, Vec<u8>)> {
+    let manifest = fixture_manifest();
+    let tier = FixtureTier::detect();
+    let root = fixture_root();
     param(clause, "fixtures")
         .as_array()
         .unwrap()
         .iter()
-        .filter_map(|expectation| {
+        .filter_map(move |expectation| {
             let digest = expectation["sha256"].as_str().unwrap();
             assert!(clause["sources"]
                 .as_array()
                 .unwrap()
                 .iter()
                 .any(|source| source["sha256"] == digest));
-            let repo = repository();
-            let manifest: Value = serde_json::from_slice(
-                &std::fs::read(repo.join("fixtures/manifest.json")).unwrap(),
-            )
-            .unwrap();
-            let row = manifest["fixtures"]
+            let public = manifest["fixtures"]
                 .as_array()
                 .unwrap()
                 .iter()
                 .find(|row| row["sha256"] == digest);
-            let explicit = std::env::var_os("LIBLIVEPHOTO_FIXTURE_ROOT");
-            let root = explicit
-                .as_ref()
-                .map(PathBuf::from)
-                .unwrap_or_else(|| repo.join("fixtures/cache"));
-            let file = row
-                .map(|row| root.join(row["path"].as_str().unwrap()))
-                .unwrap_or_else(|| root.join(format!("extra/{digest}.jpg")));
+            let local_only = manifest["local_only_fixtures"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|row| row["sha256"] == digest);
+            let class = match (public.is_some(), local_only.is_some()) {
+                (true, false) => FixtureClass::Public,
+                (false, true) => FixtureClass::LocalOnly,
+                (false, false) => FixtureClass::Undeclared,
+                (true, true) => {
+                    panic!("Fixture {digest} is declared as both public and local-only")
+                }
+            };
+            let file = match class {
+                FixtureClass::Public => root.join(public.unwrap()["path"].as_str().unwrap()),
+                FixtureClass::LocalOnly => root.join(local_only.unwrap()["path"].as_str().unwrap()),
+                FixtureClass::Undeclared => root.join(format!("extra/{digest}.jpg")),
+            };
             let data = match std::fs::read(&file) {
                 Ok(data) => data,
-                Err(error)
-                    if explicit.is_none() && error.kind() == std::io::ErrorKind::NotFound =>
-                {
-                    println!("Unavailable fixture {} ({digest})", file.display());
-                    return None;
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                    match missing_fixture(tier, class) {
+                        MissingFixture::PanicPublic => panic!(
+                            "Public fixture {} ({digest}) is declared in fixtures/manifest.json but missing: {error}; run `python3 scripts/fixtures.py --fetch` or set LIBLIVEPHOTO_FIXTURE_ROOT to a complete fixture tree",
+                            file.display()
+                        ),
+                        MissingFixture::PanicLocalOnly => panic!(
+                            "Local-only fixture {digest} must be supplied at {} (extra/<sha256>.jpg under LIBLIVEPHOTO_FIXTURE_ROOT); it is not publicly fetchable",
+                            file.display()
+                        ),
+                        MissingFixture::PanicUndeclared => panic!(
+                            "Fixture {digest} from {} is not declared in fixtures/manifest.json; add it to `fixtures` (public) or `local_only_fixtures` (local-only)",
+                            clause["id"]
+                        ),
+                        MissingFixture::SkipLocalOnly => {
+                            println!("Local-only fixture not supplied {digest} (not published; skipping under public CI policy; set LIBLIVEPHOTO_FIXTURE_ROOT to a full tree to require it)");
+                            coverage(|state| {
+                                state.skipped.insert(digest.to_owned());
+                            });
+                            return None;
+                        }
+                        MissingFixture::SkipUnavailable => {
+                            println!("Unavailable fixture {} ({digest})", file.display());
+                            coverage(|state| {
+                                state.skipped.insert(digest.to_owned());
+                            });
+                            return None;
+                        }
+                    }
                 }
                 Err(error) => panic!("{}: {error}", file.display()),
             };
@@ -246,6 +401,15 @@ pub(super) fn fixtures(clause: &Value) -> impl Iterator<Item = (&Value, Vec<u8>)
                 file.display()
             );
             println!("Checked fixture {digest}");
+            coverage(|state| match class {
+                FixtureClass::Public => {
+                    state.public.insert(digest.to_owned());
+                }
+                FixtureClass::LocalOnly => {
+                    state.local_only.insert(digest.to_owned());
+                }
+                FixtureClass::Undeclared => {}
+            });
             Some((expectation, data))
         })
 }

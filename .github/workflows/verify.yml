@@ -25,6 +25,26 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
+      - name: Fetch public fixture corpus
+        shell: bash
+        run: |
+          if command -v python >/dev/null 2>&1; then
+            python scripts/fixtures.py --fetch
+          else
+            python3 scripts/fixtures.py --fetch
+          fi
+      # The nine local-only digests are not published. This step enforces the
+      # twelve public fixtures. Full 21-fixture verification needs the local
+      # tree mounted at LIBLIVEPHOTO_FIXTURE_ROOT.
+      - name: Vendor conformance on the public corpus (fail closed)
+        shell: bash
+        env:
+          CI: 'true'
+        run: |
+          set -o pipefail
+          cargo test --locked -p liblivephoto --test vendor_conformance --features experimental-vendors -- --nocapture 2>&1 | tee vendor-conformance.log
+          ! grep -q "Unavailable fixture" vendor-conformance.log
+          grep -q "fixtures: checked=12 public=12 local_only=0 skipped=9" vendor-conformance.log
       - run: cargo fmt --all --check
       - run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
       - run: cargo test --locked --workspace --all-targets
@@ -67,6 +87,26 @@ jobs:
         run: test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
       - uses: dtolnay/rust-toolchain@stable
       - run: python3 scripts/fixtures.py --fetch
+      # The nine local-only digests are not published. This step enforces the
+      # twelve public fixtures. Full 21-fixture verification needs the local
+      # tree mounted at LIBLIVEPHOTO_FIXTURE_ROOT.
+      - name: Vendor conformance on the public corpus (fail closed)
+        shell: bash
+        env:
+          CI: 'true'
+        run: |
+          set -o pipefail
+          cargo test --locked -p liblivephoto --test vendor_conformance --features experimental-vendors -- --nocapture 2>&1 | tee vendor-conformance.log
+          ! grep -q "Unavailable fixture" vendor-conformance.log
+          grep -q "fixtures: checked=12 public=12 local_only=0 skipped=9" vendor-conformance.log
+      - name: Assert missing fixtures fail closed
+        shell: bash
+        env:
+          CI: 'true'
+          LIBLIVEPHOTO_FIXTURE_ROOT: ${{ runner.temp }}/empty-fixtures
+        run: |
+          mkdir -p "$LIBLIVEPHOTO_FIXTURE_ROOT"
+          ! cargo test --locked -p liblivephoto --test vendor_conformance --features experimental-vendors -- --exact fixture_coverage_and_tier_policy
       - run: cargo test --locked -p liblivephoto --test fixtures -- --ignored --nocapture
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - run: python3 scripts/independent_media.py --output evidence/local/independent-media --fixtures

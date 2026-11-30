@@ -17,6 +17,8 @@ mod xiaomi;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 const VENDORS: [&str; 8] = [
     "oplus", "vivo", "xiaomi", "honor", "huawei", "meizu", "zte", "apple",
@@ -363,6 +365,7 @@ fn exercise(vendor: &str) {
         println!("{id}");
         check(clause);
     }
+    bytes::print_coverage_summary();
 }
 
 #[test]
@@ -396,4 +399,425 @@ fn zte_contract() {
 #[test]
 fn apple_contract() {
     exercise("apple");
+}
+
+fn fixture_manifest() -> Value {
+    let file = repository().join("fixtures/manifest.json");
+    serde_json::from_slice(
+        &std::fs::read(&file).unwrap_or_else(|error| panic!("{}: {error}", file.display())),
+    )
+    .unwrap_or_else(|error| panic!("{}: {error}", file.display()))
+}
+
+fn fixture_digest(section: &str, index: usize) -> String {
+    fixture_manifest()[section][index]["sha256"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+fn fixture_probe(digest: &str, environment: &[(&str, &str)]) -> std::process::Output {
+    let mut command = Command::new(std::env::current_exe().unwrap());
+    command.args(["--exact", "fixture_strictness_probe", "--nocapture"]);
+    for variable in [
+        "CI",
+        "LIBLIVEPHOTO_FIXTURE_ROOT",
+        "LIBLIVEPHOTO_FIXTURE_STRICT",
+    ] {
+        command.env_remove(variable);
+    }
+    command.env("LIBLIVEPHOTO_PROBE_FIXTURE", digest);
+    for (variable, value) in environment {
+        command.env(variable, value);
+    }
+    command.output().unwrap()
+}
+
+static PROBE_DIRECTORY: AtomicU64 = AtomicU64::new(0);
+
+fn scratch_root(label: &str) -> PathBuf {
+    let directory = std::env::temp_dir().join(format!(
+        "liblivephoto-fixture-{}-{label}-{}",
+        std::process::id(),
+        PROBE_DIRECTORY.fetch_add(1, Ordering::Relaxed)
+    ));
+    std::fs::create_dir_all(&directory).unwrap();
+    directory
+}
+
+fn collect_fixture_digests(value: &Value, digests: &mut BTreeSet<String>) {
+    match value {
+        Value::Object(object) => {
+            if object.get("layer").and_then(Value::as_str) == Some("L3-Fixture") {
+                if let Some(digest) = object.get("sha256").and_then(Value::as_str) {
+                    digests.insert(digest.to_owned());
+                }
+            }
+            for inner in object.values() {
+                collect_fixture_digests(inner, digests);
+            }
+        }
+        Value::Array(items) => {
+            for item in items {
+                collect_fixture_digests(item, digests);
+            }
+        }
+        _ => {}
+    }
+}
+
+// The fixture probe runs only in a child process. The strictness tests start the
+// test binary again with --exact so that one process holds one environment.
+#[test]
+fn fixture_strictness_probe() {
+    let Some(digest) = std::env::var_os("LIBLIVEPHOTO_PROBE_FIXTURE") else {
+        return;
+    };
+    let digest = digest.to_string_lossy().into_owned();
+    let fixture = serde_json::json!({"sha256": &digest});
+    let source = serde_json::json!({"layer": "L3-Fixture", "sha256": &digest});
+    let clause = serde_json::json!({
+        "id": "FIXTURE-STRICTNESS-PROBE",
+        "oracle": {"parameters": {"fixtures": [fixture]}},
+        "sources": [source],
+    });
+    let loaded = bytes::fixtures(&clause).count();
+    println!("PROBE-LOADED {loaded}");
+}
+
+#[test]
+fn fixture_manifest_accounts_for_every_digest() {
+    let manifest = fixture_manifest();
+    let public_rows = manifest["fixtures"].as_array().unwrap();
+    assert_eq!(
+        public_rows.len(),
+        14,
+        "public rows, including two duplicate path aliases"
+    );
+    let mut public = BTreeSet::new();
+    for row in public_rows {
+        let digest = row["sha256"].as_str().unwrap();
+        assert_eq!(digest.len(), 64, "public digest {digest}");
+        assert_eq!(
+            row["public"].as_bool(),
+            Some(true),
+            "public flag for {digest}"
+        );
+        let path = row["path"].as_str().unwrap();
+        assert!(!path.starts_with("extra/"), "public path {path}");
+        public.insert(digest.to_owned());
+    }
+    assert_eq!(public.len(), 12, "unique public digests");
+
+    let local_rows = manifest["local_only_fixtures"].as_array().unwrap();
+    assert_eq!(local_rows.len(), 9, "local-only digests");
+    let mut local_only = BTreeSet::new();
+    for row in local_rows {
+        let digest = row["sha256"].as_str().unwrap();
+        assert_eq!(digest.len(), 64, "local-only digest {digest}");
+        assert_eq!(
+            row["public"].as_bool(),
+            Some(false),
+            "local-only flag for {digest}"
+        );
+        let path = format!("extra/{digest}.jpg");
+        assert_eq!(
+            row["path"].as_str(),
+            Some(path.as_str()),
+            "local-only path for {digest}"
+        );
+        assert!(!public.contains(digest), "{digest} is declared twice");
+        assert!(
+            local_only.insert(digest.to_owned()),
+            "duplicate local-only digest {digest}"
+        );
+    }
+    assert_eq!(
+        public.len() + local_only.len(),
+        21,
+        "declared unique digests"
+    );
+
+    let mut cited = BTreeSet::new();
+    for vendor in VENDORS {
+        collect_fixture_digests(&contract(vendor), &mut cited);
+    }
+    for digest in &cited {
+        assert!(
+            public.contains(digest) || local_only.contains(digest),
+            "contract fixture {digest} is not declared in fixtures/manifest.json"
+        );
+    }
+}
+
+#[test]
+fn missing_fixture_policy_mapping() {
+    use bytes::{FixtureClass, FixtureTier, MissingFixture};
+    let cases = [
+        (
+            FixtureTier::Full,
+            FixtureClass::Public,
+            MissingFixture::PanicPublic,
+        ),
+        (
+            FixtureTier::Full,
+            FixtureClass::LocalOnly,
+            MissingFixture::PanicLocalOnly,
+        ),
+        (
+            FixtureTier::Full,
+            FixtureClass::Undeclared,
+            MissingFixture::PanicUndeclared,
+        ),
+        (
+            FixtureTier::Public,
+            FixtureClass::Public,
+            MissingFixture::PanicPublic,
+        ),
+        (
+            FixtureTier::Public,
+            FixtureClass::LocalOnly,
+            MissingFixture::SkipLocalOnly,
+        ),
+        (
+            FixtureTier::Public,
+            FixtureClass::Undeclared,
+            MissingFixture::PanicUndeclared,
+        ),
+        (
+            FixtureTier::Lenient,
+            FixtureClass::Public,
+            MissingFixture::SkipUnavailable,
+        ),
+        (
+            FixtureTier::Lenient,
+            FixtureClass::LocalOnly,
+            MissingFixture::SkipUnavailable,
+        ),
+        (
+            FixtureTier::Lenient,
+            FixtureClass::Undeclared,
+            MissingFixture::SkipUnavailable,
+        ),
+    ];
+    for (tier, class, expected) in cases {
+        assert_eq!(
+            bytes::missing_fixture(tier, class),
+            expected,
+            "{tier:?} {class:?}"
+        );
+    }
+}
+
+#[test]
+fn fixture_coverage_and_tier_policy() {
+    let manifest = fixture_manifest();
+    let tier = bytes::FixtureTier::detect();
+    let mut declared: Vec<(String, bool)> = manifest["fixtures"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| (row["sha256"].as_str().unwrap().to_owned(), true))
+        .collect();
+    declared.extend(
+        manifest["local_only_fixtures"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|row| (row["sha256"].as_str().unwrap().to_owned(), false)),
+    );
+    declared.sort();
+    declared.dedup();
+    for (digest, public) in &declared {
+        let fixture = serde_json::json!({"sha256": digest});
+        let source = serde_json::json!({"layer": "L3-Fixture", "sha256": digest});
+        let clause = serde_json::json!({
+            "id": "FIXTURE-COVERAGE",
+            "oracle": {"parameters": {"fixtures": [fixture]}},
+            "sources": [source],
+        });
+        let loaded = bytes::fixtures(&clause).count();
+        let expected = if *public { 1 } else { 0 };
+        match tier {
+            bytes::FixtureTier::Full => {
+                assert_eq!(loaded, 1, "full tier must load {digest}")
+            }
+            bytes::FixtureTier::Public => {
+                assert_eq!(loaded, expected, "public tier fixture policy for {digest}")
+            }
+            bytes::FixtureTier::Lenient => {}
+        }
+    }
+    let (public, local_only, skipped) = bytes::coverage_counts();
+    match tier {
+        bytes::FixtureTier::Full => {
+            assert_eq!(public, 12, "public digests checked");
+            assert_eq!(local_only, 9, "local-only digests checked");
+            assert_eq!(skipped, 0, "skipped digests");
+        }
+        bytes::FixtureTier::Public => {
+            assert_eq!(public, 12, "public digests checked");
+            assert_eq!(local_only + skipped, 9, "local-only digests accounted for");
+        }
+        bytes::FixtureTier::Lenient => {}
+    }
+    bytes::print_coverage_summary();
+}
+
+#[test]
+fn missing_public_fixture_fails_closed() {
+    let manifest = fixture_manifest();
+    let row = &manifest["fixtures"][0];
+    let digest = row["sha256"].as_str().unwrap();
+    let root = scratch_root("missing-public");
+    let output = fixture_probe(
+        digest,
+        &[("LIBLIVEPHOTO_FIXTURE_ROOT", root.to_str().unwrap())],
+    );
+    assert!(
+        !output.status.success(),
+        "a missing public fixture must fail closed"
+    );
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("Public fixture"), "{stderr}");
+    assert!(stderr.contains(digest), "{stderr}");
+    let file = root.join(row["path"].as_str().unwrap());
+    assert!(stderr.contains(&file.display().to_string()), "{stderr}");
+}
+
+#[test]
+fn missing_local_only_fixture_fails_closed_in_full_tier() {
+    let manifest = fixture_manifest();
+    let row = &manifest["local_only_fixtures"][0];
+    let digest = row["sha256"].as_str().unwrap();
+    let root = scratch_root("missing-local-only");
+    let output = fixture_probe(
+        digest,
+        &[("LIBLIVEPHOTO_FIXTURE_ROOT", root.to_str().unwrap())],
+    );
+    assert!(
+        !output.status.success(),
+        "a missing local-only fixture must fail closed in the full tier"
+    );
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("Local-only fixture"), "{stderr}");
+    assert!(stderr.contains(digest), "{stderr}");
+    assert!(stderr.contains(&format!("extra/{digest}.jpg")), "{stderr}");
+}
+
+#[test]
+fn public_ci_tier_skips_local_only_fixtures() {
+    let digest = fixture_digest("local_only_fixtures", 0);
+    for (variable, value) in [("CI", "true"), ("LIBLIVEPHOTO_FIXTURE_STRICT", "1")] {
+        let output = fixture_probe(&digest, &[(variable, value)]);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(output.status.success(), "{variable}: {stderr}");
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            stdout.contains("Local-only fixture not supplied"),
+            "{variable}: {stdout}"
+        );
+        assert!(
+            !stdout.contains("Unavailable fixture"),
+            "{variable}: {stdout}"
+        );
+        assert!(stdout.contains("PROBE-LOADED 0"), "{variable}: {stdout}");
+    }
+}
+
+#[test]
+fn lenient_developer_mode_reports_unavailable_fixture() {
+    let digest = fixture_digest("local_only_fixtures", 0);
+    let output = fixture_probe(&digest, &[]);
+    assert!(output.status.success());
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("Unavailable fixture"), "{stdout}");
+    assert!(stdout.contains("PROBE-LOADED 0"), "{stdout}");
+}
+
+#[test]
+fn corrupted_fixture_bytes_are_rejected() {
+    let manifest = fixture_manifest();
+    let row = &manifest["fixtures"][0];
+    let digest = row["sha256"].as_str().unwrap();
+    let root = scratch_root("corrupted");
+    let file = root.join(row["path"].as_str().unwrap());
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, b"corrupted fixture").unwrap();
+    let output = fixture_probe(
+        digest,
+        &[("LIBLIVEPHOTO_FIXTURE_ROOT", root.to_str().unwrap())],
+    );
+    assert!(
+        !output.status.success(),
+        "a corrupted fixture must be rejected"
+    );
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("assertion"), "{stderr}");
+    assert!(stderr.contains(&file.display().to_string()), "{stderr}");
+}
+
+#[test]
+fn loaded_fixture_reports_checked_digest() {
+    let manifest = fixture_manifest();
+    let row = &manifest["fixtures"][0];
+    let digest = row["sha256"].as_str().unwrap();
+    let root = std::env::var_os("LIBLIVEPHOTO_FIXTURE_ROOT")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| repository().join("fixtures/cache"));
+    if !root.join(row["path"].as_str().unwrap()).is_file() {
+        println!("fixture root is absent; skipping the checked-fixture logging probe");
+        return;
+    }
+    let output = fixture_probe(
+        digest,
+        &[("LIBLIVEPHOTO_FIXTURE_ROOT", root.to_str().unwrap())],
+    );
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        stdout.contains(&format!("Checked fixture {digest}")),
+        "{stdout}"
+    );
+    assert!(stdout.contains("PROBE-LOADED 1"), "{stdout}");
+}
+
+#[test]
+fn strict_run_prints_fixture_coverage_summary() {
+    let mut command = Command::new(std::env::current_exe().unwrap());
+    command.args(["--exact", "fixture_coverage_and_tier_policy", "--nocapture"]);
+    for variable in [
+        "CI",
+        "LIBLIVEPHOTO_FIXTURE_ROOT",
+        "LIBLIVEPHOTO_FIXTURE_STRICT",
+    ] {
+        command.env_remove(variable);
+    }
+    let summary = if let Some(root) = std::env::var_os("LIBLIVEPHOTO_FIXTURE_ROOT") {
+        command.env("LIBLIVEPHOTO_FIXTURE_ROOT", root);
+        "fixtures: checked=21 public=12 local_only=9 skipped=0"
+    } else {
+        let cache = repository().join("fixtures/cache");
+        if !cache
+            .join(fixture_manifest()["fixtures"][0]["path"].as_str().unwrap())
+            .is_file()
+        {
+            println!("public fixture cache is absent; skipping the coverage summary probe");
+            return;
+        }
+        command.env("CI", "true");
+        "fixtures: checked=12 public=12 local_only=0 skipped=9"
+    };
+    let output = command.output().unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains(summary), "{stdout}");
 }

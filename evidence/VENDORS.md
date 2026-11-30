@@ -18,7 +18,25 @@ An unknown version remains unknown until a component package or runtime identifi
 | vivo Android-style single file (`com.vivo.gallery` 11.0.6.9) | `com.vivo.gallery` 11.0.6.9 static analysis + vivo S60 JPEG sample (`android-v1-sdr-02.jpg`); official capture procedure | `com.vivo.gallery` 11.0.6.9 `MotionPhotoMuxer`/`MotionPhotoXmpParser` (`a80`/`g00`) + on-device check confirming JPEG-only (HEIF Motion Photo unsupported) | Standard Android 1.0 JPEG directory + `VCamera:*` XMP + embedded MP4 `uuid("vivoMediaEStream")` & `uuid("vivoMediaExtInfo")` (`version: 2202/2203`, `motionphoto00010000000000000` / `motionphoto00010001000000000`) | HEIF Motion Photo unsupported by vivo; dual-file/portrait device matrix still limited |
 | vivo dual-file & portrait (`com.vivo.gallery` 3.2.10.3 & 11.0.6.9) | `com.vivo.gallery` 3.2.10.3 (`30210003`) & 11.0.6.9 (`110006009`) static analysis + VLiveConvert reference | `MediaExtendInfo`/`MediaExtendStream` (`kd`/`z60`), `LivePhotoBestMoment` (`zc/a`), `LivePhotoUtils` (`yu/a`) | 47B/59B (`refocusAlgoSource`) tail, `< 10240`B JSON (`version: 2012/2203`), `MediaExtendStream` (`65537` cover / `196609` HDR Gain Map), 30/60fps `imageTime`, `newCoverTime`, `iosVersion` | Retained under `experimental-vendors` until matching dual/portrait original corpus and full edit/save/export device runs are recorded |
 | HarmonyOS/OpenHarmony MovingPhoto | Official Camera/Media Library platform contracts | MovingPhotoView and MediaAssetManager APIs | No private on-disk original | Platform boundary only |
-| Honor and Huawei JPEG trailers | L1-SDK. Fixed-width `LIVE_` length fields | UNKNOWN | No matching original located | Compatible reader. See [Format support](../FORMAT_SUPPORT.md) |
+| Honor JPEG trailers; component version unknown | L1-SDK. Fixed-width `LIVE_` length fields | UNKNOWN | No matching original located; no locally verifiable vendor binary | Vendor-SDK-level claim only. No L3 fixture and no L4 device run. Gallery clauses are marked UNKNOWN. Compatible reader. See [Format support](../FORMAT_SUPPORT.md) |
+| Huawei JPEG trailers; component version unknown | L1-SDK. Legacy `LIVE_` fallback field | UNKNOWN | No matching original located; no locally verifiable vendor binary | Vendor-SDK-level claim only. No L3 fixture and no L4 device run. Gallery clauses are marked UNKNOWN. Compatible reader. See [Format support](../FORMAT_SUPPORT.md) |
+| Meizu JPEG trailers; component version unknown | L1-SDK. Android directory, MicroVideo and `http://com.meizu.media/camera/2.0` XMP | UNKNOWN | No matching original located; no locally verifiable vendor binary | Vendor-SDK-level claim only. No L3 fixture and no L4 device run. Gallery clauses are marked UNKNOWN. Compatible reader. See [Format support](../FORMAT_SUPPORT.md) |
+| ZTE JPEG trailers; component version unknown | L1-SDK. Standard Android directory | UNKNOWN | No matching original located; no locally verifiable vendor binary | Vendor-SDK-level claim only. No L3 fixture and no L4 device run. Gallery clauses are marked UNKNOWN. Compatible reader. See [Format support](../FORMAT_SUPPORT.md) |
+
+## Fixture enforcement
+
+The vendor contracts cite 21 unique fixture digests. Twelve are public. The
+pinned [manifest](../fixtures/manifest.json) rows and
+`python3 scripts/fixtures.py --fetch` provide them. CI runs the vendor
+conformance tests in public strict mode and fails closed when a public digest is
+missing or does not match its recorded SHA-256 value. A public-corpus run reports
+`fixtures: checked=12 public=12 local_only=0 skipped=9`.
+
+Nine digests are local-only samples. They are not published, and CI does not
+enforce them. A local-only file must be supplied at `extra/<sha256>.jpg` under
+`LIBLIVEPHOTO_FIXTURE_ROOT`. A full-tree run requires all 21 digests and reports
+`fixtures: checked=21 public=12 local_only=9 skipped=0`. See
+[Format support](../FORMAT_SUPPORT.md).
 
 ## Primary sources
 
@@ -99,6 +117,11 @@ No local or searched public corpus contains `MVIMG_194659`, `MVIMG_194654` or
 HyperOS/MIUI, Camera and Gallery versions. They must distinguish a directory item,
 HEIF item, internal video track, separate video and portrait depth payload.
 The experiment must compare normal playback, portrait use and edit/save/export.
+
+Honor, Huawei, Meizu and ZTE also need original files with their Camera and
+Gallery versions. No local or searched public corpus contains a matching trailer.
+Those rows stay at vendor-SDK level until an original file and a consumer run are
+recorded.
 
 Original Camera/Gallery packages and matching devices are also needed for OPlus,
 Samsung, Xiaomi and vivo consumer acceptance. Public docs and community reports do
