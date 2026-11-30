@@ -181,6 +181,13 @@ pub(crate) fn replace_xmp(data: &[u8], description: &str) -> Result<Vec<u8>> {
     replace_metadata(data, &packet, false)
 }
 
+/// Append Apple Live Photo metadata to a HEIF still.
+///
+/// The still-side XMP description is replaced with `Camera:MotionPhoto="0"` and the
+/// XMP rewrite drops `Container:Directory`. Unlike the JPEG Apple writer, this
+/// path does not regenerate a still directory, so a HEIF source directory is not
+/// preserved in the Apple pair still. This is a documented limitation; the
+/// conformance oracle asserts the current behaviour so it cannot change silently.
 pub(crate) fn apple_still(data: &[u8], identifier: &str) -> Result<Vec<u8>> {
     let old = fmt(liblivephoto_format::heif_exif_tiff(data))?;
     let maker = crate::live_photo_still::pairing_makernote(old.as_deref(), identifier)?;

@@ -62,7 +62,7 @@
     {
       "id": "APPLE-REC-003",
       "scope": "FRAMEWORK",
-      "requirement": "PFVideoComplement constructs from mismatched or missing still paths without enforcing Photos library import rules. Full import validation runs in PHLivePhoto and PHValidator and depends on Photos runtime authorization.",
+      "requirement": "PHLivePhoto pair validation is not discriminated by _validateFileURLs:validationOptions:videoComplementMetadata:outError:. Measured live, that selector returned YES for both a valid pair and a broken pair at validationOptions 0-3 and NO with PHPhotosErrorDomain 3302 for both at validationOptions >= 4. The measured discriminator is +[PHLivePhoto _canCreateLivePhotoWithURLs:videoComplementMetadata:outError:], which returned 0 with PHPhotosErrorDomain 3302 for a pair whose still carried an inline, platform-garbled MakerApple identifier and 1 for pairs whose stills stored the identifier out-of-line.",
       "evidence_layer": [
         "L2-Framework"
       ],
@@ -73,10 +73,9 @@
           "framework": "Photos.framework",
           "version": "macOS 27.3",
           "build": "26C5047e",
-          "symbol": "+[PHLivePhoto _validateFileURLs:validationOptions:videoComplementMetadata:outError:]",
-          "offset": "0x1b3d900bc",
+          "symbol": "+[PHLivePhoto _canCreateLivePhotoWithURLs:videoComplementMetadata:outError:]",
           "method": "runtime",
-          "observation": "PFVideoComplement opened mismatch-jpeg and no-file-still; PHLivePhoto request failed with PHPhotosErrorDomain code 3302 without library permission."
+          "observation": "_validateFileURLs:validationOptions:videoComplementMetadata:outError: returned YES for a valid and a broken pair at options 0-3 and NO/3302 for both at options >= 4, so it is not the discriminator. _canCreateLivePhotoWithURLs:videoComplementMetadata:outError: returned 1 for the out-of-line-identifier pair and 0 with PHPhotosErrorDomain 3302 for the inline-identifier pair."
         }
       ]
     },
@@ -123,7 +122,7 @@
     {
       "id": "APPLE-READ-002",
       "scope": "FRAMEWORK",
-      "requirement": "Reading MakerApple tag 0x0011 must decode both inline TIFF ASCII values (component count <= 4, including NUL) and out-of-line values (> 4 bytes), and reject empty or non-ASCII identifiers.",
+      "requirement": "Reading MakerApple tag 0x0011 must decode out-of-line TIFF ASCII values (component count > 4), tolerate inline values (component count <= 4) so externally produced files still read, and reject empty or non-ASCII identifiers. The platform decoder mis-reads inline values, so the writer must never emit them.",
       "evidence_layer": [
         "L2-Framework"
       ],
@@ -136,25 +135,29 @@
           "build": "26C5047e",
           "symbol": "-[PFMetadataImage livePhotoPairingIdentifier]",
           "method": "runtime",
-          "observation": "ImageIO and PFMetadataImage round-tripped 1-char, 3-char, and 36-char ASCII MakerApple key 17 identifiers."
+          "observation": "Live probe with generated JPEG stills: ImageIO/PFMetadataImage decoded out-of-line tag 17 identifiers exactly (component count >= 5). Inline values were mis-decoded: count=2 'A' returned U+0000, count=3 'AB' returned NUL then 'B', and count=4 'ABC' returned NUL then 'C' then 'B'. The library reader still decodes the inline form as conformant TIFF; the library writer always stores tag 17 out-of-line."
         }
       ],
       "oracle": {
         "feature": "default",
         "parameters": {
-          "short_ids": [
+          "inline_ids": [
             "A",
             "AB",
             "ABC"
           ],
-          "long_id": "DF64C2AE-ED3C-4778-BFCA-C15277E521D2"
+          "out_of_line_ids": [
+            "ABCD",
+            "ABCDE",
+            "DF64C2AE-ED3C-4778-BFCA-C15277E521D2"
+          ]
         }
       }
     },
     {
       "id": "APPLE-READ-003",
       "scope": "FRAMEWORK",
-      "requirement": "Exact still-time reading must reject zero-rate edit lists, unsupported non-zero media-start entries, and missing edts boxes rather than fabricating a zero timestamp.",
+      "requirement": "The library exact still-time reader must reject zero-rate edit lists, unsupported non-zero media-start entries, and missing edts boxes rather than fabricating a zero timestamp. This policy is deliberately stricter than the framework: live probe shows the framework accepts a missing edts box as 0/600 (flags 0x1) and shifts a non-zero media-start entry to -1/600 (flags 0x1), and rejects only a zero media rate on the real edit entry (0/0, flags 0x0).",
       "evidence_layer": [
         "L2-Framework"
       ],
@@ -168,7 +171,7 @@
           "symbol": "-[PFVideoComplement(Convenience) _readMetadataIfNeeded]",
           "offset": "0x1c8ff8af8",
           "method": "runtime",
-          "observation": "Live probe zero-rate, invalid-offset, invalid-item, and sample-size-oob returned invalid metadata; non-zero-media-start shifted time to -1/600."
+          "observation": "Live probe: framework behaviour is accept-and-shift. A missing edts box returned 0/600 (flags=0x1) and elst entry 0 media_time -1 changed to 1 returned -1/600 (flags=0x1); only zero media_rate on the real edit entry returned 0/0 (flags=0x0). The library therefore adopts a documented stricter exact-read policy and rejects missing edts and non-zero media-start entries instead of fabricating a zero time."
         }
       ],
       "oracle": {
@@ -274,7 +277,7 @@
     {
       "id": "APPLE-SAVE-001",
       "scope": "LIBRARY",
-      "requirement": "Writing an Apple Live Photo pair must emit ftyp major brand 'qt  ', mdta com.apple.quicktime.content.identifier, a meta-handler mebx com.apple.quicktime.still-image-time track with exact edit-list ticks, and MakerApple tag 0x0011 in JPEG or HEIF (inline when <= 4 bytes including NUL).",
+      "requirement": "Writing an Apple Live Photo pair must emit ftyp major brand 'qt  ', mdta com.apple.quicktime.content.identifier, a meta-handler mebx com.apple.quicktime.still-image-time track with exact edit-list ticks, and MakerApple tag 0x0011 in JPEG or HEIF always stored out-of-line. Identifiers shorter than 4 ASCII characters must be rejected: TIFF stores values of at most 4 bytes inline and the platform decoder mis-reads inline tag 17 values, so such identifiers cannot be represented interoperably. The writer must not pad or reorder an identifier to work around the platform decoder.",
       "evidence_layer": [
         "L2-Framework"
       ],
@@ -282,24 +285,31 @@
       "sources": [
         {
           "layer": "L2-Framework",
-          "framework": "PhotosFormats.framework",
+          "framework": "Photos.framework",
           "version": "macOS 27.3",
           "build": "26C5047e",
-          "symbol": "-[PFVideoComplement(Convenience) imageDisplayTime]",
-          "offset": "0x1c8ff8a58",
+          "symbol": "+[PHLivePhoto _canCreateLivePhotoWithURLs:videoComplementMetadata:outError:]",
           "method": "runtime",
-          "observation": "Live probe confirmed PFVideoComplement and PFMetadata read generated JPEG+MOV pairs with exact pairing identifier and display time."
+          "observation": "Live probe on macOS 27.3: generated pairs whose still stored tag 17 out-of-line (identifiers of 4, 5, and 36 characters) decoded exactly in ImageIO and returned YES from the selector. Baseline pairs that stored 1-3 character identifiers inline decoded as U+0000, NUL+'B', and NUL+'C'+'B' and the selector returned NO with PHPhotosErrorDomain 3302. The writer therefore rejects identifiers shorter than 4 ASCII characters."
         }
       ],
       "oracle": {
         "feature": "default",
         "parameters": {
           "brand": "qt  ",
-          "ids": [
+          "out_of_line_ids": [
+            "ABCD",
+            "ABCDE",
+            "DF64C2AE-ED3C-4778-BFCA-C15277E521D2"
+          ],
+          "rejected_ids": [
             "A",
-            "ABC",
-            "PAIR-CASE-2026"
-          ]
+            "AB",
+            "ABC"
+          ],
+          "timescale": 1000,
+          "ticks": 200,
+          "marker_ticks": 2
         }
       }
     },
@@ -425,7 +435,8 @@
       "variants": [
         "preserve encoded video mdat payloads byte-for-byte",
         "preserve UltraHDR GainMap MPF and XMP metadata on JPEG conversion",
-        "round-trip exact MediaTime across cross-format conversion"
+        "round-trip exact MediaTime across cross-format conversion",
+        "HEIF ApplePair output replaces the still XMP description and does not regenerate Container:Directory; JPEG ApplePair output regenerates Container:Directory from the parsed motion items (documented limitation)"
       ],
       "classification": "CONTAINER_CORE",
       "status": "implemented",

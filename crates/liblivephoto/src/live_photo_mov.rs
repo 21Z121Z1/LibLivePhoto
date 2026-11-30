@@ -1190,12 +1190,9 @@ fn still_image_time_marker_ranges(
         .iter()
         .filter(|b| b.kind == TRAK)
     {
-        let raw = &data[track.box_range()];
-        if handler_type(data, track)? != *b"meta"
-            || !raw
-                .windows(STILL_IMAGE_KEY.len())
-                .any(|w| w == STILL_IMAGE_KEY)
-        {
+        // Use the same predicate as track removal so a marker-looking track is
+        // never retained while its sample mdat is freed.
+        if !is_still_image_time_track(data, track)? {
             continue;
         }
         let mdia = child(data, track, MDIA, "metadata mdia")?;
