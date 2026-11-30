@@ -7,6 +7,7 @@ use liblivephoto::{
     experimental_vivo::{
         parse_vivo_pair, write_vivo_pair, write_vivo_single_file, VivoExtendStream,
         VivoExtendStreamEntry, VivoFooter, VivoPairProfile, VivoSingleFileOptions,
+        SINGLE_FILE_CAMERA_ID,
     },
     Input, MediaTime, MotionPhoto, ParseOptions, UnmappedPolicy,
 };
@@ -18,6 +19,7 @@ fn pair(tag: u32, with_stream: bool) -> (Vec<u8>, Vec<u8>) {
         "com.android.camera.livephoto": identifier,
         "version": 2203,
         "opaque": tag,
+        "opaque_nested": {"depth": [tag, 2, 3], "unicode": "保留"},
     });
     let footer = |prefix: &[u8]| VivoFooter {
         fields: metadata.as_object().unwrap().clone(),
@@ -78,6 +80,10 @@ fn reference_writer_overlays_source_footer_fields_and_optional_stream() {
     assert_eq!(parsed.identifier, identifier);
     for footer in [parsed.still_footer, parsed.movie_footer] {
         assert_eq!(footer.fields["opaque"], 17);
+        assert_eq!(
+            footer.fields["opaque_nested"],
+            json!({"depth": [17, 2, 3], "unicode": "保留"})
+        );
         assert_eq!(footer.fields["com.android.camera.imageTime"], 29);
         assert_eq!(footer.refocus_algo_source, Some(2));
     }
@@ -101,6 +107,8 @@ fn reference_writer_overlays_source_footer_fields_and_optional_stream() {
     .is_empty());
     profile.stream_box = Some(common::boxed(b"uuid", b"vivoMediaEStream"));
     assert!(write_vivo_pair(&photo, &profile, identifier, 29, UnmappedPolicy::Reject).is_err());
+    profile.stream_box = None;
+    assert!(write_vivo_pair(&photo, &profile, "short", 29, UnmappedPolicy::Reject).is_err());
 }
 
 #[test]
@@ -132,4 +140,23 @@ fn typed_vivo_xmp_reads_the_single_file_writer_output() {
     assert_eq!(xmp.motion_photo_version, Some(1));
     assert_eq!(xmp.motion_photo_source, Some(1));
     assert_eq!(xmp.media_kit_version.as_deref(), Some("1.0.0.9"));
+
+    let camera_options = VivoSingleFileOptions {
+        motion_photo_source: Some(2),
+        livephoto_flag: SINGLE_FILE_CAMERA_ID.into(),
+        ..Default::default()
+    };
+    let written =
+        write_vivo_single_file(&reparsed, &camera_options, UnmappedPolicy::Reject).unwrap();
+    let camera = MotionPhoto::parse(
+        Input::SingleFile(&written.files[0].bytes),
+        ParseOptions::strict(),
+    )
+    .unwrap();
+    assert_eq!(
+        camera.vivo_xmp().unwrap().unwrap().motion_photo_source,
+        Some(2)
+    );
+    let movie_footer = VivoFooter::parse(camera.motion_video_bytes().unwrap()).unwrap();
+    assert_eq!(movie_footer.identifier, SINGLE_FILE_CAMERA_ID);
 }
