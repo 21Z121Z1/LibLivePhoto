@@ -1,4 +1,5 @@
 //! Metadata splices retain JPEG scan bytes and remap MPF references.
+use crate::model::MotionPhotoItem;
 use crate::{
     ByteRange, MediaTime, MotionPhotoReadError as Error, Provenance, Resource, ResourceId,
     ResourceRole,
@@ -12,7 +13,10 @@ use quick_xml::{
 use std::ops::Range;
 type Result<T> = std::result::Result<T, Error>;
 const XMP: &[u8] = b"http://ns.adobe.com/xap/1.0/\0";
+const ITEM: &str = "http://ns.google.com/photos/1.0/container/item/";
 const CAMERA: &str = "http://ns.google.com/photos/1.0/camera/";
+pub(crate) const VIVO_CAMERA: &str = "http://ns.vivo.com/photos/1.0/camera/";
+pub(crate) const OPLUS_CAMERA: &str = "http://ns.oplus.com/photos/1.0/camera/";
 const CONTAINER: &str = "http://ns.google.com/photos/1.0/container/";
 const RDF: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
 fn motion_property(local: &str) -> bool {
@@ -25,6 +29,27 @@ fn motion_property(local: &str) -> bool {
             | "MicroVideoVersion"
             | "MicroVideoOffset"
             | "MicroVideoPresentationTimestampUs"
+    )
+}
+
+pub(crate) fn vivo_motion_property(local: &str) -> bool {
+    matches!(
+        local,
+        "VMotionPhotoVersion" | "VMotionPhotoSource" | "VMediaKitVersion"
+    )
+}
+pub(crate) fn oplus_motion_property(local: &str) -> bool {
+    matches!(
+        local,
+        "OLivePhotoVersion"
+            | "VideoLength"
+            | "MotionPhotoPrimaryPresentationTimestampUs"
+            | "MotionPhotoOwner"
+            | "MotionPhotoVideoStart"
+            | "MotionPhotoVideoEnd"
+            | "MotionPhotoEnable"
+            | "MotionPhotoSoundEnable"
+            | "MotionPhotoEditorFlag"
     )
 }
 
@@ -84,29 +109,86 @@ fn is_ns(
     let (ns, l) = reader.resolver().resolve_element(name);
     matches!(ns,ResolveResult::Bound(n) if n.as_ref()==uri) && l.as_ref() == local
 }
-fn retain_attributes(e: &BytesStart<'_>, reader: &NsReader<&[u8]>) -> Result<BytesStart<'static>> {
-    let mut out = e.to_owned();
-    out.clear_attributes();
-    for a in e.attributes() {
-        let a = a.map_err(|_| Error::InvalidStill)?;
-        let (ns, local) = reader.resolver().resolve_attribute(a.key);
-        if matches!(ns,ResolveResult::Bound(n) if n.as_ref()==CAMERA)
-            && motion_property(local.as_ref())
-        {
-            continue;
+fn is_motion_property(namespace: ResolveResult<'_>, local: &str, replace_private: bool) -> bool {
+    let ResolveResult::Bound(namespace) = namespace else {
+        return false;
+    };
+    match namespace.as_ref() {
+        CAMERA => {
+            motion_property(local)
+                || (replace_private
+                    && matches!(
+                        local,
+                        "MotionPhotoVideoTrimStartUs" | "MotionPhotoVideoTrimEndUs"
+                    ))
         }
-        out.push_attribute(a);
+        crate::android::MEIZU_CAMERA => {
+            replace_private
+                && matches!(
+                    local,
+                    "LivePhoto" | "OriginPresentationTime" | "LiveCrop" | "LiveMute" | "LiveCover"
+                )
+        }
+        VIVO_CAMERA => vivo_motion_property(local),
+        OPLUS_CAMERA
+        | "http://ns.oppo.com/photos/1.0/camera/"
+        | "http://ns.oplus.com/photo/1.0/camera/"
+        | "http://ns.oppo.com/photo/1.0/camera/" => oplus_motion_property(local),
+        _ => false,
     }
-    Ok(out)
 }
 
-pub(crate) fn rewrite_packet(packet: &[u8], description: &str) -> Result<Vec<u8>> {
+fn retain_attributes(
+    e: &BytesStart<'_>,
+    reader: &NsReader<&[u8]>,
+    replace_private: bool,
+) -> Result<(BytesStart<'static>, bool)> {
+    let mut out = e.to_owned();
+    out.clear_attributes();
+    let mut removed = false;
+    for a in e.attributes() {
+        let mut a = a.map_err(|_| Error::InvalidStill)?;
+        let (ns, local) = reader.resolver().resolve_attribute(a.key);
+        if is_motion_property(ns, local.as_ref(), replace_private) {
+            removed = true;
+        } else {
+            // The writer uses double quotes. Escape any literal quotes from a
+            // single-quoted source value and keep its existing XML references.
+            if a.value.contains('"') {
+                a.value = a.value.replace('"', "&quot;").into();
+            }
+            out.push_attribute(a);
+        }
+    }
+    Ok((out, removed))
+}
+
+fn description_has_no_properties(e: &BytesStart<'_>, reader: &NsReader<&[u8]>) -> bool {
+    is_ns(reader, e.name(), RDF, "Description")
+        && e.attributes().all(|a| {
+            let Ok(a) = a else { return false };
+            let key = a.key.as_ref();
+            let (ns, local) = reader.resolver().resolve_attribute(a.key);
+            key == "xmlns"
+                || key.starts_with("xmlns:")
+                || (matches!(ns, ResolveResult::Bound(n) if n.as_ref() == RDF)
+                    && local.as_ref() == "about"
+                    && a.value.is_empty())
+        })
+}
+
+pub(crate) fn rewrite_packet(
+    packet: &[u8],
+    description: &str,
+    replace_private: bool,
+) -> Result<Vec<u8>> {
     let text = std::str::from_utf8(packet).map_err(|_| Error::InvalidStill)?;
     let mut reader = NsReader::from_str(text);
     let mut writer = Writer::new(Vec::new());
     let mut depth = 0usize;
     let mut skip = 0usize;
     let mut inserted = false;
+    let mut empty_description: Option<(usize, usize, usize, bool)> = None;
     loop {
         let e = reader.read_event().map_err(|_| Error::InvalidStill)?;
         match e {
@@ -121,16 +203,24 @@ pub(crate) fn rewrite_packet(packet: &[u8], description: &str) -> Result<Vec<u8>
                 }
                 let (ns, local) = reader.resolver().resolve_element(s.name());
                 if is_ns(&reader, s.name(), CONTAINER, "Directory")
-                    || (matches!(ns,ResolveResult::Bound(n) if n.as_ref()==CAMERA)
-                        && motion_property(local.as_ref()))
+                    || is_motion_property(ns, local.as_ref(), replace_private)
                 {
+                    if let Some((_, _, _, removed)) = &mut empty_description {
+                        *removed = true;
+                    }
                     skip = 1;
                     continue;
                 }
-                writer.write_event(Event::Start(retain_attributes(s, &reader)?))?;
-                // Emit the active description first. The pinned Google reader
-                // does not reactivate camera attribute handling when a namespace
-                // was first declared in an earlier sibling description.
+                let (retained, removed) = retain_attributes(s, &reader, replace_private)?;
+                let start = writer.get_ref().len();
+                let candidate = empty_description.is_none()
+                    && description_has_no_properties(&retained, &reader);
+                writer.write_event(Event::Start(retained))?;
+                if candidate {
+                    empty_description = Some((depth, start, writer.get_ref().len(), removed));
+                }
+                // The pinned Google reader resolves camera properties in the
+                // first description to declare the camera namespace.
                 if is_ns(&reader, s.name(), RDF, "RDF") {
                     if inserted {
                         return Err(Error::InvalidStill);
@@ -145,18 +235,32 @@ pub(crate) fn rewrite_packet(packet: &[u8], description: &str) -> Result<Vec<u8>
                 }
                 let (ns, local) = reader.resolver().resolve_element(s.name());
                 if is_ns(&reader, s.name(), CONTAINER, "Directory")
-                    || (matches!(ns,ResolveResult::Bound(n) if n.as_ref()==CAMERA)
-                        && motion_property(local.as_ref()))
+                    || is_motion_property(ns, local.as_ref(), replace_private)
                 {
+                    if let Some((_, _, _, removed)) = &mut empty_description {
+                        *removed = true;
+                    }
                     continue;
                 }
-                writer.write_event(Event::Empty(retain_attributes(s, &reader)?))?;
+                let (retained, removed) = retain_attributes(s, &reader, replace_private)?;
+                if !removed || !description_has_no_properties(&retained, &reader) {
+                    writer.write_event(Event::Empty(retained))?;
+                }
             }
             Event::End(_) => {
                 depth = depth.checked_sub(1).ok_or(Error::InvalidStill)?;
                 if skip > 0 {
                     skip -= 1;
                     continue;
+                }
+                if let Some((description_depth, start, body, removed)) = empty_description {
+                    if description_depth == depth + 1 {
+                        empty_description = None;
+                        if removed && writer.get_ref()[body..].iter().all(u8::is_ascii_whitespace) {
+                            writer.get_mut().truncate(start);
+                            continue;
+                        }
+                    }
                 }
                 writer.write_event(e)?;
             }
@@ -298,24 +402,77 @@ fn splice(jpeg: &[u8], change: Range<usize>, bytes: &[u8]) -> Result<Vec<u8>> {
     Ok(output)
 }
 
-pub(crate) fn write_xmp(jpeg: &[u8], description: &str) -> Result<Vec<u8>> {
-    let found: Vec<_> = segments(jpeg)?
+fn sync_exif_xmp(jpeg: Vec<u8>, raw_xmp: &[u8]) -> Result<Vec<u8>> {
+    let found: Vec<_> = segments(&jpeg)?
         .into_iter()
+        .filter(|(m, _, p)| *m == 225 && jpeg[p.clone()].starts_with(b"Exif\0\0"))
+        .collect();
+    if found.len() != 1 {
+        return Ok(jpeg);
+    }
+    let (_, seg_range, payload_range) = &found[0];
+    let tiff = &jpeg[payload_range.start + 6..payload_range.end];
+    let Ok(Some(existing)) = liblivephoto_format::exif_xmp(tiff) else {
+        return Ok(jpeg);
+    };
+    if existing == raw_xmp {
+        return Ok(jpeg);
+    }
+    // Sync Tag 700 when the updated EXIF fits inside the 64 KiB APP1 limit;
+    // otherwise strip the stale Tag 700 entry so consumers never read outdated XMP.
+    let updated_tiff = match liblivephoto_format::replace_exif_xmp(tiff, Some(raw_xmp)) {
+        Ok(Some(synced)) if synced.len() + 6 <= 65533 => Some(synced),
+        _ => match liblivephoto_format::replace_exif_xmp(tiff, None) {
+            Ok(Some(stripped)) if stripped.len() + 6 <= 65533 => Some(stripped),
+            _ => None,
+        },
+    };
+    let Some(new_tiff) = updated_tiff else {
+        return Ok(jpeg);
+    };
+    let payload = [b"Exif\0\0".as_slice(), new_tiff.as_slice()].concat();
+    splice(&jpeg, seg_range.clone(), &app1(&payload)?)
+}
+
+pub(crate) fn write_xmp(jpeg: &[u8], description: &str, replace_private: bool) -> Result<Vec<u8>> {
+    let segs = segments(jpeg)?;
+    let found: Vec<_> = segs
+        .iter()
         .filter(|(m, _, p)| *m == 225 && jpeg[p.clone()].starts_with(XMP))
         .collect();
     if found.len() > 1 {
         return Err(Error::InvalidStill);
     }
-    let (change, packet) = if let Some((_, s, p)) = found.first() {
+    let (change, raw_packet) = if let Some((_, s, p)) = found.first() {
         (
             s.clone(),
-            rewrite_packet(&jpeg[p.start + XMP.len()..p.end], description)?,
+            rewrite_packet(
+                &jpeg[p.start + XMP.len()..p.end],
+                description,
+                replace_private,
+            )?,
         )
     } else {
-        (2..2,format!("<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"{RDF}\">{description}</rdf:RDF></x:xmpmeta>").into_bytes())
+        let insert_pos = segs
+            .iter()
+            .take_while(|(m, _, p)| {
+                *m == 224 || (*m == 225 && jpeg[p.clone()].starts_with(b"Exif\0\0"))
+            })
+            .last()
+            .map_or(2, |(_, s, _)| s.end);
+        let packet = liblivephoto_format::jpeg_exif_tiff(jpeg)
+            .map_err(|_| Error::InvalidStill)?
+            .and_then(|tiff| liblivephoto_format::exif_xmp(&tiff).ok().flatten());
+        let raw_packet = if let Some(packet) = packet {
+            rewrite_packet(&packet, description, replace_private)?
+        } else {
+            format!("<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"{RDF}\">{description}</rdf:RDF></x:xmpmeta>").into_bytes()
+        };
+        (insert_pos..insert_pos, raw_packet)
     };
-    let packet = app1(&[XMP, packet.as_slice()].concat())?;
-    splice(jpeg, change, &packet)
+    let packet = app1(&[XMP, raw_packet.as_slice()].concat())?;
+    let output = splice(jpeg, change, &packet)?;
+    sync_exif_xmp(output, &raw_packet)
 }
 
 pub(crate) fn read_xmp(jpeg: &[u8]) -> Result<Option<&[u8]>> {
@@ -329,6 +486,89 @@ pub(crate) fn read_xmp(jpeg: &[u8]) -> Result<Option<&[u8]>> {
         }
     }
     Ok(selected)
+}
+
+pub(crate) fn first_xmp(jpeg: &[u8]) -> Result<Option<&[u8]>> {
+    Ok(segments(jpeg)?
+        .into_iter()
+        .find_map(|(marker, _, payload)| {
+            (marker == 225)
+                .then(|| jpeg[payload].strip_prefix(XMP))
+                .flatten()
+        }))
+}
+
+/// Read the still-side directory from the JPEG. A caller can supply a JPEG that
+/// still has an old motion movie attached. Strip it only at the declared still boundary.
+pub(crate) fn prepare_motion_still(jpeg: &[u8]) -> Result<(&[u8], Vec<MotionPhotoItem>)> {
+    let jpeg = crate::inspect_honor_metadata(jpeg)?
+        .and_then(|metadata| metadata.video)
+        .map_or(jpeg, |video| &jpeg[..video.lower_bound as usize]);
+    let packet = read_xmp(jpeg)?.map(std::borrow::Cow::Borrowed).or_else(|| {
+        let tiff = liblivephoto_format::jpeg_exif_tiff(jpeg).ok().flatten()?;
+        liblivephoto_format::exif_xmp(&tiff)
+            .ok()
+            .flatten()
+            .map(std::borrow::Cow::Owned)
+    });
+    let Some(packet) = packet else {
+        return Ok((jpeg, Vec::new()));
+    };
+    let parsed = crate::android::parse_xmp_with_vendor(&packet)?;
+    let mut items = parsed.items;
+    let had_motion_item = items
+        .last()
+        .is_some_and(|item| item.semantic.eq_ignore_ascii_case("MotionPhoto"));
+    if had_motion_item {
+        items.pop();
+    }
+    let jpeg_end = liblivephoto_format::jpeg_image_end(jpeg, 0).map_err(|_| Error::InvalidStill)?;
+    let mut padding = 0;
+    if let Some(primary) = items.first() {
+        if !primary.semantic.eq_ignore_ascii_case("Primary") || primary.length != 0 {
+            return Err(Error::InvalidStill);
+        }
+        padding = usize::try_from(primary.padding).map_err(|_| Error::InvalidStill)?;
+    }
+    let unpadded_end = items.iter().skip(1).try_fold(jpeg_end, |end, item| {
+        if item.semantic.eq_ignore_ascii_case("MotionPhoto") || item.padding != 0 {
+            return Err(Error::InvalidStill);
+        }
+        end.checked_add(usize::try_from(item.length).map_err(|_| Error::InvalidStill)?)
+            .filter(|&end| end <= jpeg.len())
+            .ok_or(Error::InvalidStill)
+    })?;
+    let padded_end = unpadded_end
+        .checked_add(padding)
+        .ok_or(Error::InvalidStill)?;
+    let had_motion = had_motion_item
+        || parsed.motion_photo_enabled
+        || parsed.legacy_micro_video_offset.is_some()
+        || parsed.meizu_live.is_some();
+    let has_movie = |end| {
+        had_motion
+            && jpeg.get(end..).is_some_and(|tail| {
+                crate::motion_video::standalone_bmff_length(tail).ok() == Some(tail.len())
+            })
+    };
+    let mut boundary = padded_end;
+    if padded_end != unpadded_end && (jpeg.len() == unpadded_end || has_movie(unpadded_end)) {
+        // Some JPEG producers declare padding that is absent. An actual EOI
+        // and bounded directory lengths or a complete movie prove this boundary.
+        boundary = unpadded_end;
+        items[0].padding = 0;
+    }
+    if boundary > jpeg.len() {
+        return Err(Error::InvalidStill);
+    }
+    Ok((
+        if has_movie(boundary) {
+            &jpeg[..boundary]
+        } else {
+            jpeg
+        },
+        items,
+    ))
 }
 
 pub(crate) fn metadata_resources(jpeg: &[u8], start_id: usize) -> Result<Vec<Resource>> {
@@ -386,17 +626,206 @@ pub(crate) fn android_description(
     items: &[(String, String, u64)],
     padding: u64,
 ) -> Result<String> {
+    android_description_with_attributes(video_len, mime, video_mime, time, items, padding, "")
+}
+
+pub(crate) fn android_jpeg_description(
+    video_len: usize,
+    video_mime: &str,
+    time: Option<MediaTime>,
+    items: &[MotionPhotoItem],
+    attributes: &str,
+) -> Result<String> {
+    let padding = items.first().map_or(0, |item| item.padding);
+    let auxiliary: Vec<_> = items
+        .iter()
+        .skip(1)
+        .map(|item| (item.mime.clone(), item.semantic.clone(), item.length))
+        .collect();
+    android_description_with_attributes(
+        video_len,
+        "image/jpeg",
+        video_mime,
+        time,
+        &auxiliary,
+        padding,
+        attributes,
+    )
+}
+
+fn android_description_with_attributes(
+    video_len: usize,
+    mime: &str,
+    video_mime: &str,
+    time: Option<MediaTime>,
+    items: &[(String, String, u64)],
+    padding: u64,
+    attributes: &str,
+) -> Result<String> {
     let us = time
         .map(|t| t.rescale_exact(1_000_000).ok_or(Error::InvalidPresentation))
         .transpose()?
         .map_or(-1, |t| t.value);
-    let esc = |s: &str| quick_xml::escape::escape(s).into_owned();
-    let mut d=format!("<rdf:Description xmlns:rdf=\"{RDF}\" xmlns:Camera=\"{CAMERA}\" xmlns:Container=\"{CONTAINER}\" xmlns:Item=\"http://ns.google.com/photos/1.0/container/item/\" Camera:MotionPhoto=\"1\" Camera:MotionPhotoVersion=\"1\" Camera:MotionPhotoPresentationTimestampUs=\"{us}\"><Container:Directory><rdf:Seq><rdf:li rdf:parseType=\"Resource\"><Container:Item Item:Mime=\"{}\" Item:Semantic=\"Primary\" Item:Length=\"0\" Item:Padding=\"{padding}\"/></rdf:li>",esc(mime));
-    for (mime, semantic, len) in items {
-        d.push_str(&format!("<rdf:li rdf:parseType=\"Resource\"><Container:Item Item:Mime=\"{}\" Item:Semantic=\"{}\" Item:Length=\"{len}\"/></rdf:li>",esc(mime),esc(semantic)));
+    let mut description = format!(
+        r#"<rdf:Description xmlns:rdf="{RDF}" xmlns:Camera="{CAMERA}" xmlns:Container="{CONTAINER}" xmlns:Item="{ITEM}" Camera:MotionPhoto="1" Camera:MotionPhotoVersion="1" Camera:MotionPhotoPresentationTimestampUs="{us}"{attributes}>"#
+    );
+    append_directory(
+        &mut description,
+        mime,
+        padding,
+        items
+            .iter()
+            .map(|(mime, semantic, length)| (mime.as_str(), semantic.as_str(), *length))
+            .chain(std::iter::once((
+                video_mime,
+                "MotionPhoto",
+                video_len as u64,
+            ))),
+    );
+    description.push_str("</rdf:Description>");
+    Ok(description)
+}
+
+fn append_directory<'item>(
+    description: &mut String,
+    mime: &str,
+    padding: u64,
+    items: impl Iterator<Item = (&'item str, &'item str, u64)>,
+) {
+    let mime = quick_xml::escape::escape(mime);
+    description.push_str(&format!(
+        r#"<Container:Directory><rdf:Seq><rdf:li rdf:parseType="Resource"><Container:Item Item:Mime="{mime}" Item:Semantic="Primary" Item:Length="0" Item:Padding="{padding}"/></rdf:li>"#
+    ));
+    for (mime, semantic, length) in items {
+        let mime = quick_xml::escape::escape(mime);
+        let semantic = quick_xml::escape::escape(semantic);
+        description.push_str(&format!(
+            r#"<rdf:li rdf:parseType="Resource"><Container:Item Item:Mime="{mime}" Item:Semantic="{semantic}" Item:Length="{length}"/></rdf:li>"#
+        ));
     }
-    d.push_str(&format!("<rdf:li rdf:parseType=\"Resource\"><Container:Item Item:Mime=\"{}\" Item:Semantic=\"MotionPhoto\" Item:Length=\"{video_len}\"/></rdf:li></rdf:Seq></Container:Directory></rdf:Description>", esc(video_mime)));
-    Ok(d)
+    description.push_str("</rdf:Seq></Container:Directory>");
+}
+
+#[cfg(feature = "experimental-vendors")]
+pub(crate) fn write_exif_user_comment(jpeg: &[u8], user_comment: &[u8]) -> Result<Vec<u8>> {
+    let existing = liblivephoto_format::jpeg_exif_tiff(jpeg).map_err(|_| Error::InvalidStill)?;
+    let tiff = liblivephoto_format::replace_exif_user_comment(existing.as_deref(), user_comment)
+        .map_err(|_| Error::InvalidStill)?;
+    if tiff.len() + 6 > 65533 {
+        return Err(Error::ConversionBlocked(vec![
+            "EXIF UserComment update exceeds the JPEG EXIF APP1 64 KiB limit".into(),
+        ]));
+    }
+    let payload = [b"Exif\0\0".as_slice(), tiff.as_slice()].concat();
+    let found: Vec<_> = segments(jpeg)?
+        .into_iter()
+        .filter(|(m, _, p)| *m == 225 && jpeg[p.clone()].starts_with(b"Exif\0\0"))
+        .collect();
+    if found.len() > 1 {
+        return Err(Error::InvalidStill);
+    }
+    let insert_pos = segments(jpeg)?
+        .iter()
+        .take_while(|(marker, _, _)| *marker == 0xe0)
+        .last()
+        .map_or(2, |(_, segment, _)| segment.end);
+    let change = found
+        .first()
+        .map_or(insert_pos..insert_pos, |(_, s, _)| s.clone());
+    splice(jpeg, change, &app1(&payload)?)
+}
+
+#[cfg(feature = "experimental-vendors")]
+pub(crate) fn order_oplus_metadata(jpeg: &[u8]) -> Result<Vec<u8>> {
+    let mut output = jpeg.to_vec();
+    // Move EXIF before XMP and MPF, then move XMP before MPF if needed.
+    // Use the same MPF remapping for a move as for any other metadata splice.
+    for wanted in [0u8, 1] {
+        let markers = segments(&output)?;
+        let rank = |marker, payload: &Range<usize>| match marker {
+            0xe1 if output[payload.clone()].starts_with(b"Exif\0\0") => Some(0),
+            0xe1 if output[payload.clone()].starts_with(XMP) => Some(1),
+            0xe2 if output[payload.clone()].starts_with(b"MPF\0") => Some(2),
+            _ => None,
+        };
+        let from = markers.iter().find(|(m, _, p)| rank(*m, p) == Some(wanted));
+        let to = markers
+            .iter()
+            .find(|(m, _, p)| rank(*m, p).is_some_and(|rank| rank > wanted));
+        if let (Some((_, source, _)), Some((_, target, _))) = (from, to) {
+            if target.start < source.start {
+                let data = output[source.clone()].to_vec();
+                output = splice(&output, source.clone(), &[])?;
+                output = splice(&output, target.start..target.start, &data)?;
+            }
+        }
+    }
+    Ok(output)
+}
+
+#[cfg(feature = "experimental-vendors")]
+pub(crate) fn ensure_mpf_segment(jpeg: &[u8]) -> Result<Vec<u8>> {
+    let segs = segments(jpeg)?;
+    if segs
+        .iter()
+        .any(|(m, _, p)| *m == 226 && jpeg[p.clone()].starts_with(b"MPF\0"))
+    {
+        return Ok(jpeg.to_vec());
+    }
+    // Build a minimal 1-entry Big-Endian CIPA DC-007 MPF v0100 segment (74 bytes total)
+    // describing only the still JPEG (excluding any appended video payload).
+    const MPF_SEGMENT_LEN: usize = 74;
+    let total_still_size = u32::try_from(
+        liblivephoto_format::jpeg_image_end(jpeg, 0)
+            .map_err(|_| Error::InvalidStill)?
+            .checked_add(MPF_SEGMENT_LEN)
+            .ok_or(Error::InputLimit)?,
+    )
+    .map_err(|_| Error::InputLimit)?;
+
+    let mut mpf = Vec::with_capacity(MPF_SEGMENT_LEN);
+    mpf.extend_from_slice(&[0xff, 0xe2]);
+    mpf.extend_from_slice(&((MPF_SEGMENT_LEN - 2) as u16).to_be_bytes());
+    mpf.extend_from_slice(b"MPF\0");
+    // TIFF Big-Endian header (8 bytes) + IFD (2 + 3*12 + 4 = 42 bytes) => MP Entry at offset 50.
+    mpf.extend_from_slice(b"MM\0*");
+    mpf.extend_from_slice(&8u32.to_be_bytes());
+    mpf.extend_from_slice(&3u16.to_be_bytes());
+    // 0xB000 MPFVersion = "0100"
+    mpf.extend_from_slice(&0xb000u16.to_be_bytes());
+    mpf.extend_from_slice(&7u16.to_be_bytes());
+    mpf.extend_from_slice(&4u32.to_be_bytes());
+    mpf.extend_from_slice(b"0100");
+    // 0xB001 NumberOfImages = 1
+    mpf.extend_from_slice(&0xb001u16.to_be_bytes());
+    mpf.extend_from_slice(&4u16.to_be_bytes());
+    mpf.extend_from_slice(&1u32.to_be_bytes());
+    mpf.extend_from_slice(&1u32.to_be_bytes());
+    // 0xB002 MPEntry (16 bytes at offset 50)
+    mpf.extend_from_slice(&0xb002u16.to_be_bytes());
+    mpf.extend_from_slice(&7u16.to_be_bytes());
+    mpf.extend_from_slice(&16u32.to_be_bytes());
+    mpf.extend_from_slice(&50u32.to_be_bytes());
+    // Next IFD offset = 0
+    mpf.extend_from_slice(&0u32.to_be_bytes());
+    // Entry 0: Baseline MP Primary Image (0x00030000), size = pure JPEG length, offset = 0
+    mpf.extend_from_slice(&0x0003_0000u32.to_be_bytes());
+    mpf.extend_from_slice(&total_still_size.to_be_bytes());
+    mpf.extend_from_slice(&0u32.to_be_bytes());
+    mpf.extend_from_slice(&0u32.to_be_bytes());
+    debug_assert_eq!(mpf.len(), MPF_SEGMENT_LEN);
+
+    // Insert after the last APP2/APP1/APP0 segment so APP1(XMP) always precedes APP2(MPF).
+    let insert_pos = segs
+        .iter()
+        .rev()
+        .find(|(m, _, _)| matches!(*m, 224..=226))
+        .map_or(2, |(_, s, _)| s.end);
+    let mut output = Vec::with_capacity(jpeg.len() + mpf.len());
+    output.extend_from_slice(&jpeg[..insert_pos]);
+    output.extend_from_slice(&mpf);
+    output.extend_from_slice(&jpeg[insert_pos..]);
+    Ok(output)
 }
 
 pub(crate) fn apple_still(
@@ -477,8 +906,29 @@ pub(crate) fn apple_still(
     }
     let change = found.first().map(|(_, s, _)| s.clone()).unwrap_or(2..2);
     let output = splice(jpeg, change, &app1(&payload)?)?;
-    let d = format!(
-        "<rdf:Description xmlns:rdf=\"{RDF}\" xmlns:Camera=\"{CAMERA}\" Camera:MotionPhoto=\"0\"/>"
+    let (_, items) = prepare_motion_still(jpeg)?;
+    write_still_xmp(&output, &items, false)
+}
+
+pub(crate) fn write_still_xmp(
+    jpeg: &[u8],
+    items: &[MotionPhotoItem],
+    replace_private: bool,
+) -> Result<Vec<u8>> {
+    let mut description = format!(
+        r#"<rdf:Description xmlns:rdf="{RDF}" xmlns:Camera="{CAMERA}" xmlns:Container="{CONTAINER}" xmlns:Item="{ITEM}" Camera:MotionPhoto="0">"#
     );
-    write_xmp(&output, &d)
+    if let Some(primary) = items.first().filter(|_| items.len() > 1) {
+        append_directory(
+            &mut description,
+            &primary.mime,
+            primary.padding,
+            items
+                .iter()
+                .skip(1)
+                .map(|item| (item.mime.as_str(), item.semantic.as_str(), item.length)),
+        );
+    }
+    description.push_str("</rdf:Description>");
+    write_xmp(jpeg, &description, replace_private)
 }

@@ -135,6 +135,10 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - run: python3 scripts/fixtures.py --fetch
       - run: cargo test --locked -p liblivephoto --test fixtures -- --ignored --nocapture
+      - name: Verify public vendor contracts
+        env:
+          LIBLIVEPHOTO_FIXTURE_STRICT: '1'
+        run: cargo test --locked -p liblivephoto --features experimental-vendors --test vendor_conformance -- --nocapture
   fuzz:
     name: Sanitizer and coverage campaign
     runs-on: ubuntu-latest

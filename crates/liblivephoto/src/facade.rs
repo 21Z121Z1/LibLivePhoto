@@ -540,6 +540,40 @@ impl<'a> MotionPhoto<'a> {
             }
             other => other,
         };
+        if options.mode != ParseMode::Strict
+            && sef.is_none()
+            && matches!(&parsed, Ok(None))
+            && handlers.allows("meizu_legacy")
+        {
+            if let Some((motion, time)) = crate::android::meizu_legacy(data)? {
+                return Ok(Self {
+                    sources: vec![Cow::Borrowed(data)],
+                    asset: MotionAsset {
+                        layout: PhysicalLayout::AppendedResources,
+                        format: AssetFormat::Unspecified,
+                        dialect: VendorDialect::MeizuLegacy,
+                        provenance: Provenance::declared("Meizu legacy JPEG video length"),
+                        sources: Vec::new(),
+                        containers: Vec::new(),
+                        still: resource(
+                            ResourceRole::PrimaryStill,
+                            "image/jpeg",
+                            0,
+                            ByteRange::new(0, motion.lower_bound)?,
+                        ),
+                        motion: resource(ResourceRole::PrimaryMotionVideo, "video/mp4", 0, motion),
+                        presentation: Some(Presentation {
+                            time,
+                            source: TimeSource::VendorMetadata,
+                        }),
+                        pairing: PairingMetadata::default(),
+                        auxiliary: Vec::new(),
+                    },
+                    android_asset: None,
+                    diagnostics: vec![Diagnostic::VendorCompatibility],
+                });
+            }
+        }
         let result = match parsed {
             Ok(Some(asset)) => Self::from_android(data, asset, options),
             Ok(None) if sef.is_some() && options.mode != ParseMode::Strict => Self::from_sef(
@@ -1176,6 +1210,14 @@ impl<'a> MotionPhoto<'a> {
             self.asset.motion.id,
             self.asset.dialect == VendorDialect::AndroidStandard,
         )?;
+        if self.asset.format == AssetFormat::AppleLivePhoto
+            && !video
+                .tracks
+                .iter()
+                .any(|track| track.kind == crate::TrackKind::Video)
+        {
+            return Err(MotionPhotoReadError::MissingPairMetadata);
+        }
         self.asset.containers.push(video);
         if let Some(time) = self.presentation_time() {
             if !crate::timeline::presentation_in_movie_header(self.motion_video_bytes()?, time)? {

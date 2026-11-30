@@ -122,6 +122,7 @@ fn read_u32(data: &[u8], offset: usize, context: &str) -> LivePhotoMovieResult<u
     ))
 }
 
+#[cfg(any(test, feature = "xdremux-compat"))]
 fn read_i32(data: &[u8], offset: usize, context: &str) -> LivePhotoMovieResult<i32> {
     let bytes = data
         .get(offset..offset + 4)
@@ -136,15 +137,6 @@ fn read_u64(data: &[u8], offset: usize, context: &str) -> LivePhotoMovieResult<u
         .get(offset..offset + 8)
         .ok_or_else(|| LivePhotoMovieError::invalid(format!("truncated {context}")))?;
     Ok(u64::from_be_bytes(
-        bytes.try_into().expect("eight-byte slice"),
-    ))
-}
-
-fn read_i64(data: &[u8], offset: usize, context: &str) -> LivePhotoMovieResult<i64> {
-    let bytes = data
-        .get(offset..offset + 8)
-        .ok_or_else(|| LivePhotoMovieError::invalid(format!("truncated {context}")))?;
-    Ok(i64::from_be_bytes(
         bytes.try_into().expect("eight-byte slice"),
     ))
 }
@@ -685,6 +677,49 @@ fn patch_next_track_id(raw: &[u8], next_track_id: u32) -> LivePhotoMovieResult<V
     Ok(output)
 }
 
+fn still_image_time_key(description: &[u8]) -> LivePhotoMovieResult<Option<[u8; 4]>> {
+    let children = boxes(description, 8, description.len())?;
+    let Some(keys) = children.iter().find(|item| item.kind == KEYS) else {
+        return Ok(None);
+    };
+    let mut selected = None;
+    for key in boxes(description, keys.data_start, keys.data_end)? {
+        let fields = boxes(description, key.data_start, key.data_end)?;
+        let matches = fields.iter().any(|item| {
+            let value = &description[item.data_start..item.data_end];
+            item.kind.as_bytes() == b"keyd" && value.strip_prefix(b"mdta") == Some(STILL_IMAGE_KEY)
+        });
+        if !matches {
+            continue;
+        }
+        let data_type = one(&fields, FourCC::new(*b"dtyp"), "still-image-time data type")?;
+        if &description[data_type.data_start..data_type.data_end] != b"\0\0\0\0\0\0\0\x41"
+            || selected.replace(*key.kind.as_bytes()).is_some()
+        {
+            return Err(LivePhotoMovieError::invalid("invalid still-image-time key"));
+        }
+    }
+    Ok(selected)
+}
+
+fn is_still_image_time_track(data: &[u8], track: &BoxHeader) -> LivePhotoMovieResult<bool> {
+    if handler_type(data, track)? != *b"meta" {
+        return Ok(false);
+    }
+    let mdia = child(data, track, MDIA, "metadata mdia")?;
+    let minf = child(data, &mdia, MINF, "metadata minf")?;
+    let stbl = child(data, &minf, STBL, "metadata stbl")?;
+    let stsd = child(data, &stbl, STSD, "metadata stsd")?;
+    for entry in boxes(data, stsd.data_start + 8, stsd.data_end)? {
+        if entry.kind == MEBX
+            && still_image_time_key(&data[entry.data_start..entry.data_end])?.is_some()
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 fn rebuild_moov(
     original: &[u8],
     metadata_track: &[u8],
@@ -703,6 +738,9 @@ fn rebuild_moov(
             }
             payload.extend_from_slice(&merge_movie_metadata(original, &child, movie_metadata)?);
             has_metadata = true;
+            continue;
+        }
+        if child.kind == TRAK && is_still_image_time_track(original, &child)? {
             continue;
         }
         let raw = original
@@ -839,6 +877,15 @@ pub(crate) fn write_movie_exact(
     if time.timescale == 0 || time.value < 0 {
         return Err(LivePhotoMovieError::invalid("invalid exact still time"));
     }
+    if geometry.is_none()
+        && source.get(8..12) == Some(b"qt  ")
+        && read_live_photo_content_identifier(source)
+            .is_ok_and(|id| id.as_deref() == Some(content_identifier))
+        && read_live_photo_still_presentation(source)
+            .is_ok_and(|current| current.is_some_and(|current| current.equivalent(time)))
+    {
+        return Ok(source.to_vec());
+    }
     let rescaled = crate::timeline::rescale(source, time)
         .map_err(|e| LivePhotoMovieError::invalid(e.to_string()))?;
     write_movie_impl(
@@ -928,6 +975,7 @@ fn write_movie_impl(
         new_track_id,
     )?;
 
+    let stale_marker_ranges = still_image_time_marker_ranges(source, moov)?;
     let mut output = Vec::with_capacity(
         source
             .len()
@@ -938,6 +986,18 @@ fn write_movie_impl(
         if item.kind == MOOV {
             output.extend_from_slice(&free_box_same_size(item.size)?);
             continue;
+        }
+        if item.kind == MDAT {
+            let payload = source
+                .get(item.data_start..item.data_end)
+                .ok_or_else(|| LivePhotoMovieError::invalid("mdat lies outside source"))?;
+            if payload.len() <= 512
+                && stale_marker_ranges.contains(&(item.data_start as u64, payload.len() as u64))
+                && payload.starts_with(&[0, 0, 0, 9, 0, 0, 0, 1])
+            {
+                output.extend_from_slice(&free_box_same_size(item.size)?);
+                continue;
+            }
         }
         if item.kind == FTYP {
             let mut raw = source
@@ -1049,164 +1109,201 @@ pub fn read_live_photo_content_identifier(data: &[u8]) -> LivePhotoMovieResult<O
 }
 
 pub fn read_live_photo_still_time(data: &[u8]) -> LivePhotoMovieResult<Option<f64>> {
-    Ok(read_still_presentation(data, false)?.map(crate::MediaTime::seconds))
+    Ok(read_live_photo_still_presentation(data)?.map(crate::MediaTime::seconds))
 }
 
 /// Read the supported still-image-time edit-list position without a float round trip.
 pub fn read_live_photo_still_presentation(
     data: &[u8],
 ) -> LivePhotoMovieResult<Option<crate::MediaTime>> {
-    read_still_presentation(data, true)
-}
-
-fn read_still_presentation(
-    data: &[u8],
-    exact: bool,
-) -> LivePhotoMovieResult<Option<crate::MediaTime>> {
-    let top = top_level(data)?;
-    let Some(moov) = top.iter().find(|item| item.kind == MOOV) else {
+    let Some(moov) = top_level(data)?.into_iter().find(|item| item.kind == MOOV) else {
         return Ok(None);
     };
-    let (timescale, _) = movie_timescale(data, moov)?;
-    let at_zero = crate::MediaTime {
-        value: 0,
-        timescale,
-    };
+    let mut marker_track = None;
     for track in boxes(data, moov.data_start, moov.data_end)? {
-        if track.kind != TRAK {
+        if track.kind != TRAK || !is_still_image_time_track(data, &track)? {
             continue;
         }
-        let raw = data
-            .get(track.box_range())
-            .ok_or_else(|| LivePhotoMovieError::invalid("track lies outside file"))?;
-        if !raw.windows(4).any(|window| window == b"mebx")
-            || !raw
-                .windows(STILL_IMAGE_KEY.len())
-                .any(|window| window == STILL_IMAGE_KEY)
-        {
-            continue;
+        if marker_track.replace(track).is_some() {
+            return Err(LivePhotoMovieError::invalid(
+                "multiple still-image-time tracks",
+            ));
         }
-        let edts = match child(data, &track, EDTS, "edts box") {
-            Ok(value) => value,
-            Err(error) if exact => return Err(error),
-            Err(_) => return Ok(Some(at_zero)),
-        };
-        let elst = match child(data, &edts, ELST, "elst box") {
-            Ok(value) => value,
-            Err(error) if exact => return Err(error),
-            Err(_) => return Ok(Some(at_zero)),
-        };
-        let version = *data
-            .get(elst.data_start)
-            .ok_or_else(|| LivePhotoMovieError::invalid("truncated elst version"))?;
-        let count = read_u32(data, elst.data_start + 4, "elst entry count")?;
-        if count == 0 {
-            if exact {
-                return Err(LivePhotoMovieError::invalid("empty still-time edit list"));
-            }
-            return Ok(Some(at_zero));
-        }
-        let cursor = elst.data_start + 8;
-        let (duration, media_time) = match version {
-            0 => (
-                u64::from(read_u32(data, cursor, "elst duration")?),
-                i64::from(read_i32(data, cursor + 4, "elst media time")?),
-            ),
-            1 => (
-                read_u64(data, cursor, "elst duration")?,
-                read_i64(data, cursor + 8, "elst media time")?,
-            ),
-            _ => return Ok(None),
-        };
-        if exact {
-            let width = if version == 0 { 12usize } else { 20usize };
-            let expected_count = if media_time == -1 { 2 } else { 1 };
-            if count != expected_count
-                || (media_time != -1 && media_time != 0)
-                || elst.data_end.checked_sub(cursor) != Some(width * count as usize)
-            {
+    }
+    let Some(marker_track) = marker_track else {
+        return Ok(None);
+    };
+    let id = track_id(data, &marker_track)?;
+    let read_error = |error: crate::MotionPhotoReadError| {
+        LivePhotoMovieError::format("Apple still-image-time samples", error)
+    };
+    let container =
+        crate::tracks::inspect(data, crate::ResourceId(0), false).map_err(read_error)?;
+    let track = container
+        .tracks
+        .iter()
+        .find(|track| track.id == id)
+        .ok_or_else(|| LivePhotoMovieError::invalid("missing still-image-time track"))?;
+    let timescale = container
+        .movie_timescale
+        .ok_or_else(|| LivePhotoMovieError::invalid("missing movie timescale"))?;
+
+    let mdia = child(data, &marker_track, MDIA, "metadata mdia")?;
+    let minf = child(data, &mdia, MINF, "metadata minf")?;
+    let stbl = child(data, &minf, STBL, "metadata stbl")?;
+    let stsz = child(data, &stbl, STSZ, "metadata stsz")?;
+    if read_u32(
+        &data[stsz.data_start..stsz.data_end],
+        8,
+        "metadata sample count",
+    )? != 1
+    {
+        return Err(LivePhotoMovieError::invalid(
+            "expected one still-image-time sample",
+        ));
+    }
+    let packets = crate::tracks::metadata_samples(data, track).map_err(read_error)?;
+    let [packet] = packets.as_slice() else {
+        return Err(LivePhotoMovieError::invalid(
+            "missing still-image-time sample",
+        ));
+    };
+    let key = if packet.description == *b"mebx" {
+        still_image_time_key(packet.description_bytes)?
+    } else {
+        None
+    }
+    .ok_or_else(|| LivePhotoMovieError::invalid("still-image-time sample description"))?;
+    let mut marker_found = false;
+    for item in boxes(packet.bytes, 0, packet.bytes.len())? {
+        if item.kind.as_bytes() == &key {
+            if marker_found || item.data_end - item.data_start != 1 {
                 return Err(LivePhotoMovieError::invalid(
-                    "unsupported still-time edit list",
+                    "invalid still-image-time sample item",
                 ));
             }
-            for index in 0..count as usize {
-                let entry = cursor + index * width;
-                if data.get(entry + width - 4..entry + width) != Some(&[0, 1, 0, 0]) {
-                    return Err(LivePhotoMovieError::invalid(
-                        "unsupported still-time edit rate",
-                    ));
-                }
-            }
-            if count == 2 {
-                let next = cursor + width;
-                let next_media_time = if version == 0 {
-                    i64::from(read_i32(data, next + 4, "still-time media start")?)
-                } else {
-                    read_i64(data, next + 8, "still-time media start")?
-                };
-                if next_media_time != 0 {
-                    return Err(LivePhotoMovieError::invalid(
-                        "unsupported still-time media start",
-                    ));
-                }
-            }
+            marker_found = true;
         }
-        let value = if media_time == -1 {
-            i64::try_from(duration)
-                .map_err(|_| LivePhotoMovieError::invalid("still time exceeds i64"))?
-        } else {
-            0
-        };
-        return Ok(Some(crate::MediaTime { value, timescale }));
     }
-    Ok(None)
+    if !marker_found {
+        return Err(LivePhotoMovieError::invalid(
+            "missing still-image-time sample item",
+        ));
+    }
+
+    // With no edit, use the marker's media PTS. An empty edit delays the
+    // marker; a nonzero media start subtracts that offset in media ticks.
+    let has_edts = boxes(data, marker_track.data_start, marker_track.data_end)?
+        .iter()
+        .any(|child| child.kind == EDTS);
+    let (delay, edit) = match track.edits.as_slice() {
+        [] if !has_edts => {
+            return Ok(Some(packet.presentation));
+        }
+        [edit] => (0, edit),
+        [empty, edit] if empty.media_start == -1 => (empty.movie_duration, edit),
+        _ => {
+            return Err(LivePhotoMovieError::invalid(
+                "unsupported still-time edit list",
+            ))
+        }
+    };
+    if edit.media_start < 0 || edit.rate_integer != 1 || edit.rate_fraction != 0 {
+        return Err(LivePhotoMovieError::invalid(
+            "unsupported still-time media edit",
+        ));
+    }
+    let value = packet
+        .presentation
+        .value
+        .checked_sub(edit.media_start)
+        .ok_or_else(|| LivePhotoMovieError::invalid("still time exceeds i64"))?;
+    let delay = i64::try_from(delay)
+        .map_err(|_| LivePhotoMovieError::invalid("still-time delay exceeds i64"))?;
+    let time = crate::presentation::add_exact(
+        crate::MediaTime {
+            value: delay,
+            timescale,
+        },
+        crate::MediaTime {
+            value,
+            timescale: track.timescale,
+        },
+    )
+    .map_err(read_error)?;
+    Ok(Some(time.rescale_exact(timescale).unwrap_or(time)))
+}
+
+fn still_image_time_marker_ranges(
+    data: &[u8],
+    moov: &BoxHeader,
+) -> LivePhotoMovieResult<Vec<(u64, u64)>> {
+    let mut marker_ranges = Vec::new();
+    let mut retained = Vec::new();
+    for track in boxes(data, moov.data_start, moov.data_end)?
+        .iter()
+        .filter(|b| b.kind == TRAK)
+    {
+        // Use the same predicate as track removal so a marker-looking track is
+        // never retained while its sample mdat is freed.
+        if !is_still_image_time_track(data, track)? {
+            retained.push(track_id(data, track)?);
+            continue;
+        }
+        let mdia = child(data, track, MDIA, "metadata mdia")?;
+        let minf = child(data, &mdia, MINF, "metadata minf")?;
+        let stbl = child(data, &minf, STBL, "metadata stbl")?;
+        let tables = boxes(data, stbl.data_start, stbl.data_end)?;
+        let stsz = one(&tables, STSZ, "metadata sample size")?;
+        if read_u32(data, stsz.data_start + 8, "metadata sample count")? != 1 {
+            continue;
+        }
+        let size = read_u32(data, stsz.data_start + 4, "metadata sample size")?;
+        let size = if size == 0 {
+            read_u32(data, stsz.data_start + 12, "metadata sample size")?
+        } else {
+            size
+        };
+        let Some(offsets) = tables.iter().find(|b| b.kind == STCO || b.kind == CO64) else {
+            continue;
+        };
+        if read_u32(data, offsets.data_start + 4, "metadata chunk count")? != 1 {
+            continue;
+        }
+        let offset = if offsets.kind == STCO {
+            u64::from(read_u32(data, offsets.data_start + 8, "metadata chunk")?)
+        } else {
+            read_u64(data, offsets.data_start + 8, "metadata chunk")?
+        };
+        marker_ranges.push((offset, u64::from(size)));
+    }
+    if !marker_ranges.is_empty() {
+        // No mdat can be cleared or ignored when a retained track uses its bytes.
+        let error = |error| LivePhotoMovieError::format("shared metadata chunk", error);
+        let container = crate::tracks::inspect(data, crate::ResourceId(0), false).map_err(error)?;
+        for track in container
+            .tracks
+            .iter()
+            .filter(|track| retained.contains(&track.id))
+        {
+            let ranges = crate::tracks::sample_ranges(data, track).map_err(error)?;
+            marker_ranges.retain(|&(start, len)| {
+                !ranges.iter().any(|range| {
+                    range.lower_bound < start.saturating_add(len) && start < range.upper_bound
+                })
+            });
+        }
+    }
+    Ok(marker_ranges)
 }
 
 pub fn media_mdat_payloads(data: &[u8]) -> LivePhotoMovieResult<Vec<Vec<u8>>> {
     let mut payloads = Vec::new();
     let top = top_level(data)?;
-    let mut marker_ranges = Vec::new();
-    if let Some(moov) = top.iter().find(|b| b.kind == MOOV) {
-        for track in boxes(data, moov.data_start, moov.data_end)?
-            .iter()
-            .filter(|b| b.kind == TRAK)
-        {
-            let raw = &data[track.box_range()];
-            if handler_type(data, track)? != *b"meta"
-                || !raw
-                    .windows(STILL_IMAGE_KEY.len())
-                    .any(|w| w == STILL_IMAGE_KEY)
-            {
-                continue;
-            }
-            let mdia = child(data, track, MDIA, "metadata mdia")?;
-            let minf = child(data, &mdia, MINF, "metadata minf")?;
-            let stbl = child(data, &minf, STBL, "metadata stbl")?;
-            let tables = boxes(data, stbl.data_start, stbl.data_end)?;
-            let stsz = one(&tables, STSZ, "metadata sample size")?;
-            if read_u32(data, stsz.data_start + 8, "metadata sample count")? != 1 {
-                continue;
-            }
-            let size = read_u32(data, stsz.data_start + 4, "metadata sample size")?;
-            let size = if size == 0 {
-                read_u32(data, stsz.data_start + 12, "metadata sample size")?
-            } else {
-                size
-            };
-            let Some(offsets) = tables.iter().find(|b| b.kind == STCO || b.kind == CO64) else {
-                continue;
-            };
-            if read_u32(data, offsets.data_start + 4, "metadata chunk count")? != 1 {
-                continue;
-            }
-            let offset = if offsets.kind == STCO {
-                u64::from(read_u32(data, offsets.data_start + 8, "metadata chunk")?)
-            } else {
-                read_u64(data, offsets.data_start + 8, "metadata chunk")?
-            };
-            marker_ranges.push((offset, u64::from(size)));
-        }
-    }
+    let marker_ranges = match top.iter().find(|b| b.kind == MOOV) {
+        Some(moov) => still_image_time_marker_ranges(data, moov)?,
+        None => Vec::new(),
+    };
     for item in top {
         if item.kind != MDAT {
             continue;
@@ -1340,7 +1437,7 @@ mod tests {
     }
 
     #[test]
-    fn exact_still_presentation_does_not_invent_zero_for_missing_edits() {
+    fn exact_still_presentation_uses_media_time_without_edits() {
         let mut movie = write_live_photo_movie(&fake_video(), "EXACT-TIME", 0.123, None).unwrap();
         let offset = movie
             .windows(4)
@@ -1348,20 +1445,32 @@ mod tests {
             .unwrap();
         movie[offset..offset + 4].copy_from_slice(b"free");
         assert_eq!(read_live_photo_still_time(&movie).unwrap(), Some(0.0));
-        assert!(read_live_photo_still_presentation(&movie).is_err());
+        assert_eq!(
+            read_live_photo_still_presentation(&movie).unwrap(),
+            crate::MediaTime::new(0, 600)
+        );
     }
 
     #[test]
-    fn exact_apple_still_time_rejects_nonunit_and_noncanonical_edits() {
+    fn exact_apple_still_time_uses_the_nonempty_unit_rate_edit() {
         let source = write_live_photo_movie(&fake_video(), "EXACT-TIME", 0.123, None).unwrap();
         let offset = source.windows(4).position(|p| p == b"elst").unwrap();
         assert_eq!(&source[offset + 8..offset + 12], &2u32.to_be_bytes());
         let mut nonunit = source.clone();
-        nonunit[offset + 20..offset + 24].copy_from_slice(&[0, 2, 0, 0]);
+        nonunit[offset + 32..offset + 36].copy_from_slice(&[0, 2, 0, 0]);
         assert!(read_live_photo_still_presentation(&nonunit).is_err());
         let mut noncanonical = source;
+        let original = read_live_photo_still_presentation(&noncanonical)
+            .unwrap()
+            .unwrap();
         noncanonical[offset + 28..offset + 32].copy_from_slice(&1i32.to_be_bytes());
-        assert!(read_live_photo_still_presentation(&noncanonical).is_err());
+        let shifted =
+            crate::presentation::add_exact(original, crate::MediaTime::new(-1, 600).unwrap())
+                .unwrap();
+        assert!(read_live_photo_still_presentation(&noncanonical)
+            .unwrap()
+            .unwrap()
+            .equivalent(shifted));
     }
 
     #[test]

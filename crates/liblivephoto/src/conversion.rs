@@ -285,9 +285,11 @@ impl<'a> MotionPhoto<'a> {
                     blockers.push("Apple target requires a pairing identifier".into())
                 }
                 PairingPolicy::Set(value) => {
-                    if value.is_empty() || !value.is_ascii() || value.as_bytes().contains(&0) {
-                        blockers
-                            .push("pairing identifier must be nonempty ASCII without NUL".into());
+                    if value.len() < 4 || !value.is_ascii() || value.as_bytes().contains(&0) {
+                        blockers.push(
+                            "pairing identifier must contain at least four ASCII characters and no NUL"
+                                .into(),
+                        );
                     }
                     report.pairing.identifier = Some(value.to_ascii_uppercase());
                     report.resources.push(ResourceConversion {
@@ -353,6 +355,7 @@ impl<'a> MotionPhoto<'a> {
                 && !(target == TargetProfile::ApplePair
                     && !copy
                     && xmp
+                    && self.still().mime != "image/jpeg"
                     && self.has_auxiliary_directory());
             if !native {
                 unmapped.push(r.id);
@@ -503,7 +506,8 @@ impl ConversionPlan<'_, '_> {
             if self.photo.presentation_time().is_some() {
                 return Err(Error::ConversionBlocked(vec!["SEF target has no supported presentation-time mapping; use Android or PreserveSource".into()]));
             }
-            let still = crate::jpeg_write::write_xmp(self.photo.still_bytes()?, description)?;
+            let still =
+                crate::jpeg_write::write_xmp(self.photo.still_bytes()?, description, false)?;
             let bytes = crate::vendor::samsung::write(
                 &still,
                 self.photo.motion_video_bytes()?,
@@ -523,43 +527,23 @@ impl ConversionPlan<'_, '_> {
                 sidecar_for: None,
             });
         } else if self.target == TargetProfile::AndroidJpeg {
-            let items = self
-                .photo
-                .asset()
-                .auxiliary
-                .iter()
-                .filter(|r| {
-                    r.parent == Some(self.photo.still().id)
-                        && r.provenance.evidence == "XMP Container:Directory item"
-                })
-                .map(|r| {
-                    let shared = r
-                        .relationship
-                        .as_ref()
-                        .is_some_and(|rel| rel.kind == crate::RelationshipKind::SharedData);
-                    (
-                        r.mime.clone(),
-                        r.vendor_role.clone().unwrap_or_else(|| "Unknown".into()),
-                        if shared {
-                            0
-                        } else {
-                            r.extents.iter().map(|e| e.length()).sum()
-                        },
-                    )
-                })
-                .collect::<Vec<_>>();
+            let (source_still, items) =
+                crate::jpeg_write::prepare_motion_still(self.photo.still_bytes()?)?;
             let video = self.photo.motion_video_bytes()?;
             let (video, relabeled) = prepared_video(video, self.video_major_brand)?;
             let video_mime = crate::motion_video::container_mime(&video)?.to_string();
-            let description = crate::jpeg_write::android_description(
+            let description = crate::jpeg_write::android_jpeg_description(
                 video.len(),
-                "image/jpeg",
                 &video_mime,
                 self.photo.presentation_time(),
                 &items,
-                0,
+                "",
             )?;
-            let still = crate::jpeg_write::write_xmp(self.photo.still_bytes()?, &description)?;
+            let still = crate::jpeg_write::write_xmp(
+                source_still,
+                &description,
+                self.photo.asset().layout == crate::PhysicalLayout::PairedFiles,
+            )?;
             let bytes = [still, video.clone()].concat();
             note_relabel(&mut report, self.photo.motion_video().id, relabeled);
             let parsed = MotionPhoto::parse(Input::SingleFile(&bytes), ParseOptions::strict())?;
@@ -567,7 +551,7 @@ impl ConversionPlan<'_, '_> {
                 return Err(Error::InvalidResource);
             }
             check_time(self.photo.presentation_time(), parsed.presentation_time())?;
-            if crate::jpeg_write::encoded_payload(self.photo.still_bytes()?)?
+            if crate::jpeg_write::encoded_payload(source_still)?
                 != crate::jpeg_write::encoded_payload(parsed.still_bytes()?)?
             {
                 return Err(Error::InvalidStill);
@@ -846,7 +830,15 @@ fn check_heif_images(source: &MotionPhoto<'_>, target: &MotionPhoto<'_>) -> Resu
     Ok(())
 }
 
-fn check_time(source: Option<MediaTime>, target: Option<MediaTime>) -> Result<()> {
+#[cfg(feature = "experimental-vendors")]
+pub(crate) fn time_json(time: Option<MediaTime>) -> serde_json::Value {
+    time.map_or(
+        serde_json::Value::Null,
+        |time| serde_json::json!({"value": time.value, "timescale": time.timescale}),
+    )
+}
+
+pub(crate) fn check_time(source: Option<MediaTime>, target: Option<MediaTime>) -> Result<()> {
     if match (source, target) {
         (Some(a), Some(b)) => a.equivalent(b),
         (None, None) => true,

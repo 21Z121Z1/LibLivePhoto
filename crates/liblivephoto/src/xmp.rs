@@ -170,7 +170,7 @@ impl XmpDocument {
             description.push_str("</rdf:Seq></Container:Directory>");
         }
         description.push_str("</rdf:Description>");
-        let raw = crate::jpeg_write::rewrite_packet(&self.raw, &description)?;
+        let raw = crate::jpeg_write::rewrite_packet(&self.raw, &description, false)?;
         Self::parse(&raw)
     }
     pub fn motion(

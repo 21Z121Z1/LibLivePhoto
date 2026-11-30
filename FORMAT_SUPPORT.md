@@ -15,17 +15,19 @@ for the distinction between that completion and per-format published coverage.
 | Apple JPEG/HEIF + MOV pair | Original iPhone 15 pair and generated fixtures | Pairing metadata; exact timeline; media comparisons | Pairing and supported timed metadata | Unverified |
 | Apple `.pvt` directory | One still, one MOV, and the version-1 XML plist | Packages a validated JPEG/HEIC pair; an existing pair keeps its bytes | Member, plist, and pairing checks | Unverified; structure is not Photos import |
 | Legacy Google MicroVideo | Synthetic contract tests | Android conversion and source copy | Bounds and directory checks | Unverified |
-| OPlus ColorOS 15/16 extensions | Original fixtures, including dual streams | Source copy; explicit sidecar conversion | LPEX, topology and boundary tests | Unverified |
+| OPlus ColorOS 15/16 JPEG | L2-Gallery JPEG probe and L3-Fixture single- and dual-stream files | Source copy, Android conversion, or experimental OPlus JPEG | LPEX, APP order, MPF references, GainMap and XMP tests | L4-Device editor playback for SDR and UltraHDR output |
 | Oplus OpCamera/JXRS provider layouts | Synthetic same-input reference cases; HEIC declarations distinguished from video | Source copy or standard target with explicit unmapped-resource policy | Plain/short/checksum/JSON-directory framing and typed fields; checksum bytes retained without claiming verification | Unverified; original LPEX corpus does not establish these variants |
 | Samsung SEF 106/107 | Original direct and pointer records, including versionless HEIF | JPEG direct SEF with no known time; explicit unmapped policy | Directory and malformed tests | Unverified |
-| Xiaomi Android-style Live Photo | One original fixture | Android target and explicit sidecars | Standard contract checks | Unverified |
-| vivo Android-style single file / CameraAlbum43 footer | Two original fixtures; bounded raw footer/JSON inspection | Android target and explicit sidecars; no native footer writer | Standard contract plus exact footer ranges/bytes and declared-ID consistency | Unverified; imageTime unit and capture-pair uniqueness unresolved |
+| Xiaomi Android-style Live Photo | L2-Gallery probes and L3-Fixture JPEG files | Standard Android JPEG writer | Standard directory, legacy timestamp range and GainMap tests | Device acceptance UNKNOWN |
+| vivo Android JPEG and dual-file pair | L2-Gallery metadata paths and L3-Fixture JPEG files | Android target or experimental vivo single-file, minimal pair and reference pair writers | Pair identifier, trailer and UUID ranges, transfer, XMP and EXIF Tag 700 tests | Device acceptance UNKNOWN |
 | CameraAlbum55 footer | Synthetic/static contract only | No native writer | Exact framing, limits, raw JSON and malformed declarations | Unverified; no original-device corpus |
-| vivoMediaEStream / vivoMediaExtInfo UUIDs | Two independent originals,31 opaque streams each; ftyp-first contiguous snapshots with bounded ordered extraction and footer framing | Original movie bytes retained; no native UUID writer | Stream/directory/framing extents, sizes, duplicate-key reporting and malformed/budget checks | Unverified; keys/tags are not decoded stream roles or native-album evidence |
-| Xiaomi portrait/depth; vivo dual/portrait | No original corpus | No dedicated writer | Unknown bytes can be preserved | Unverified |
+| vivoMediaEStream / vivoMediaExtInfo UUIDs | Two independent originals,31 opaque streams each; ftyp-first contiguous snapshots with bounded ordered extraction and footer framing | Original movie bytes or experimental vivo UUID writer | Stream/directory/framing extents, sizes, duplicate-key reporting and malformed/budget checks | Unverified; keys/tags are not decoded stream roles or native-album evidence |
+| Xiaomi and vivo portrait or depth | UNKNOWN stream roles and associations | Source preservation or explicit sidecars | Byte preservation tests | Device acceptance UNKNOWN |
 | HarmonyOS MovingPhoto | Platform API researched | Caller-owned platform integration | No private on-disk contract claimed | Unverified |
-| Honor JPEG `LIVE_` 20/40-byte footer and backward TLV | Synthetic contracts and same-input reference comparisons | Source copy or explicit sidecars; no native Honor writer | Bounded records, time, ambiguity and malformed cases | Unverified; no original Honor corpus |
-| Other Huawei/Honor private dialects | No matching original corpus | No dedicated writer | Not claimed | Unverified |
+| Honor JPEG `LIVE_` footer and backward TLV | L1-SDK JPEG trailer contract. Synthetic 20-, 40- and 60-byte cases | Source copy or standard Android JPEG with explicit sidecars | Trailer lengths, video ranges and trim cleanup | Gallery acceptance UNKNOWN |
+| Huawei JPEG `LIVE_` footer | Shared L1-SDK 40-byte fallback. CameraKit layout UNKNOWN | Source copy or standard Android JPEG with explicit sidecars | Trailer lengths and video ranges | Gallery acceptance UNKNOWN |
+| Meizu legacy JPEG and Android directory | L1-SDK names and video bounds. Synthetic cases | Standard Android JPEG writer | Legacy cover selection, bounded video and stale XMP removal | Gallery acceptance UNKNOWN |
+| ZTE Android directory | L1-SDK container fields. Synthetic cases | Standard Android JPEG writer | Video MIME, exact time and byte-identical repeated saves | Gallery acceptance UNKNOWN |
 
 Google Photos playback is not a row in this table. The writer follows Motion Photo 1.0 container rules for JPEG, HEIC, and AVIF. A static read of one Photos APK shows a narrower HEIC locator and no traced AVIF motion path. See [Compatibility](COMPATIBILITY.md).
 
@@ -34,17 +36,23 @@ requires the implemented standard contract or explicit Apple pairing. Compatible
 mode can use a valid SEF directory when the Android directory is not usable.
 Forensic mode reports recovered provenance and does not invent a timestamp.
 
-The Apple time reader supports the evidenced `mebx` still-time edit-list forms.
-Other timed metadata encodings, fragmented movie remux and unsupported edit lists
-remain explicit limits. Large files require an increased input budget; streaming
+L2-Framework observation. The Apple reader resolves a declared `mebx` marker
+in its media timeline. It projects the marker through the supported unit-rate
+media edit and empty edit. Without an edit list, it returns the media time.
+Other timed metadata layouts and fragmented movie remux remain outside this contract. Large files require an increased input budget; streaming
 random-access parsing is not implemented.
 
 Google's Oplus JXRS checksum/JSON-directory cases and pure OpCamera XMP have
 bounded synthetic/reference coverage, independently of the original ColorOS
 LPEX corpus. Checksum semantics and native Gallery compatibility remain open.
-No Oplus native writer or semantic role for stream2 is added. See the
+The role of OPlus stream 2 remains UNKNOWN. See the
 [current source/test map](https://github.com/21Z121Z1/LibLivePhoto/blob/archive/evidence-20261030/evidence/SOURCE_TEST_MAP.md) and
 [five-vendor evidence matrix](https://github.com/21Z121Z1/LibLivePhoto/blob/archive/evidence-20261030/evidence/VENDOR_RESEARCH_20261019.md).
+
+The [vendor contracts](evidence/contracts/vendors/) record the evidence and the
+test for each implemented byte rule. Enable `experimental-vendors` to use the
+OPlus JPEG and vivo writers. The standard writers use the public
+`TargetProfile` values.
 
 The repository contains synthetic test vectors and hashes of external originals.
 It does not redistribute the external photos or proprietary components.

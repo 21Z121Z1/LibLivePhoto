@@ -13,7 +13,8 @@ pub use cursor::{Cursor, Endian};
 pub use error::{FormatError, Result};
 pub use exif::Orientation;
 pub use exif_raw::{
-    exif_makernote, exif_user_comment, heif_exif_tiff, jpeg_exif_tiff, replace_exif_makernote,
+    exif_makernote, exif_user_comment, exif_xmp, heif_exif_tiff, jpeg_exif_tiff,
+    replace_exif_makernote, replace_exif_user_comment, replace_exif_xmp,
 };
 pub use fourcc::FourCC;
 pub use jpeg_segments::{jpeg_icc_profile, jpeg_image_end};

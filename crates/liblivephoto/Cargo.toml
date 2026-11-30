@@ -16,6 +16,7 @@ liblivephoto-format = { version = "0.1.0", path = "../liblivephoto-format" }
 
 [features]
 default = []
+experimental-vendors = []
 # Transitional XDRemux interfaces. These interfaces are not stable contracts.
 xdremux-compat = []
 

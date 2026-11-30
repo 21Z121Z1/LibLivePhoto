@@ -1,0 +1,308 @@
+{
+  "schema_version": 1,
+  "vendor": "zte",
+  "recognize": [
+    {
+      "id": "ZTE-REC-001",
+      "scope": "GALLERY",
+      "requirement": "The OEM Gallery recognition formula and rejection paths are UNKNOWN.",
+      "evidence_layer": [
+        "UNKNOWN"
+      ],
+      "formalizability": "UNKNOWN",
+      "sources": []
+    }
+  ],
+  "read": [
+    {
+      "id": "ZTE-READ-001",
+      "scope": "SDK",
+      "requirement": "In the observed directory reader the MotionPhoto entry gives the encoded video MIME and byte length. With the standard JPEG layout, subtract that length from the file end to get the movie start.",
+      "evidence_layer": [
+        "L1-SDK"
+      ],
+      "formalizability": "EXECUTABLE_BYTE_PREDICATE",
+      "sources": [
+        {
+          "layer": "L1-SDK",
+          "symbol": "vme.d.a",
+          "offset": "classes15.dex code_item 0x53530c",
+          "observation": "The SDK accepts the first MotionPhoto item. It reads its MIME and length from the nested Item path or the flat path."
+        },
+        {
+          "layer": "L1-SDK",
+          "symbol": "ume.b.c",
+          "offset": "classes15.dex code_item 0x52b76c",
+          "observation": "The SDK requires a positive movie length smaller than the file."
+        }
+      ],
+      "oracle": {
+        "feature": "default",
+        "parameters": {
+          "semantic": "MotionPhoto",
+          "mime": "video/mp4"
+        }
+      }
+    },
+    {
+      "id": "ZTE-READ-002",
+      "scope": "SDK",
+      "requirement": "The platform adapter can probe a path and handle movie metadata or media files through the operating system.",
+      "evidence_layer": [
+        "L1-SDK"
+      ],
+      "formalizability": "RUNTIME_OR_BLACKBOX",
+      "sources": [
+        {
+          "layer": "L1-SDK",
+          "symbol": "ume.b.c",
+          "offset": "classes15.dex code_item 0x52b76c",
+          "observation": "The SDK requires a positive movie length smaller than the file."
+        }
+      ]
+    }
+  ],
+  "edit": [
+    {
+      "id": "ZTE-EDIT-001",
+      "scope": "LIBRARY",
+      "requirement": "When writing standard metadata, remove the four old Google Camera MicroVideo properties. Keep the exact original cover time and the selected movie bytes.",
+      "evidence_layer": [
+        "L1-SDK"
+      ],
+      "formalizability": "EXECUTABLE_BYTE_PREDICATE",
+      "sources": [
+        {
+          "layer": "L1-SDK",
+          "symbol": "xme.c.c",
+          "offset": "classes15.dex code_item 0x53d964",
+          "observation": "The SDK deletes MicroVideo properties and sets motion flags and Container:Version. A negative requested cover time becomes zero."
+        },
+        {
+          "layer": "L1-SDK",
+          "symbol": "xme.d.i",
+          "offset": "classes15.dex code_item 0x53e0a8",
+          "observation": "The cleaner walks the directory backward and deletes the prior MotionPhoto item. It retains other items."
+        }
+      ],
+      "oracle": {
+        "feature": "default",
+        "parameters": {
+          "clear": [
+            "MicroVideo",
+            "MicroVideoVersion",
+            "MicroVideoOffset",
+            "MicroVideoPresentationTimestampUs"
+          ]
+        }
+      }
+    },
+    {
+      "id": "ZTE-EDIT-009",
+      "scope": "GALLERY",
+      "requirement": "The OEM Gallery edit, cover selection and trim behavior are UNKNOWN.",
+      "evidence_layer": [
+        "UNKNOWN"
+      ],
+      "formalizability": "UNKNOWN",
+      "sources": []
+    }
+  ],
+  "save": [
+    {
+      "id": "ZTE-SAVE-001",
+      "scope": "LIBRARY",
+      "requirement": "The SDK writer sets version 1 and writes the supplied nonnegative cover time. Its negative-time default is zero. The standard library writer keeps the unknown-time sentinel. A repeated standard write must reproduce the bytes without adding another directory or movie.",
+      "evidence_layer": [
+        "L1-SDK"
+      ],
+      "formalizability": "ALGEBRAIC_INVARIANT",
+      "sources": [
+        {
+          "layer": "L1-SDK",
+          "symbol": "ume.b.d",
+          "offset": "classes15.dex code_item 0x52c7b8",
+          "observation": "A fresh packet declares ImageType=motionphoto and Container:Version=1. The SDK writer admits MP4 and QuickTime media types."
+        },
+        {
+          "layer": "L1-SDK",
+          "symbol": "xme.c.c",
+          "offset": "classes15.dex code_item 0x53d964",
+          "observation": "The SDK deletes MicroVideo properties and sets motion flags and Container:Version. A negative requested cover time becomes zero."
+        },
+        {
+          "layer": "L1-SDK",
+          "symbol": "xme.d.i",
+          "offset": "classes15.dex code_item 0x53e0a8",
+          "observation": "The cleaner walks the directory backward and deletes the prior MotionPhoto item. It retains other items."
+        }
+      ],
+      "oracle": {
+        "feature": "default",
+        "parameters": {
+          "motion_photo_version": "1"
+        }
+      }
+    },
+    {
+      "id": "ZTE-SAVE-009",
+      "scope": "GALLERY",
+      "requirement": "The OEM Gallery save, reimport and export requirements are UNKNOWN.",
+      "evidence_layer": [
+        "UNKNOWN"
+      ],
+      "formalizability": "UNKNOWN",
+      "sources": []
+    }
+  ],
+  "sdk_capabilities": [
+    {
+      "id": "ZTE-SDK-001",
+      "name": "Read or probe a JPEG motion file",
+      "variants": [
+        "probe a path and find the first Adobe XMP section",
+        "read a MotionPhoto directory entry",
+        "return encoded MIME and offset and length"
+      ],
+      "classification": "CONTAINER_CORE",
+      "status": "implemented",
+      "evidence_layer": [
+        "L1-SDK"
+      ],
+      "formalizability": "EXECUTABLE_BYTE_PREDICATE",
+      "sources": [
+        {
+          "layer": "L1-SDK",
+          "symbol": "vme.d.a",
+          "offset": "classes15.dex code_item 0x53530c",
+          "observation": "The SDK accepts the first MotionPhoto item. It reads its MIME and length from the nested Item path or the flat path."
+        },
+        {
+          "layer": "L1-SDK",
+          "symbol": "ume.b.c",
+          "offset": "classes15.dex code_item 0x52b76c",
+          "observation": "The SDK requires a positive movie length smaller than the file."
+        }
+      ],
+      "clauses": [
+        "ZTE-READ-001"
+      ]
+    },
+    {
+      "id": "ZTE-SDK-002",
+      "name": "Split JPEG and video for export",
+      "variants": [
+        "export to separate image and video paths",
+        "copy selected encoded ranges",
+        "preserve supported still metadata and run cleanup"
+      ],
+      "classification": "CONTAINER_CORE",
+      "status": "partial",
+      "evidence_layer": [
+        "L1-SDK"
+      ],
+      "formalizability": "EXECUTABLE_BYTE_PREDICATE",
+      "sources": [
+        {
+          "layer": "L1-SDK",
+          "symbol": "vme.d.a",
+          "offset": "classes15.dex code_item 0x53530c",
+          "observation": "The SDK accepts the first MotionPhoto item. It reads its MIME and length from the nested Item path or the flat path."
+        }
+      ],
+      "clauses": [
+        "ZTE-READ-001",
+        "ZTE-EDIT-001"
+      ]
+    },
+    {
+      "id": "ZTE-SDK-003",
+      "name": "Remove or replace still motion metadata",
+      "variants": [
+        "remove stale MicroVideo flags and offsets",
+        "remove the motion directory entry",
+        "rewrite JPEG XMP sections"
+      ],
+      "classification": "CONTAINER_CORE",
+      "status": "partial",
+      "evidence_layer": [
+        "L1-SDK"
+      ],
+      "formalizability": "EXECUTABLE_BYTE_PREDICATE",
+      "sources": [
+        {
+          "layer": "L1-SDK",
+          "symbol": "xme.c.c",
+          "offset": "classes15.dex code_item 0x53d964",
+          "observation": "The SDK deletes MicroVideo properties and sets motion flags and Container:Version. A negative requested cover time becomes zero."
+        },
+        {
+          "layer": "L1-SDK",
+          "symbol": "xme.d.i",
+          "offset": "classes15.dex code_item 0x53e0a8",
+          "observation": "The cleaner walks the directory backward and deletes the prior MotionPhoto item. It retains other items."
+        }
+      ],
+      "clauses": [
+        "ZTE-EDIT-001"
+      ]
+    },
+    {
+      "id": "ZTE-SDK-004",
+      "name": "Compose standard JPEG motion data",
+      "variants": [
+        "create JPEG motion data from file paths",
+        "set flags, directory and cover time",
+        "write JPEG sections and append the movie"
+      ],
+      "classification": "CONTAINER_CORE",
+      "status": "partial",
+      "evidence_layer": [
+        "L1-SDK"
+      ],
+      "formalizability": "EXECUTABLE_BYTE_PREDICATE",
+      "sources": [
+        {
+          "layer": "L1-SDK",
+          "symbol": "ume.b.d",
+          "offset": "classes15.dex code_item 0x52c7b8",
+          "observation": "A fresh packet declares ImageType=motionphoto and Container:Version=1. The SDK writer admits MP4 and QuickTime media types."
+        },
+        {
+          "layer": "L1-SDK",
+          "symbol": "xme.c.c",
+          "offset": "classes15.dex code_item 0x53d964",
+          "observation": "The SDK deletes MicroVideo properties and sets motion flags and Container:Version. A negative requested cover time becomes zero."
+        }
+      ],
+      "clauses": [
+        "ZTE-SAVE-001"
+      ]
+    },
+    {
+      "id": "ZTE-SDK-005",
+      "name": "Resolve runtime and file operations",
+      "variants": [
+        "probe MediaStore XMP or resolve a path with context",
+        "handle file output and media metadata"
+      ],
+      "classification": "PLATFORM_RUNTIME",
+      "status": "out_of_scope",
+      "evidence_layer": [
+        "L1-SDK"
+      ],
+      "formalizability": "RUNTIME_OR_BLACKBOX",
+      "sources": [
+        {
+          "layer": "L1-SDK",
+          "symbol": "ume.b.c",
+          "offset": "classes15.dex code_item 0x52b76c",
+          "observation": "The SDK requires a positive movie length smaller than the file."
+        }
+      ],
+      "clauses": [
+        "ZTE-READ-002"
+      ]
+    }
+  ]
+}

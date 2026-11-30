@@ -14,3 +14,11 @@
 python3 scripts/fixtures.py --fetch
 LIBLIVEPHOTO_FIXTURE_ROOT="$PWD/fixtures/cache" cargo test -p liblivephoto --test fixtures -- --ignored
 ```
+
+公开契约测试要求全部公开样本，并核对每份文件的 SHA-256。
+
+```sh
+LIBLIVEPHOTO_FIXTURE_STRICT=1 cargo test -p liblivephoto --features experimental-vendors --test vendor_conformance
+```
+
+`local_only_fixtures` 列出私有原件的哈希。完整测试通过 `LIBLIVEPHOTO_FIXTURE_ROOT` 指定目录。该目录须包含公开样本路径，以及位于 `extra/<sha256>.jpg` 的各份私有原件。缺失文件或哈希不符都会使完整测试失败。

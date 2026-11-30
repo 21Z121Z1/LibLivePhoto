@@ -63,6 +63,7 @@ pub enum VendorDialect {
     Oplus,
     SamsungSef,
     Honor,
+    MeizuLegacy,
     Unknown,
 }
 
