@@ -30,6 +30,10 @@ pub(crate) struct ParsedXmp {
     pub(crate) vivo_xmp: VivoXmpMetadata,
     pub(crate) meizu_live_photo: Option<(i32, u64)>,
     meizu_cover_ms: Option<i32>,
+    /// True when the Google Camera `MicroVideoVersion` property is present.
+    micro_video_version_present: bool,
+    /// Raw Google Camera `MotionPhoto` flag when that property is present.
+    motion_photo_flag: Option<i64>,
     #[cfg(feature = "experimental-vendors")]
     pub(crate) oplus_controls: crate::OplusXmpMetadata,
 }
@@ -196,11 +200,20 @@ fn first_i64(attributes: &BTreeMap<String, String>, names: &[&str]) -> Option<i6
     None
 }
 
-fn parse_description(parsed: &mut ParsedXmp, attrs: &BTreeMap<String, String>) {
+fn parse_description(parsed: &mut ParsedXmp, attrs: &BTreeMap<String, String>) -> Result<()> {
     if let Some(flag) = first_i64(attrs, &["Camera:MotionPhoto", "GCamera:MotionPhoto"]) {
         parsed.motion_photo_enabled = flag == 1;
+        parsed.motion_photo_flag = Some(flag);
     } else if let Some(flag) = first_i64(attrs, &["Camera:MicroVideo", "GCamera:MicroVideo"]) {
         parsed.motion_photo_enabled = flag == 1;
+    }
+    if first_i64(
+        attrs,
+        &["Camera:MicroVideoVersion", "GCamera:MicroVideoVersion"],
+    )
+    .is_some()
+    {
+        parsed.micro_video_version_present = true;
     }
 
     if let Some(version) = first_i64(
@@ -218,6 +231,11 @@ fn parse_description(parsed: &mut ParsedXmp, attrs: &BTreeMap<String, String>) {
             "GCamera:MicroVideoPresentationTimestampUs",
         ],
     ) {
+        // XIAOMI-REC-001: the recorded time is a nonnegative signed 32-bit
+        // microsecond count. The -1 sentinel means that the time is unknown.
+        if value != -1 && !(0..=i64::from(i32::MAX)).contains(&value) {
+            return Err(MotionPhotoError::MalformedXmp);
+        }
         parsed.presentation_timestamp_us = (value != -1).then_some(value);
     }
     parsed.legacy_micro_video_offset = first_i64(
@@ -269,6 +287,7 @@ fn parse_description(parsed: &mut ParsedXmp, attrs: &BTreeMap<String, String>) {
             .and_then(|v| i32::try_from(v).ok())
             .or(controls.motion_photo_editor_flag);
     }
+    Ok(())
 }
 
 fn parse_item(
@@ -346,7 +365,7 @@ fn parse_xmp_inner(xmp: &[u8], read_vendor: bool) -> Result<ParsedXmp> {
             Event::Start(element) | Event::Empty(element) => {
                 let name = canonical_name(&reader, element.name(), false);
                 if name.as_deref() == Some("rdf:Description") {
-                    parse_description(&mut parsed, &attributes(&element, &reader, read_vendor)?);
+                    parse_description(&mut parsed, &attributes(&element, &reader, read_vendor)?)?;
                 } else if name.as_deref() == Some("Container:Directory") {
                     directory_prefix = Some("Container");
                 } else if let Some(prefix) = directory_prefix {
@@ -466,6 +485,11 @@ pub fn parse_android_motion_photo(data: &[u8]) -> Result<Option<MotionPhotoAsset
     let description = parse_xmp(&xmp)?;
     if !description.motion_photo_enabled {
         return Ok(None);
+    }
+    // OPLUS-REC-001: the JPEG probe fails when the Google Camera
+    // MicroVideoVersion property is present, even with the value zero.
+    if description.motion_photo_flag == Some(1) && description.micro_video_version_present {
+        return Err(MotionPhotoError::MalformedXmp);
     }
 
     let (source_kind, items, timestamp_source) = if !description.items.is_empty() {

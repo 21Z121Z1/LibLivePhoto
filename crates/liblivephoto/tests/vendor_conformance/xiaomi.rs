@@ -1,6 +1,6 @@
 use crate::bytes::*;
 use crate::{common, Oracle, ALGEBRA, BYTE};
-use liblivephoto::{Input, MediaTime, MotionPhoto, ParseOptions};
+use liblivephoto::{Input, MediaTime, MotionPhoto, ParseOptions, VendorDialect};
 use serde_json::Value;
 
 pub(super) const ORACLES: &[Oracle] = &[
@@ -13,78 +13,118 @@ pub(super) const ORACLES: &[Oracle] = &[
     ("XIAOMI-SAVE-001", ALGEBRA, stable_save),
 ];
 
+fn directory(mime: &str, length: usize) -> String {
+    format!(
+        concat!(
+            "<co:Directory><rdf:Seq>",
+            "<rdf:li rdf:parseType=\"Resource\"><co:Item i:Mime=\"image/jpeg\" ",
+            "i:Semantic=\"Primary\" i:Length=\"0\" i:Padding=\"0\"/></rdf:li>",
+            "<rdf:li rdf:parseType=\"Resource\"><co:Item i:Mime=\"",
+            "{}",
+            "\" i:Semantic=\"MotionPhoto\" i:Length=\"",
+            "{}",
+            "\" i:Padding=\"0\"/></rdf:li>",
+            "</rdf:Seq></co:Directory>",
+        ),
+        mime, length
+    )
+}
+
+// Build the XMP bytes directly. The writer is not used, so the read path is
+// exercised on input that a foreign producer could emit.
+fn media_record(attrs: &str, movie: &[u8], mime: &str, length: usize) -> Vec<u8> {
+    [
+        common::jpeg(&packet_with_description(attrs, &directory(mime, length))),
+        movie.to_vec(),
+    ]
+    .concat()
+}
+
+fn media(attrs: &str, movie: &[u8]) -> Vec<u8> {
+    media_record(attrs, movie, "video/mp4", movie.len())
+}
+
+fn timestamp_attrs(timestamp: i64) -> String {
+    format!("c:MotionPhoto=\"1\" c:MotionPhotoVersion=\"1\" c:MotionPhotoPresentationTimestampUs=\"{timestamp}\"")
+}
+
 fn old_probe(clause: &Value) {
     // The old Gallery probe and its movie extractor have separate predicates.
     let timestamp_max = number(clause, "max_timestamp_us") as i64;
     assert_eq!(timestamp_max, i64::from(i32::MAX));
-    let accepts = |meta: &Xmp| {
-        let positive = |key| {
-            meta.property(CAMERA, key)
-                .and_then(|value| value.parse::<i32>().ok())
-                .is_some_and(|v| v > 0)
-        };
-        positive("MotionPhoto")
-            && positive("MotionPhotoVersion")
-            && meta
-                .property(CAMERA, "MotionPhotoPresentationTimestampUs")
-                .and_then(|v| v.parse::<i32>().ok())
-                .is_some_and(|v| v >= 0)
-    };
-
-    for (timestamp, pass) in [
-        (-1, false),
+    let movie = common::movie(1000, 1);
+    for (timestamp, accepted) in [
+        (-1, true),
         (0, true),
         (1, true),
         (timestamp_max, true),
         (timestamp_max + 1, false),
+        (-2, false),
     ] {
-        let input = common::input(timestamp, 1);
-        let produced = write_android(&strict(&input));
-        assert_eq!(accepts(&xmp(&produced)), pass, "{timestamp}");
+        let data = media(&timestamp_attrs(timestamp), &movie);
+        let parsed = MotionPhoto::parse(Input::SingleFile(&data), ParseOptions::compatible());
+        match parsed {
+            Ok(photo) => {
+                assert!(accepted, "timestamp {timestamp} must be rejected");
+                let expected =
+                    (timestamp >= 0).then(|| MediaTime::new(timestamp, 1_000_000).unwrap());
+                assert_eq!(photo.presentation_time(), expected, "timestamp {timestamp}");
+                assert_eq!(photo.motion_video_bytes().unwrap(), movie);
+            }
+            Err(error) => {
+                assert!(
+                    !accepted,
+                    "timestamp {timestamp} must be accepted: {error:?}"
+                );
+            }
+        }
     }
 }
 
 fn native_jpeg_gate(clause: &Value) {
     let flag = string(clause, "enabled");
     let version = string(clause, "version");
-    let accepts = |data: &[u8]| {
-        if !data.starts_with(&JPEG[..2]) {
-            return false;
-        }
-        let meta = xmp(data);
-        meta.property(CAMERA, "MotionPhoto") == Some(flag)
-            && meta.property(CAMERA, "MotionPhotoVersion") == Some(version)
-            && meta.motion_item().is_some_and(|item| {
-                attr(item, ITEM, "Mime").is_some_and(|mime| !mime.is_empty())
-                    && attr(item, ITEM, "Length")
-                        .and_then(|length| length.parse::<usize>().ok())
-                        .is_some_and(|length| length > 0 && length < data.len())
-            })
-    };
     let movie = common::movie(1500, 1);
-    let packed = write_android(&parts(JPEG, &movie, 435_000));
-    assert!(accepts(&packed));
-    assert!(!accepts(b"\x00\x00\x00\x10ftypheic\x00\x00\x00\x00"));
+    let attrs = format!(
+        "c:MotionPhoto=\"{flag}\" c:MotionPhotoVersion=\"{version}\" c:MotionPhotoPresentationTimestampUs=\"435000\""
+    );
+    let accepts = |data: &[u8]| {
+        MotionPhoto::parse(Input::SingleFile(data), ParseOptions::compatible()).is_ok()
+    };
 
-    let canonical = common::xmp(movie.len(), 435_000, "");
-    let negatives = [
-        ("Camera:MotionPhoto=\"1\"", "Camera:MotionPhoto=\"0\""),
-        (
-            "Camera:MotionPhotoVersion=\"1\"",
-            "Camera:MotionPhotoVersion=\"2\"",
-        ),
-        ("Item:Mime=\"video/mp4\"", "Item:Mime=\"\""),
-    ];
-    for (old, new) in negatives {
-        let invalid = [common::jpeg(&canonical.replace(old, new)), movie.clone()].concat();
-        assert!(!accepts(&invalid), "{new}");
-    }
-    let invalid = [
-        common::jpeg(&common::xmp(movie.len() + packed.len(), 435_000, "")),
-        movie,
-    ]
-    .concat();
-    assert!(!accepts(&invalid));
+    // Positive: JPEG, MotionPhoto==1, MotionPhotoVersion==1, nonempty Mime,
+    // positive declared length. This drives the library, not a test-local probe.
+    let packed = media(&attrs, &movie);
+    let photo = strict(&packed);
+    assert_eq!(photo.asset().dialect, VendorDialect::AndroidStandard);
+    assert_eq!(photo.motion_video_bytes().unwrap(), movie);
+    assert_eq!(
+        photo.presentation_time(),
+        MediaTime::new(435_000, 1_000_000)
+    );
+
+    // Negative: non-JPEG input.
+    assert!(!accepts(b"\x00\x00\x00\x10ftypheic\x00\x00\x00\x00"));
+    // Negative: the flag is present but not 1.
+    let zero = attrs.replace("c:MotionPhoto=\"1\"", "c:MotionPhoto=\"0\"");
+    assert!(!accepts(&media(&zero, &movie)), "MotionPhoto=0");
+    // Negative: the version gate is not 1.
+    let later = attrs.replace("c:MotionPhotoVersion=\"1\"", "c:MotionPhotoVersion=\"2\"");
+    assert!(!accepts(&media(&later, &movie)), "MotionPhotoVersion=2");
+    // Negative: the motion directory record needs a nonempty MIME.
+    assert!(
+        !accepts(&media_record(&attrs, &movie, "", movie.len())),
+        "empty Mime"
+    );
+    // Negative: the motion directory length must be positive and bounded.
+    assert!(
+        !accepts(&media_record(&attrs, &movie, "video/mp4", 0)),
+        "zero Length"
+    );
+    assert!(
+        !accepts(&media_record(&attrs, &movie, "video/mp4", packed.len())),
+        "unbounded Length"
+    );
 }
 
 fn movie_offset(clause: &Value) {
@@ -196,11 +236,40 @@ fn preserve_gain_map(clause: &Value) {
 }
 
 fn stable_save(clause: &Value) {
-    let widths = param(clause, "times_us").as_array().unwrap();
-    for time in widths {
+    let times = param(clause, "times_us").as_array().unwrap();
+    let movie = common::movie(1000, 1);
+    for time in times {
         let timestamp = time.as_i64().unwrap();
-        let input = common::input(timestamp, 1);
+        let input = [
+            common::jpeg(&common::xmp(movie.len(), timestamp, "")),
+            movie.clone(),
+        ]
+        .concat();
         let one = write_android(&strict(&input));
+        let expected = timestamp.to_string();
+        let meta = xmp(&one);
+        assert_eq!(meta.property(CAMERA, "MotionPhoto"), Some("1"));
+        assert_eq!(meta.property(CAMERA, "MotionPhotoVersion"), Some("1"));
+        // Absolute value: the writer must not shift known or sentinel times.
+        assert_eq!(
+            meta.property(CAMERA, "MotionPhotoPresentationTimestampUs"),
+            Some(expected.as_str()),
+            "{timestamp}"
+        );
+        let parsed = strict(&one);
+        assert_eq!(parsed.motion_video_bytes().unwrap(), movie);
+        assert_eq!(
+            parsed.presentation_time(),
+            (timestamp >= 0).then(|| MediaTime::new(timestamp, 1_000_000).unwrap()),
+            "{timestamp}"
+        );
         assert_eq!(write_android(&strict(&one)), one);
+        // A second write must keep the same absolute microseconds and sentinel.
+        let twice = xmp(&write_android(&strict(&one)));
+        assert_eq!(
+            twice.property(CAMERA, "MotionPhotoPresentationTimestampUs"),
+            Some(expected.as_str()),
+            "{timestamp} after a second write"
+        );
     }
 }

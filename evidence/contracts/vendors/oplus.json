@@ -391,7 +391,8 @@
       "formalizability": "RUNTIME_OR_BLACKBOX",
       "sources": [
         {
-          "layer": "L1-SDK"
+          "layer": "L1-SDK",
+          "observation": "Evidence boundary: documented vendor SDK contract only; no local vendor SDK binary, package identifier or symbol was verified."
         }
       ]
     }
@@ -576,8 +577,7 @@
       "scope": "LIBRARY",
       "requirement": "The experimental JPEG profile sets the standard flag, cover time, owner, version and actual video length. A generated MPF entry for a JPEG with no MPF covers its primary image bytes and has offset zero.",
       "evidence_layer": [
-        "L2-Gallery",
-        "L3-Fixture"
+        "L2-Gallery"
       ],
       "formalizability": "EXECUTABLE_BYTE_PREDICATE",
       "sources": [
@@ -594,34 +594,6 @@
           "version": "17024084",
           "symbol": "hgu.i",
           "offset": "0x2fb480"
-        },
-        {
-          "layer": "L3-Fixture",
-          "sha256": "83a4f9f3c978f541e1255bff3bd89cffe0da182aef5558c1d9d081c41f4cdb01"
-        },
-        {
-          "layer": "L3-Fixture",
-          "sha256": "3f5cc79c1cf26f18acf22522964e7b8e009bf35b36c4c509d7618b1fd7cd6707"
-        },
-        {
-          "layer": "L3-Fixture",
-          "sha256": "20afbcfb3f6fbcd7ea7b2ca306b8208dbfd10eaeb7a9fb91cf86a5a9b21c3920"
-        },
-        {
-          "layer": "L3-Fixture",
-          "sha256": "5b555b0fffcec9ffb64a082a0532822431b59fc0490b677cc557e9810b764e70"
-        },
-        {
-          "layer": "L3-Fixture",
-          "sha256": "15c19972c3328da9c4bfb8ad9134f92764c6c51827853f8118d5d2d986e967ff"
-        },
-        {
-          "layer": "L3-Fixture",
-          "sha256": "af062a12487de814d67f0a0239476d2747a9cbdf4859ff9527406daaa0884030"
-        },
-        {
-          "layer": "L3-Fixture",
-          "sha256": "15cb6fed8a2626dc29b71c5108f4155890edf75a6e3dc8056e931aabb36b40d6"
         }
       ],
       "oracle": {

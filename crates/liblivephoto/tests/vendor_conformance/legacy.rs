@@ -97,27 +97,81 @@ fn honor_trailer(clause: &Value) {
     }
 }
 
+fn honor_versioned_trailer(movie_len: usize) -> Vec<u8> {
+    let width = 20;
+    let declared = movie_len + width;
+    [
+        field("v2_f0", width),
+        field("0:500", width),
+        field(&format!("LIVE_{declared}"), width),
+    ]
+    .concat()
+}
+
 fn honor_raw_probe(clause: &Value) {
     let minimum = number(clause, "minimum_length") as usize;
     let width = number(clause, "last_field_width") as usize;
     let prefix = string(clause, "prefix");
-    let accepts = |file: &[u8]| {
-        file.len() >= minimum
-            && std::str::from_utf8(&file[file.len() - width..])
-                .unwrap()
-                .trim()
-                .starts_with(prefix)
-    };
-    for (length, last, pass) in [
-        (minimum - 1, "LIVE_1", false),
-        (minimum, "LIVE_1", true),
-        (minimum + 1, " LIVE_invalid", true),
-        (minimum, "X_LIVE_1", false),
-    ] {
-        let data = [vec![b' '; length - width], field(last, width)].concat();
-        assert_eq!(accepts(&data), pass);
-        assert!(MotionPhoto::parse(Input::SingleFile(&data), ParseOptions::compatible()).is_err());
+    assert_eq!(minimum, 60);
+    assert_eq!(width, 20);
+    assert_eq!(prefix, "LIVE_");
+
+    // The library must validate the JPEG and movie after the raw probe. A
+    // complete versioned trailer is the only accepted form.
+    let movie = common::movie(1100, 1);
+    let tail = honor_versioned_trailer(movie.len());
+    let accepted = [JPEG, movie.as_slice(), tail.as_slice()].concat();
+    let photo = read(&accepted);
+    assert_eq!(photo.asset().dialect, VendorDialect::LiveTrailer);
+    assert_eq!(photo.motion_video_bytes().unwrap(), movie);
+
+    let width = number(clause, "last_field_width") as usize;
+    let declared = movie.len() + width;
+    let play = field("0:500", width);
+    let version = field("v2_f0", width);
+    let mut variants = Vec::new();
+    // The trimmed last field must START with LIVE_. An embedded LIVE_ after a
+    // foreign prefix must not select the movie.
+    variants.push((
+        "X_LIVE_ embedded prefix",
+        field(&format!("X_LIVE_{declared}"), width),
+    ));
+    variants.push((
+        "lowercase prefix",
+        field(&format!("live_{declared}"), width),
+    ));
+    variants.push(("invalid decimal", field("LIVE_1x", width)));
+    variants.push(("truncated decimal", field("LIVE_", width)));
+    for (label, tag) in variants {
+        let data = [
+            JPEG,
+            movie.as_slice(),
+            version.as_slice(),
+            play.as_slice(),
+            tag.as_slice(),
+        ]
+        .concat();
+        assert!(
+            MotionPhoto::parse(Input::SingleFile(&data), ParseOptions::compatible()).is_err(),
+            "{label}"
+        );
     }
+
+    // A raw 60-byte field set is not a motion file by itself.
+    let bare = [
+        version.as_slice(),
+        play.as_slice(),
+        field(&format!("LIVE_{declared}"), width).as_slice(),
+    ]
+    .concat();
+    assert_eq!(bare.len(), minimum);
+    assert!(MotionPhoto::parse(Input::SingleFile(&bare), ParseOptions::compatible()).is_err());
+    let mut truncated = accepted.clone();
+    truncated.pop();
+    assert!(MotionPhoto::parse(Input::SingleFile(&truncated), ParseOptions::compatible()).is_err());
+    let mut not_jpeg = accepted.clone();
+    not_jpeg[0] = 0;
+    assert!(MotionPhoto::parse(Input::SingleFile(&not_jpeg), ParseOptions::compatible()).is_err());
 }
 
 fn huawei_trailer(clause: &Value) {
@@ -221,6 +275,34 @@ fn honor_serialization(clause: &Value) {
     let movie = read(&data);
     let standard = write_android(&movie);
     assert_eq!(write_android(&strict(&standard)), standard);
+
+    // Standard conversion must append the complete source movie; a truncated
+    // video that matches its own directory length must not pass.
+    let result = movie
+        .plan(
+            TargetProfile::AndroidJpeg,
+            WritePolicy {
+                unmapped: UnmappedPolicy::PreserveSidecars,
+                ..Default::default()
+            },
+        )
+        .execute()
+        .unwrap();
+    let converted_bytes = &result.files[0].bytes;
+    let converted = strict(converted_bytes);
+    assert_eq!(converted.motion_video_bytes().unwrap(), source);
+    assert_eq!(converted.presentation_time(), None);
+    let range = converted.motion_video().extents[0];
+    assert_eq!(range.upper_bound as usize, converted_bytes.len());
+    assert_eq!(
+        range.lower_bound as usize,
+        converted_bytes.len() - source.len()
+    );
+    assert_eq!(
+        &converted_bytes[range.lower_bound as usize..range.upper_bound as usize],
+        source.as_slice()
+    );
+    assert_eq!(result.files[1].bytes, tail);
 }
 
 fn meizu_legacy(clause: &Value) {
@@ -352,24 +434,97 @@ fn meizu_serialization(clause: &Value) {
     assert_eq!(write_android(&parsed), output);
 }
 
-fn zte_directory(clause: &Value) {
-    let movie = common::movie(1600, 1);
-    let output = write_android(&parts(JPEG, &movie, 560_000));
-    let xmp = xmp(&output);
-    let item = xmp.motion_item().unwrap();
-    assert_eq!(
-        attr(item, ITEM, "Semantic"),
-        Some(string(clause, "semantic"))
+fn zte_directory_body(mime: &str, semantic: &str, length: usize) -> String {
+    format!(
+        concat!(
+            "<co:Directory><rdf:Seq>",
+            "<rdf:li rdf:parseType=\"Resource\"><co:Item i:Mime=\"image/jpeg\" ",
+            "i:Semantic=\"Primary\" i:Length=\"0\" i:Padding=\"0\"/></rdf:li>",
+            "<rdf:li rdf:parseType=\"Resource\"><co:Item i:Mime=\"",
+            "{}",
+            "\" i:Semantic=\"",
+            "{}",
+            "\" i:Length=\"",
+            "{}",
+            "\" i:Padding=\"0\"/></rdf:li>",
+            "</rdf:Seq></co:Directory>",
+        ),
+        mime, semantic, length
+    )
+}
+
+fn zte_media(mime: &str, semantic: &str, declared: usize, movie: &[u8]) -> Vec<u8> {
+    let attrs = concat!(
+        "c:MotionPhoto=\"1\" c:MotionPhotoVersion=\"1\" ",
+        "c:MotionPhotoPresentationTimestampUs=\"560000\""
     );
-    assert_eq!(attr(item, ITEM, "Mime"), Some(string(clause, "mime")));
-    let length = attr(item, ITEM, "Length")
+    let data = motion_file(attrs, movie, &zte_directory_body(mime, semantic, declared));
+    debug_assert!(data.ends_with(movie));
+    data
+}
+
+fn zte_directory(clause: &Value) {
+    let semantic = string(clause, "semantic");
+    let mime = string(clause, "mime");
+    let movie = common::movie(1600, 1);
+    // Hand-build the directory. The writer is not used, so the reader is
+    // exercised on foreign bytes.
+    let data = zte_media(mime, semantic, movie.len(), &movie);
+    let still_len = data.len() - movie.len();
+    let photo = strict(&data);
+    assert_eq!(photo.still_bytes().unwrap(), &data[..still_len]);
+    assert_eq!(photo.motion_video_bytes().unwrap(), movie);
+    let extent = photo.motion_video().extents[0];
+    assert_eq!(
+        (extent.lower_bound, extent.upper_bound),
+        (still_len as u64, data.len() as u64)
+    );
+    let meta = xmp(&data[..still_len]);
+    let item = meta.motion_item().unwrap();
+    assert_eq!(attr(item, ITEM, "Semantic"), Some(semantic));
+    assert_eq!(attr(item, ITEM, "Mime"), Some(mime));
+    let declared = attr(item, ITEM, "Length")
         .unwrap()
         .parse::<usize>()
         .unwrap();
-    assert_eq!(&output[output.len() - length..], movie);
-    let mut invalid = output;
-    invalid.pop();
-    assert!(MotionPhoto::parse(Input::SingleFile(&invalid), ParseOptions::strict()).is_err());
+    assert_eq!(declared, movie.len());
+    // The declared directory length must end exactly at EOF.
+    assert_eq!(still_len + declared, data.len());
+
+    // A non-video MIME value must be rejected even when the payload is movie.
+    let non_video = zte_media("video/avc", semantic, movie.len(), &movie);
+    assert!(
+        MotionPhoto::parse(Input::SingleFile(&non_video), ParseOptions::strict()).is_err(),
+        "non-video MIME"
+    );
+
+    // Bytes after the declared movie end must not extend the movie range.
+    let mut trailing = data.clone();
+    trailing.extend_from_slice(b"JUNK");
+    assert!(
+        MotionPhoto::parse(Input::SingleFile(&trailing), ParseOptions::compatible()).is_err(),
+        "trailing bytes"
+    );
+    // A declared length that absorbs trailing bytes describes a movie range that
+    // does not end at the encoded movie boundary; strict mode must reject it.
+    let mut absorbed = zte_media(mime, semantic, movie.len() + 4, &movie);
+    absorbed.extend_from_slice(b"JUNK");
+    assert!(
+        MotionPhoto::parse(Input::SingleFile(&absorbed), ParseOptions::strict()).is_err(),
+        "declared length absorbs trailing bytes"
+    );
+
+    // A declared length that does not reach EOF must not shift the movie start.
+    let short = zte_media(mime, semantic, movie.len() - 8, &movie);
+    assert!(
+        MotionPhoto::parse(Input::SingleFile(&short), ParseOptions::compatible()).is_err(),
+        "short declared length"
+    );
+    let long = zte_media(mime, semantic, movie.len() + 8, &movie);
+    assert!(
+        MotionPhoto::parse(Input::SingleFile(&long), ParseOptions::compatible()).is_err(),
+        "long declared length"
+    );
 }
 
 fn zte_cleanup(clause: &Value) {
@@ -396,8 +551,13 @@ fn zte_cleanup(clause: &Value) {
 
 fn zte_serialization(clause: &Value) {
     let version = string(clause, "motion_photo_version");
+    let movie = common::movie(1000, 1);
     for pts in [-1, 0, 384_000] {
-        let original = common::input(pts, 1);
+        let original = [
+            common::jpeg(&common::xmp(movie.len(), pts, "")),
+            movie.clone(),
+        ]
+        .concat();
         let once = write_android(&strict(&original));
         let meta = xmp(&once);
         assert_eq!(meta.property(CAMERA, "MotionPhoto"), Some("1"));
@@ -406,6 +566,31 @@ fn zte_serialization(clause: &Value) {
         assert_eq!(
             meta.property(CAMERA, "MotionPhotoPresentationTimestampUs"),
             Some(time.as_str())
+        );
+
+        // Re-parse the written file: the movie payload must be the source movie
+        // exactly, and the appended movie must appear once only.
+        let parsed = strict(&once);
+        assert_eq!(parsed.motion_video_bytes().unwrap(), movie);
+        let range = parsed.motion_video().extents[0];
+        assert_eq!(range.upper_bound as usize, once.len());
+        assert_eq!(range.lower_bound as usize, once.len() - movie.len());
+        assert_eq!(
+            once.windows(movie.len())
+                .filter(|window| *window == movie.as_slice())
+                .count(),
+            1,
+            "writer must append exactly one movie"
+        );
+        // Exactly one motion directory item.
+        let marker = b"Semantic=\"MotionPhoto\"".as_slice();
+        assert_eq!(
+            packet(parsed.still_bytes().unwrap())
+                .windows(marker.len())
+                .filter(|window| *window == marker)
+                .count(),
+            1,
+            "writer must emit exactly one motion directory item"
         );
         assert_eq!(write_android(&strict(&once)), once);
     }

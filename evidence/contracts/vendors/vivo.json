@@ -13,7 +13,8 @@
       "formalizability": "EXECUTABLE_BYTE_PREDICATE",
       "sources": [
         {
-          "layer": "L1-SDK"
+          "layer": "L1-SDK",
+          "observation": "Evidence boundary: documented vendor SDK contract only; no local vendor SDK binary, package identifier or symbol was verified."
         },
         {
           "layer": "L2-Gallery",
@@ -172,7 +173,8 @@
       "formalizability": "EXECUTABLE_BYTE_PREDICATE",
       "sources": [
         {
-          "layer": "L1-SDK"
+          "layer": "L1-SDK",
+          "observation": "Evidence boundary: documented vendor SDK contract only; no local vendor SDK binary, package identifier or symbol was verified."
         },
         {
           "layer": "L2-Gallery",
@@ -222,7 +224,8 @@
       "formalizability": "EXECUTABLE_BYTE_PREDICATE",
       "sources": [
         {
-          "layer": "L1-SDK"
+          "layer": "L1-SDK",
+          "observation": "Evidence boundary: documented vendor SDK contract only; no local vendor SDK binary, package identifier or symbol was verified."
         },
         {
           "layer": "L2-Gallery",
@@ -250,7 +253,7 @@
     {
       "id": "VIVO-READ-004",
       "scope": "LIBRARY",
-      "requirement": "In the playback helper, the iOS marker yields zero and the new cover field counts milliseconds. Use the evidenced integer conversions between frame index and milliseconds with the supplied frame rate. A separate editor selector reads newCoverTime and imageTime without consulting the iOS marker.",
+      "requirement": "In the playback helper, the iOS marker yields zero and the new cover field counts milliseconds. Use the evidenced integer conversions between frame index and milliseconds with the supplied frame rate.",
       "evidence_layer": [
         "L2-Gallery"
       ],
@@ -310,7 +313,8 @@
       "formalizability": "RUNTIME_OR_BLACKBOX",
       "sources": [
         {
-          "layer": "L1-SDK"
+          "layer": "L1-SDK",
+          "observation": "Evidence boundary: documented vendor SDK contract only; no local vendor SDK binary, package identifier or symbol was verified."
         }
       ]
     },
@@ -478,8 +482,7 @@
       "scope": "LIBRARY",
       "requirement": "Superseded end boxes must be replaced. An interior extension box can become free without moving the later media boxes. The edited file has one active extension info box.",
       "evidence_layer": [
-        "L2-Gallery",
-        "L3-Fixture"
+        "L2-Gallery"
       ],
       "formalizability": "ALGEBRAIC_INVARIANT",
       "sources": [
@@ -496,14 +499,6 @@
           "version": "11.0.6.9 (110006009)",
           "symbol": "z60/g",
           "offset": "classes11.dex"
-        },
-        {
-          "layer": "L3-Fixture",
-          "sha256": "f71104787d3ce236e5543a71cfc50f8208fd9acbaeef057178350dfbacecd277"
-        },
-        {
-          "layer": "L3-Fixture",
-          "sha256": "7a00f4a63b51abfde5d1a93bc08053b3f4f28222b2234212da030ab8ed12d321"
         }
       ],
       "oracle": {
@@ -819,7 +814,8 @@
       "formalizability": "UNKNOWN",
       "sources": [
         {
-          "layer": "L1-SDK"
+          "layer": "L1-SDK",
+          "observation": "Evidence boundary: documented vendor SDK contract only; no local vendor SDK binary, package identifier or symbol was verified."
         }
       ]
     },

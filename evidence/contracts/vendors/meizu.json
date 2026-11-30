@@ -24,7 +24,8 @@
       "formalizability": "EXECUTABLE_BYTE_PREDICATE",
       "sources": [
         {
-          "layer": "L1-SDK"
+          "layer": "L1-SDK",
+          "observation": "Evidence boundary: documented vendor SDK contract only; no local vendor SDK binary, package identifier or symbol was verified."
         }
       ],
       "oracle": {
@@ -44,7 +45,8 @@
       "formalizability": "EXECUTABLE_BYTE_PREDICATE",
       "sources": [
         {
-          "layer": "L1-SDK"
+          "layer": "L1-SDK",
+          "observation": "Evidence boundary: documented vendor SDK contract only; no local vendor SDK binary, package identifier or symbol was verified."
         }
       ],
       "oracle": {
@@ -64,7 +66,8 @@
       "formalizability": "RUNTIME_OR_BLACKBOX",
       "sources": [
         {
-          "layer": "L1-SDK"
+          "layer": "L1-SDK",
+          "observation": "Evidence boundary: documented vendor SDK contract only; no local vendor SDK binary, package identifier or symbol was verified."
         }
       ]
     }
@@ -80,7 +83,8 @@
       "formalizability": "EXECUTABLE_BYTE_PREDICATE",
       "sources": [
         {
-          "layer": "L1-SDK"
+          "layer": "L1-SDK",
+          "observation": "Evidence boundary: documented vendor SDK contract only; no local vendor SDK binary, package identifier or symbol was verified."
         }
       ],
       "oracle": {
@@ -119,7 +123,8 @@
       "formalizability": "ALGEBRAIC_INVARIANT",
       "sources": [
         {
-          "layer": "L1-SDK"
+          "layer": "L1-SDK",
+          "observation": "Evidence boundary: documented vendor SDK contract only; no local vendor SDK binary, package identifier or symbol was verified."
         }
       ],
       "oracle": {
@@ -139,7 +144,8 @@
       "formalizability": "ALGEBRAIC_INVARIANT",
       "sources": [
         {
-          "layer": "L1-SDK"
+          "layer": "L1-SDK",
+          "observation": "Evidence boundary: documented vendor SDK contract only; no local vendor SDK binary, package identifier or symbol was verified."
         }
       ],
       "oracle": {

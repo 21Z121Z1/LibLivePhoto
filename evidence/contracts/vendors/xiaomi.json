@@ -39,7 +39,7 @@
           "layer": "L2-Gallery",
           "package": "com.miui.gallery",
           "version": "5.4.3.12-1116-global (5040312)",
-          "symbol": "libapp_gallery.so xmp_helper",
+          "symbol": "libapp_gallery.so xmp_helper predicate anchor (MotionPhoto != 1)",
           "offset": "0x2f9c5f"
         }
       ],
@@ -84,8 +84,8 @@
           "layer": "L2-Gallery",
           "package": "com.miui.gallery",
           "version": "5.4.3.12-1116-global (5040312)",
-          "symbol": "libapp_gallery.so: XmpHelper strings",
-          "offset": "0x400eba"
+          "symbol": "libapp_gallery.so XmpHelper strings anchor",
+          "offset": "0x2f9bce"
         }
       ]
     },
@@ -100,7 +100,8 @@
       "formalizability": "UNKNOWN",
       "sources": [
         {
-          "layer": "L1-SDK"
+          "layer": "L1-SDK",
+          "observation": "Evidence boundary: documented vendor SDK contract only; no local vendor SDK binary, package identifier or symbol was verified."
         }
       ]
     }
@@ -117,7 +118,8 @@
       "formalizability": "EXECUTABLE_BYTE_PREDICATE",
       "sources": [
         {
-          "layer": "L1-SDK"
+          "layer": "L1-SDK",
+          "observation": "Evidence boundary: documented vendor SDK contract only; no local vendor SDK binary, package identifier or symbol was verified."
         },
         {
           "layer": "L2-Gallery",
@@ -239,7 +241,8 @@
       "formalizability": "UNKNOWN",
       "sources": [
         {
-          "layer": "L1-SDK"
+          "layer": "L1-SDK",
+          "observation": "Evidence boundary: documented vendor SDK contract only; no local vendor SDK binary, package identifier or symbol was verified."
         }
       ]
     }
@@ -256,7 +259,8 @@
       "formalizability": "EXECUTABLE_BYTE_PREDICATE",
       "sources": [
         {
-          "layer": "L1-SDK"
+          "layer": "L1-SDK",
+          "observation": "Evidence boundary: documented vendor SDK contract only; no local vendor SDK binary, package identifier or symbol was verified."
         },
         {
           "layer": "L2-Gallery",
@@ -269,7 +273,7 @@
           "layer": "L2-Gallery",
           "package": "com.miui.gallery",
           "version": "5.4.3.12-1116-global (5040312)",
-          "symbol": "libapp_gallery.so xmp_helper",
+          "symbol": "libapp_gallery.so xmp_helper predicate anchor (MotionPhoto != 1)",
           "offset": "0x2f9c5f"
         }
       ],
@@ -396,8 +400,7 @@
       "scope": "LIBRARY",
       "requirement": "Writing a standard JPEG directory twice must preserve JPEG and movie bytes from the first write. The unknown sentinel and known exact microsecond timestamps remain stable.",
       "evidence_layer": [
-        "L2-Gallery",
-        "L3-Fixture"
+        "L2-Gallery"
       ],
       "formalizability": "ALGEBRAIC_INVARIANT",
       "sources": [
@@ -405,32 +408,8 @@
           "layer": "L2-Gallery",
           "package": "com.miui.gallery",
           "version": "5.4.3.12-1116-global (5040312)",
-          "symbol": "libapp_gallery.so xmp_helper",
+          "symbol": "libapp_gallery.so xmp_helper predicate anchor (MotionPhoto != 1)",
           "offset": "0x2f9c5f"
-        },
-        {
-          "layer": "L3-Fixture",
-          "sha256": "18f5d5b9243dec290626b446f6812d7bf41399bdc66d7feb794e562a9ffca4dc"
-        },
-        {
-          "layer": "L3-Fixture",
-          "sha256": "16f35afd8badd7da56cfdd0d6f8c09e8388b6dcb9c688e18201b8beb8708367e"
-        },
-        {
-          "layer": "L3-Fixture",
-          "sha256": "1fee072af4f5a955d9a4672dcfe9d5f5281e8df3fce7bd8fb0ae4622c76e3159"
-        },
-        {
-          "layer": "L3-Fixture",
-          "sha256": "b67c0616fcd7afcc24e7a985c555e0192bf54954696852c939d2bd324e119fc6"
-        },
-        {
-          "layer": "L3-Fixture",
-          "sha256": "ff8a3245cc383537fd4b0a22428cbc9cdf35136918d3684b14295528597f19b5"
-        },
-        {
-          "layer": "L3-Fixture",
-          "sha256": "f4eb8fb91fa6e5573789a917bc0485f11add9a08e8e435fa95aa6aa9f713e70f"
         }
       ],
       "oracle": {
@@ -455,7 +434,8 @@
       "formalizability": "RUNTIME_OR_BLACKBOX",
       "sources": [
         {
-          "layer": "L1-SDK"
+          "layer": "L1-SDK",
+          "observation": "Evidence boundary: documented vendor SDK contract only; no local vendor SDK binary, package identifier or symbol was verified."
         }
       ]
     },

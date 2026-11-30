@@ -148,6 +148,27 @@ mod experimental {
             let end_length = base + if refocus.is_some() { extra } else { 0 };
             let begin = bytes.len() - end_length;
             assert!(bytes[..begin].ends_with(string(clause, "json_marker").as_bytes()));
+            // The 12-byte refocus block, when present, is [0, 0, 0, source, 0..]
+            // immediately before the 47-byte tail. Assert the content, so moving
+            // the block in both encoder and parser is detected.
+            let tail_start = match refocus {
+                Some(source) => {
+                    let mut expected = [0u8; 12];
+                    expected[3] = source;
+                    assert_eq!(&bytes[begin..begin + extra], &expected, "refocus block");
+                    assert_eq!(source, bytes[begin + 3]);
+                    assert_eq!(&bytes[begin..begin + 3], &[0u8, 0, 0]);
+                    assert_eq!(&bytes[begin + 4..begin + extra], &[0u8; 8]);
+                    begin + extra
+                }
+                None => begin,
+            };
+            let tail = &bytes[tail_start..];
+            assert_eq!(&tail[..4], &47u32.to_be_bytes(), "tail length");
+            assert_eq!(&tail[4..32], ID.as_bytes(), "tail ID");
+            assert_eq!(&tail[32..36], &[255; 4], "tail separator");
+            assert_eq!(&tail[36..], magic.as_slice(), "tail magic");
+            assert_eq!(tail.len(), base);
             let n = u32::from_be_bytes(bytes[begin - 15..begin - 11].try_into().unwrap()) as usize;
             assert_eq!(
                 serde_json::from_slice::<Value>(&bytes[begin - 15 - n..begin - 15]).unwrap()
@@ -254,6 +275,27 @@ mod experimental {
         }
         assert!(frame_index_to_ms(u32::MAX, 1).is_err());
         assert!(ms_to_frame_index(u32::MAX, u32::MAX).is_err());
+
+        // At 30 fps these frames give (frame * 1000) mod fps == 20. The +15
+        // numerator bias then changes the rounded millisecond, so the bias is
+        // pinned rather than inferred from one arbitrary frame.
+        for frame in [2u32, 5, 8, 11] {
+            let residue = (u64::from(frame) * 1000) % 30;
+            assert_eq!(residue, 20, "frame {frame} residue");
+            let biased = u64::from(frame_index_to_ms(frame, 30).unwrap());
+            let unbiased = u64::from(frame) * 1000 / 30;
+            assert_eq!(biased, (u64::from(frame) * 1000 + 15) / 30);
+            assert_ne!(biased, unbiased, "frame {frame} must expose the 15 bias");
+        }
+        // The +500 bias changes the rounded frame index at these inputs.
+        for (ms, fps) in [(25u32, 60u32), (50, 30), (150, 30)] {
+            let residue = (u64::from(ms) * u64::from(fps)) % 1000;
+            assert_eq!(residue, 500, "({ms}, {fps}) residue");
+            let biased = u64::from(ms_to_frame_index(ms, fps).unwrap());
+            let unbiased = u64::from(ms) * u64::from(fps) / 1000;
+            assert_eq!(biased, (u64::from(ms) * u64::from(fps) + 500) / 1000);
+            assert_ne!(biased, unbiased, "({ms}, {fps}) must expose the 500 bias");
+        }
         let mut keys = json!({
             "com.android.camera.imageTime": 200,
             "com.vivo.gallery.livePhoto.newCoverTime": 905,
@@ -514,15 +556,26 @@ mod experimental {
             UnmappedPolicy::Reject,
         )
         .unwrap();
+        let expected_identifier = string(clause, "pair_identifier");
+        let first_pair =
+            parse_vivo_pair(&dual.files[0].bytes, &dual.files[1].bytes, Some(30)).unwrap();
+        assert_eq!(first_pair.identifier, expected_identifier);
+        assert_eq!(first_pair.still_footer.identifier, expected_identifier);
+        assert_eq!(first_pair.movie_footer.identifier, expected_identifier);
         let input = parts(&dual.files[0].bytes, &dual.files[1].bytes, 669_000);
         let repeat = write_vivo_pair_minimal(
             &input,
-            string(clause, "pair_identifier"),
+            expected_identifier,
             &options,
             UnmappedPolicy::Reject,
         )
         .unwrap();
         assert_eq!(dual.files, repeat.files);
+        let repeated_pair =
+            parse_vivo_pair(&repeat.files[0].bytes, &repeat.files[1].bytes, Some(30)).unwrap();
+        assert_eq!(repeated_pair.identifier, expected_identifier);
+        assert_eq!(repeated_pair.still_footer.identifier, expected_identifier);
+        assert_eq!(repeated_pair.movie_footer.identifier, expected_identifier);
         for (_, data) in fixtures(clause) {
             let one = write(&strict(&data), &Default::default());
             assert_eq!(one, write(&strict(&one), &Default::default()));

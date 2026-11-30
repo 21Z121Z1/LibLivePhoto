@@ -41,7 +41,20 @@
           "type": "object",
           "required": ["layer"],
           "additionalProperties": false,
-          "properties": { "layer": { "enum": ["L1-SDK", "L4-Device"] } }
+          "properties": {
+            "layer": { "const": "L1-SDK" },
+            "package": { "$ref": "#/$defs/nonemptyString" },
+            "version": { "$ref": "#/$defs/nonemptyString" },
+            "symbol": { "$ref": "#/$defs/nonemptyString" },
+            "offset": { "$ref": "#/$defs/nonemptyString" },
+            "observation": { "$ref": "#/$defs/nonemptyString" }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["layer"],
+          "additionalProperties": false,
+          "properties": { "layer": { "const": "L4-Device" } }
         },
         {
           "type": "object",
