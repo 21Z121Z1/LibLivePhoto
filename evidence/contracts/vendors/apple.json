@@ -1,0 +1,513 @@
+{
+  "schema_version": 1,
+  "vendor": "apple",
+  "recognize": [
+    {
+      "id": "APPLE-REC-001",
+      "scope": "FRAMEWORK",
+      "requirement": "An Apple Live Photo pair links a JPEG or HEIF still carrying MakerApple tag 0x0011 (17) with a QuickTime movie carrying mdta key com.apple.quicktime.content.identifier. Strict pair parsing requires matching non-empty identifiers.",
+      "evidence_layer": [
+        "L2-Framework"
+      ],
+      "formalizability": "EXECUTABLE_BYTE_PREDICATE",
+      "sources": [
+        {
+          "layer": "L2-Framework",
+          "framework": "PhotosFormats.framework",
+          "version": "macOS 27.3",
+          "build": "26C5047e",
+          "symbol": "-[PFVideoComplementMetadataRecord hasValidPairingIdentifier]",
+          "offset": "0x1c8ff70b0",
+          "method": "disassembly",
+          "observation": "Checks non-null pairing identifier loaded from movie mdta com.apple.quicktime.content.identifier; PFMetadataImage reads MakerApple key 17."
+        }
+      ],
+      "oracle": {
+        "feature": "default",
+        "parameters": {
+          "maker_apple_tag": 17,
+          "mdta_key": "com.apple.quicktime.content.identifier"
+        }
+      }
+    },
+    {
+      "id": "APPLE-REC-002",
+      "scope": "FRAMEWORK",
+      "requirement": "Still-image display time recognition requires a meta-handler timed-metadata track (mebx) declaring com.apple.quicktime.still-image-time. Movies with only moov/meta keys, a missing marker track, or a non-meta handler yield invalid display time.",
+      "evidence_layer": [
+        "L2-Framework"
+      ],
+      "formalizability": "EXECUTABLE_BYTE_PREDICATE",
+      "sources": [
+        {
+          "layer": "L2-Framework",
+          "framework": "PhotosFormats.framework",
+          "version": "macOS 27.3",
+          "build": "26C5047e",
+          "symbol": "-[PFMetadataMovie _computeStillImageDisplayTimeDictionary]",
+          "offset": "0x1c8f7749c",
+          "method": "runtime",
+          "observation": "Live probe cases mdta-only, no-marker, wrong-handler, and wrong-entry all returned CMTimeInvalid (flags=0)."
+        }
+      ],
+      "oracle": {
+        "feature": "default",
+        "parameters": {
+          "handler": "meta",
+          "sample_entry": "mebx",
+          "still_time_key": "com.apple.quicktime.still-image-time"
+        }
+      }
+    },
+    {
+      "id": "APPLE-REC-003",
+      "scope": "FRAMEWORK",
+      "requirement": "PFVideoComplement constructs from mismatched or missing still paths without enforcing Photos library import rules. Full import validation runs in PHLivePhoto and PHValidator and depends on Photos runtime authorization.",
+      "evidence_layer": [
+        "L2-Framework"
+      ],
+      "formalizability": "RUNTIME_OR_BLACKBOX",
+      "sources": [
+        {
+          "layer": "L2-Framework",
+          "framework": "Photos.framework",
+          "version": "macOS 27.3",
+          "build": "26C5047e",
+          "symbol": "+[PHLivePhoto _validateFileURLs:validationOptions:videoComplementMetadata:outError:]",
+          "offset": "0x1b3d900bc",
+          "method": "runtime",
+          "observation": "PFVideoComplement opened mismatch-jpeg and no-file-still; PHLivePhoto request failed with PHPhotosErrorDomain code 3302 without library permission."
+        }
+      ]
+    },
+    {
+      "id": "APPLE-REC-004",
+      "scope": "FRAMEWORK",
+      "requirement": "iOS-only Photos library import heuristics, cloud pairing recovery, and undocumented PHValidator rejection codes remain UNKNOWN.",
+      "evidence_layer": [
+        "UNKNOWN"
+      ],
+      "formalizability": "UNKNOWN",
+      "sources": []
+    }
+  ],
+  "read": [
+    {
+      "id": "APPLE-READ-001",
+      "scope": "FRAMEWORK",
+      "requirement": "Reading a valid Apple Live Photo movie extracts the exact MediaTime presentation tick from the mebx track edit list across elst version 0 and version 1 as well as stco and co64 chunk tables.",
+      "evidence_layer": [
+        "L2-Framework"
+      ],
+      "formalizability": "EXECUTABLE_BYTE_PREDICATE",
+      "sources": [
+        {
+          "layer": "L2-Framework",
+          "framework": "PhotosFormats.framework",
+          "version": "macOS 27.3",
+          "build": "26C5047e",
+          "symbol": "-[PFVideoComplement(Convenience) imageDisplayTime]",
+          "offset": "0x1c8ff8a58",
+          "method": "runtime",
+          "observation": "Live probe cases control, co64, and edit-v1 all resolved original_time = 215287/500000 (flags=1)."
+        }
+      ],
+      "oracle": {
+        "feature": "default",
+        "parameters": {
+          "ticks": 215287,
+          "timescale": 500000
+        }
+      }
+    },
+    {
+      "id": "APPLE-READ-002",
+      "scope": "FRAMEWORK",
+      "requirement": "Reading MakerApple tag 0x0011 must decode both inline TIFF ASCII values (component count <= 4, including NUL) and out-of-line values (> 4 bytes), and reject empty or non-ASCII identifiers.",
+      "evidence_layer": [
+        "L2-Framework"
+      ],
+      "formalizability": "EXECUTABLE_BYTE_PREDICATE",
+      "sources": [
+        {
+          "layer": "L2-Framework",
+          "framework": "PhotosFormats.framework",
+          "version": "macOS 27.3",
+          "build": "26C5047e",
+          "symbol": "-[PFMetadataImage livePhotoPairingIdentifier]",
+          "method": "runtime",
+          "observation": "ImageIO and PFMetadataImage round-tripped 1-char, 3-char, and 36-char ASCII MakerApple key 17 identifiers."
+        }
+      ],
+      "oracle": {
+        "feature": "default",
+        "parameters": {
+          "short_ids": [
+            "A",
+            "AB",
+            "ABC"
+          ],
+          "long_id": "DF64C2AE-ED3C-4778-BFCA-C15277E521D2"
+        }
+      }
+    },
+    {
+      "id": "APPLE-READ-003",
+      "scope": "FRAMEWORK",
+      "requirement": "Exact still-time reading must reject zero-rate edit lists, unsupported non-zero media-start entries, and missing edts boxes rather than fabricating a zero timestamp.",
+      "evidence_layer": [
+        "L2-Framework"
+      ],
+      "formalizability": "EXECUTABLE_BYTE_PREDICATE",
+      "sources": [
+        {
+          "layer": "L2-Framework",
+          "framework": "PhotosFormats.framework",
+          "version": "macOS 27.3",
+          "build": "26C5047e",
+          "symbol": "-[PFVideoComplement(Convenience) _readMetadataIfNeeded]",
+          "offset": "0x1c8ff8af8",
+          "method": "runtime",
+          "observation": "Live probe zero-rate, invalid-offset, invalid-item, and sample-size-oob returned invalid metadata; non-zero-media-start shifted time to -1/600."
+        }
+      ],
+      "oracle": {
+        "feature": "default",
+        "parameters": {
+          "reject_zero_rate": true,
+          "reject_missing_edts": true
+        }
+      }
+    },
+    {
+      "id": "APPLE-READ-004",
+      "scope": "FRAMEWORK",
+      "requirement": "A .pvt bundle packages the still image, movie, and metadata.plist; PFVideoComplement resolves image and movie members by UTType rather than requiring identical basenames.",
+      "evidence_layer": [
+        "L2-Framework"
+      ],
+      "formalizability": "RUNTIME_OR_BLACKBOX",
+      "sources": [
+        {
+          "layer": "L2-Framework",
+          "framework": "PhotosFormats.framework",
+          "version": "macOS 27.3",
+          "build": "26C5047e",
+          "symbol": "-[PFVideoComplement initWithBundleAtURL:]",
+          "offset": "0x1c8ff7520",
+          "method": "disassembly",
+          "observation": "Verified via disassembly and runtime bundle read with distinct still and movie basenames."
+        }
+      ]
+    }
+  ],
+  "edit": [
+    {
+      "id": "APPLE-EDIT-001",
+      "scope": "LIBRARY",
+      "requirement": "Re-keying or updating still-image presentation time on an existing Apple Live Photo movie must replace the prior still-image-time mebx track and update com.apple.quicktime.content.identifier while retaining unrelated moov/meta items and encoded media mdat payloads.",
+      "evidence_layer": [
+        "L2-Framework"
+      ],
+      "formalizability": "EXECUTABLE_BYTE_PREDICATE",
+      "sources": [
+        {
+          "layer": "L2-Framework",
+          "framework": "PhotosFormats.framework",
+          "version": "macOS 27.3",
+          "build": "26C5047e",
+          "symbol": "-[PFMetadataMovie _computeStillImageDisplayTimeDictionary]",
+          "offset": "0x1c8f7749c",
+          "method": "runtime",
+          "observation": "Single active still-image-time mebx track determines imageDisplayTime; duplicate stale tracks cause first-track shadowing."
+        }
+      ],
+      "oracle": {
+        "feature": "default",
+        "parameters": {
+          "first_id": "FIRST-PAIR",
+          "second_id": "SECOND-PAIR",
+          "first_ticks": 120,
+          "second_ticks": 240,
+          "timescale": 1000
+        }
+      }
+    },
+    {
+      "id": "APPLE-EDIT-002",
+      "scope": "LIBRARY",
+      "requirement": "Converting an Android Motion Photo (including UltraHDR GainMap) into an Apple pair and back must preserve the GainMap image, exact MediaTime, and encoded movie payloads without corrupting EXIF or MPF offsets.",
+      "evidence_layer": [
+        "L2-Framework"
+      ],
+      "formalizability": "ALGEBRAIC_INVARIANT",
+      "sources": [
+        {
+          "layer": "L2-Framework",
+          "framework": "PhotosFormats.framework",
+          "version": "macOS 27.3",
+          "build": "26C5047e",
+          "symbol": "-[PFMetadataImage hasISOGainMap]",
+          "method": "runtime",
+          "observation": "Live probe rust-jpeg confirmed pf_iso_gainmap=true, pf_id='PAIR-CASE', and exact original_time=215287/500000."
+        }
+      ],
+      "oracle": {
+        "feature": "default",
+        "parameters": {
+          "time_us": 430574
+        }
+      }
+    },
+    {
+      "id": "APPLE-EDIT-003",
+      "scope": "FRAMEWORK",
+      "requirement": "PFVideoAdjustments non-destructive trim/keyframe edit plists and Photos.app edit-session sidecar persistence remain UNKNOWN.",
+      "evidence_layer": [
+        "UNKNOWN"
+      ],
+      "formalizability": "UNKNOWN",
+      "sources": []
+    }
+  ],
+  "save": [
+    {
+      "id": "APPLE-SAVE-001",
+      "scope": "LIBRARY",
+      "requirement": "Writing an Apple Live Photo pair must emit ftyp major brand 'qt  ', mdta com.apple.quicktime.content.identifier, a meta-handler mebx com.apple.quicktime.still-image-time track with exact edit-list ticks, and MakerApple tag 0x0011 in JPEG or HEIF (inline when <= 4 bytes including NUL).",
+      "evidence_layer": [
+        "L2-Framework"
+      ],
+      "formalizability": "EXECUTABLE_BYTE_PREDICATE",
+      "sources": [
+        {
+          "layer": "L2-Framework",
+          "framework": "PhotosFormats.framework",
+          "version": "macOS 27.3",
+          "build": "26C5047e",
+          "symbol": "-[PFVideoComplement(Convenience) imageDisplayTime]",
+          "offset": "0x1c8ff8a58",
+          "method": "runtime",
+          "observation": "Live probe confirmed PFVideoComplement and PFMetadata read generated JPEG+MOV pairs with exact pairing identifier and display time."
+        }
+      ],
+      "oracle": {
+        "feature": "default",
+        "parameters": {
+          "brand": "qt  ",
+          "ids": [
+            "A",
+            "ABC",
+            "PAIR-CASE-2026"
+          ]
+        }
+      }
+    },
+    {
+      "id": "APPLE-SAVE-002",
+      "scope": "LIBRARY",
+      "requirement": "Repeated remuxing of an Apple Live Photo movie with the same identifier and MediaTime must preserve encoded mdat media payloads byte-for-byte, keep exactly one still-image-time mebx track, and round-trip the exact MediaTime.",
+      "evidence_layer": [
+        "L2-Framework"
+      ],
+      "formalizability": "ALGEBRAIC_INVARIANT",
+      "sources": [
+        {
+          "layer": "L2-Framework",
+          "framework": "PhotosFormats.framework",
+          "version": "macOS 27.3",
+          "build": "26C5047e",
+          "symbol": "-[PFMetadataMovie _computeStillImageDisplayTimeDictionary]",
+          "offset": "0x1c8f7749c",
+          "method": "runtime",
+          "observation": "Confirmed single still-image-time track and exact CMTime preservation across repeated remux."
+        }
+      ],
+      "oracle": {
+        "feature": "default",
+        "parameters": {
+          "ticks": 215287,
+          "timescale": 500000
+        }
+      }
+    },
+    {
+      "id": "APPLE-SAVE-003",
+      "scope": "FRAMEWORK",
+      "requirement": "Writing a .pvt bundle via PFVideoComplement.writeToBundleAtURL:error: creates a directory package with metadata.plist, still image, and movie. Bundle creation is outside LibLivePhoto's current pair writer API.",
+      "evidence_layer": [
+        "L2-Framework"
+      ],
+      "formalizability": "RUNTIME_OR_BLACKBOX",
+      "sources": [
+        {
+          "layer": "L2-Framework",
+          "framework": "PhotosFormats.framework",
+          "version": "macOS 27.3",
+          "build": "26C5047e",
+          "symbol": "-[PFVideoComplement writeToBundleAtURL:error:]",
+          "offset": "0x1c8ff7db0",
+          "method": "disassembly",
+          "observation": "Verified bundle packaging via disassembly and live pvt-write probe."
+        }
+      ]
+    }
+  ],
+  "sdk_capabilities": [
+    {
+      "id": "APPLE-SDK-001",
+      "name": "Read and validate Apple Live Photo pairing identifiers",
+      "variants": [
+        "read MakerApple tag 0x0011 from JPEG and HEIF (inline and out-of-line ASCII)",
+        "read QuickTime moov/meta mdta com.apple.quicktime.content.identifier",
+        "validate strict pairing equality between still and movie"
+      ],
+      "classification": "CONTAINER_CORE",
+      "status": "implemented",
+      "evidence_layer": [
+        "L2-Framework"
+      ],
+      "formalizability": "EXECUTABLE_BYTE_PREDICATE",
+      "sources": [
+        {
+          "layer": "L2-Framework",
+          "framework": "PhotosFormats.framework",
+          "version": "macOS 27.3",
+          "build": "26C5047e",
+          "symbol": "-[PFVideoComplementMetadataRecord hasValidPairingIdentifier]",
+          "offset": "0x1c8ff70b0",
+          "method": "disassembly",
+          "observation": "Verified MakerApple tag 17 and mdta content identifier pairing model."
+        }
+      ],
+      "clauses": [
+        "APPLE-REC-001",
+        "APPLE-READ-002"
+      ]
+    },
+    {
+      "id": "APPLE-SDK-002",
+      "name": "Read and write exact mebx still-image-time timeline metadata",
+      "variants": [
+        "parse meta-handler mebx track and elst version 0/1 edit lists",
+        "reject wrong-handler, zero-rate, and missing-edts exact timelines",
+        "emit exact still-image-time mebx track and replace stale tracks on remux"
+      ],
+      "classification": "CONTAINER_CORE",
+      "status": "implemented",
+      "evidence_layer": [
+        "L2-Framework"
+      ],
+      "formalizability": "EXECUTABLE_BYTE_PREDICATE",
+      "sources": [
+        {
+          "layer": "L2-Framework",
+          "framework": "PhotosFormats.framework",
+          "version": "macOS 27.3",
+          "build": "26C5047e",
+          "symbol": "-[PFMetadataMovie _computeStillImageDisplayTimeDictionary]",
+          "offset": "0x1c8f7749c",
+          "method": "runtime",
+          "observation": "Verified exact CMTime resolution across 31 live probe matrix cases."
+        }
+      ],
+      "clauses": [
+        "APPLE-REC-002",
+        "APPLE-READ-001",
+        "APPLE-READ-003",
+        "APPLE-EDIT-001",
+        "APPLE-SAVE-001"
+      ]
+    },
+    {
+      "id": "APPLE-SDK-003",
+      "name": "Convert and remux Apple pairs while preserving media and HDR GainMap",
+      "variants": [
+        "preserve encoded video mdat payloads byte-for-byte",
+        "preserve UltraHDR GainMap MPF and XMP metadata on JPEG conversion",
+        "round-trip exact MediaTime across cross-format conversion"
+      ],
+      "classification": "CONTAINER_CORE",
+      "status": "implemented",
+      "evidence_layer": [
+        "L2-Framework"
+      ],
+      "formalizability": "ALGEBRAIC_INVARIANT",
+      "sources": [
+        {
+          "layer": "L2-Framework",
+          "framework": "PhotosFormats.framework",
+          "version": "macOS 27.3",
+          "build": "26C5047e",
+          "symbol": "-[PFMetadataImage hasISOGainMap]",
+          "method": "runtime",
+          "observation": "Verified GainMap retention and exact MediaTime round-trip on live macOS host."
+        }
+      ],
+      "clauses": [
+        "APPLE-EDIT-002",
+        "APPLE-SAVE-002"
+      ]
+    },
+    {
+      "id": "APPLE-SDK-004",
+      "name": "Read and write .pvt Live Photo directory bundles",
+      "variants": [
+        "resolve still and movie members by UTType inside .pvt bundle",
+        "package metadata.plist, still image, and movie into a .pvt bundle"
+      ],
+      "classification": "CONTAINER_CORE",
+      "status": "missing",
+      "evidence_layer": [
+        "L2-Framework"
+      ],
+      "formalizability": "RUNTIME_OR_BLACKBOX",
+      "sources": [
+        {
+          "layer": "L2-Framework",
+          "framework": "PhotosFormats.framework",
+          "version": "macOS 27.3",
+          "build": "26C5047e",
+          "symbol": "-[PFVideoComplement writeToBundleAtURL:error:]",
+          "offset": "0x1c8ff7db0",
+          "method": "disassembly",
+          "observation": "Directory bundle packaging is outside the current pair API."
+        }
+      ],
+      "clauses": [
+        "APPLE-READ-004",
+        "APPLE-SAVE-003"
+      ]
+    },
+    {
+      "id": "APPLE-SDK-005",
+      "name": "Photos library import validation, playback, and adjustment rendering",
+      "variants": [
+        "PHLivePhoto resource URL validation via PHValidator",
+        "Photos library authorization and asset creation",
+        "PFVideoAdjustments runtime rendering"
+      ],
+      "classification": "PLATFORM_RUNTIME",
+      "status": "out_of_scope",
+      "evidence_layer": [
+        "L2-Framework"
+      ],
+      "formalizability": "RUNTIME_OR_BLACKBOX",
+      "sources": [
+        {
+          "layer": "L2-Framework",
+          "framework": "Photos.framework",
+          "version": "macOS 27.3",
+          "build": "26C5047e",
+          "symbol": "+[PHLivePhoto _validateFileURLs:validationOptions:videoComplementMetadata:outError:]",
+          "offset": "0x1b3d900bc",
+          "method": "runtime",
+          "observation": "Depends on Photos runtime authorization and library database."
+        }
+      ],
+      "clauses": [
+        "APPLE-REC-003"
+      ]
+    }
+  ]
+}

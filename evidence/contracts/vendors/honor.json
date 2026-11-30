@@ -1,0 +1,398 @@
+{
+  "schema_version": 1,
+  "vendor": "honor",
+  "recognize": [
+    {
+      "id": "HONOR-REC-001",
+      "scope": "GALLERY",
+      "requirement": "The OEM Gallery recognition formula and rejection paths are UNKNOWN.",
+      "evidence_layer": [
+        "UNKNOWN"
+      ],
+      "formalizability": "UNKNOWN",
+      "sources": []
+    },
+    {
+      "id": "HONOR-REC-002",
+      "scope": "SDK",
+      "requirement": "The raw probe accepts a file of at least 60 bytes when the trimmed last 20 bytes start with LIVE_. It does not validate the decimal length at this step. The library must still validate the JPEG and movie before demux.",
+      "evidence_layer": [
+        "L1-SDK"
+      ],
+      "formalizability": "EXECUTABLE_BYTE_PREDICATE",
+      "sources": [
+        {
+          "layer": "L1-SDK"
+        }
+      ],
+      "oracle": {
+        "feature": "default",
+        "parameters": {
+          "minimum_length": 60,
+          "last_field_width": 20,
+          "prefix": "LIVE_"
+        }
+      }
+    },
+    {
+      "id": "HONOR-REC-003",
+      "scope": "SDK",
+      "requirement": "The dispatcher attempts the raw trailer first. Its Android directory path depends on a platform switch.",
+      "evidence_layer": [
+        "L1-SDK"
+      ],
+      "formalizability": "RUNTIME_OR_BLACKBOX",
+      "sources": [
+        {
+          "layer": "L1-SDK"
+        }
+      ]
+    }
+  ],
+  "read": [
+    {
+      "id": "HONOR-READ-001",
+      "scope": "SDK",
+      "requirement": "For the supported version-2 JPEG trailer, the last 60 bytes are three 20-byte fields. The last field starts with LIVE_ and gives the movie length plus 20. Its first field has the version and frame number. Reject invalid or out-of-file intervals.",
+      "evidence_layer": [
+        "L1-SDK"
+      ],
+      "formalizability": "EXECUTABLE_BYTE_PREDICATE",
+      "sources": [
+        {
+          "layer": "L1-SDK"
+        }
+      ],
+      "oracle": {
+        "feature": "default",
+        "parameters": {
+          "field_width": 20,
+          "trailer_bytes": 60,
+          "length_bias": 20,
+          "prefix": "LIVE_",
+          "play_fields": "0:500"
+        }
+      }
+    },
+    {
+      "id": "HONOR-READ-002",
+      "scope": "SDK",
+      "requirement": "The Android-directory path selects the embedded video and the exact cover time in microseconds.",
+      "evidence_layer": [
+        "L1-SDK"
+      ],
+      "formalizability": "EXECUTABLE_BYTE_PREDICATE",
+      "sources": [
+        {
+          "layer": "L1-SDK"
+        }
+      ],
+      "oracle": {
+        "feature": "default",
+        "parameters": {
+          "timestamp_us": 621000
+        }
+      }
+    },
+    {
+      "id": "HONOR-READ-003",
+      "scope": "SDK",
+      "requirement": "Frame-index retrieval, rotation-aware frame selection and media conversion rely on the platform or codec runtime.",
+      "evidence_layer": [
+        "L1-SDK"
+      ],
+      "formalizability": "RUNTIME_OR_BLACKBOX",
+      "sources": [
+        {
+          "layer": "L1-SDK"
+        }
+      ]
+    },
+    {
+      "id": "HONOR-READ-004",
+      "scope": "SDK",
+      "requirement": "An exact mapping from the private trailer timing and frame fields to the library presentation timestamp is UNKNOWN.",
+      "evidence_layer": [
+        "UNKNOWN"
+      ],
+      "formalizability": "UNKNOWN",
+      "sources": []
+    }
+  ],
+  "edit": [
+    {
+      "id": "HONOR-EDIT-001",
+      "scope": "LIBRARY",
+      "requirement": "Keep the Honor microsecond trim fields in a same-movie rewrite. When supplied with a replacement movie, discard the earlier trim fields and emit the new directory.",
+      "evidence_layer": [
+        "L1-SDK"
+      ],
+      "formalizability": "EXECUTABLE_BYTE_PREDICATE",
+      "sources": [
+        {
+          "layer": "L1-SDK"
+        }
+      ],
+      "oracle": {
+        "feature": "default",
+        "parameters": {
+          "trim_start": "MotionPhotoVideoTrimStartUs",
+          "trim_end": "MotionPhotoVideoTrimEndUs"
+        }
+      }
+    },
+    {
+      "id": "HONOR-EDIT-002",
+      "scope": "LIBRARY",
+      "requirement": "The still, movie and trailer byte ranges must remain disjoint. PreserveSource keeps the complete bytes. Android conversion requires an explicit trailer policy and can retain the trailer in a sidecar.",
+      "evidence_layer": [
+        "L1-SDK"
+      ],
+      "formalizability": "ALGEBRAIC_INVARIANT",
+      "sources": [
+        {
+          "layer": "L1-SDK"
+        }
+      ],
+      "oracle": {
+        "feature": "default",
+        "parameters": {
+          "field_width": 20,
+          "trailer_bytes": 60,
+          "length_bias": 20,
+          "prefix": "LIVE_",
+          "play_fields": "0:500"
+        }
+      }
+    },
+    {
+      "id": "HONOR-EDIT-009",
+      "scope": "GALLERY",
+      "requirement": "The OEM Gallery edit, cover selection and trim behavior are UNKNOWN.",
+      "evidence_layer": [
+        "UNKNOWN"
+      ],
+      "formalizability": "UNKNOWN",
+      "sources": []
+    }
+  ],
+  "save": [
+    {
+      "id": "HONOR-SAVE-001",
+      "scope": "LIBRARY",
+      "requirement": "The versioned input relation is LIVE_ length minus 20 equals the movie length. Standard conversion of this input is repeatable and retains the movie byte range.",
+      "evidence_layer": [
+        "L1-SDK"
+      ],
+      "formalizability": "ALGEBRAIC_INVARIANT",
+      "sources": [
+        {
+          "layer": "L1-SDK"
+        }
+      ],
+      "oracle": {
+        "feature": "default",
+        "parameters": {
+          "field_width": 20,
+          "trailer_bytes": 60,
+          "length_bias": 20,
+          "prefix": "LIVE_",
+          "play_fields": "0:500"
+        }
+      }
+    },
+    {
+      "id": "HONOR-SAVE-002",
+      "scope": "SDK",
+      "requirement": "A complete private trailer write profile and the producer meaning of all playback and timing fields are UNKNOWN. The library can keep existing trailer bytes.",
+      "evidence_layer": [
+        "UNKNOWN"
+      ],
+      "formalizability": "UNKNOWN",
+      "sources": []
+    },
+    {
+      "id": "HONOR-SAVE-009",
+      "scope": "GALLERY",
+      "requirement": "The OEM Gallery save, reimport and export requirements are UNKNOWN.",
+      "evidence_layer": [
+        "UNKNOWN"
+      ],
+      "formalizability": "UNKNOWN",
+      "sources": []
+    }
+  ],
+  "sdk_capabilities": [
+    {
+      "id": "HONOR-SDK-001",
+      "name": "Probe and demultiplex a legacy Live Photo",
+      "variants": [
+        "probe a URI, path or stream for a trailer",
+        "decode versioned or unversioned byte ranges",
+        "extract embedded still or video to a stream or file",
+        "read frame and playback fields or data-model properties"
+      ],
+      "classification": "CONTAINER_CORE",
+      "status": "partial",
+      "evidence_layer": [
+        "L1-SDK"
+      ],
+      "formalizability": "EXECUTABLE_BYTE_PREDICATE",
+      "sources": [
+        {
+          "layer": "L1-SDK"
+        }
+      ],
+      "clauses": [
+        "HONOR-REC-002",
+        "HONOR-READ-001",
+        "HONOR-EDIT-002"
+      ]
+    },
+    {
+      "id": "HONOR-SDK-002",
+      "name": "Probe and demultiplex an Android-directory Live Photo",
+      "variants": [
+        "probe JPEG XMP for MotionPhoto",
+        "decode a motion directory or extract streams",
+        "read cover time, MIME and byte length",
+        "read JPEG MPF entries and presentation metadata"
+      ],
+      "classification": "CONTAINER_CORE",
+      "status": "implemented",
+      "evidence_layer": [
+        "L1-SDK"
+      ],
+      "formalizability": "EXECUTABLE_BYTE_PREDICATE",
+      "sources": [
+        {
+          "layer": "L1-SDK"
+        }
+      ],
+      "clauses": [
+        "HONOR-READ-002"
+      ]
+    },
+    {
+      "id": "HONOR-SDK-003",
+      "name": "Edit JPEG sections, XMP and MPF",
+      "variants": [
+        "parse and update XMP",
+        "read, replace or relocate MPF sections",
+        "update primary-image size",
+        "strip past motion data or create a normal JPEG"
+      ],
+      "classification": "CONTAINER_CORE",
+      "status": "partial",
+      "evidence_layer": [
+        "L1-SDK"
+      ],
+      "formalizability": "EXECUTABLE_BYTE_PREDICATE",
+      "sources": [
+        {
+          "layer": "L1-SDK"
+        }
+      ],
+      "clauses": [
+        "HONOR-READ-002",
+        "HONOR-EDIT-001",
+        "HONOR-EDIT-002"
+      ]
+    },
+    {
+      "id": "HONOR-SDK-004",
+      "name": "Create or serialize a legacy Live Photo",
+      "variants": [
+        "write the 60-byte versioned trailer",
+        "write the frame index and playback fields",
+        "dispatch through the high-level encoder"
+      ],
+      "classification": "CONTAINER_CORE",
+      "status": "blocked_by_unknown",
+      "evidence_layer": [
+        "L1-SDK",
+        "UNKNOWN"
+      ],
+      "formalizability": "UNKNOWN",
+      "sources": [
+        {
+          "layer": "L1-SDK"
+        }
+      ],
+      "clauses": [
+        "HONOR-SAVE-001",
+        "HONOR-SAVE-002"
+      ]
+    },
+    {
+      "id": "HONOR-SDK-005",
+      "name": "Create or serialize an Android-directory Live Photo",
+      "variants": [
+        "write JPEG, XMP and video to file or stream",
+        "write or update MPF",
+        "strip legacy trailer during conversion"
+      ],
+      "classification": "CONTAINER_CORE",
+      "status": "partial",
+      "evidence_layer": [
+        "L1-SDK"
+      ],
+      "formalizability": "EXECUTABLE_BYTE_PREDICATE",
+      "sources": [
+        {
+          "layer": "L1-SDK"
+        }
+      ],
+      "clauses": [
+        "HONOR-EDIT-001",
+        "HONOR-SAVE-001"
+      ]
+    },
+    {
+      "id": "HONOR-SDK-006",
+      "name": "Operate the device and intermediate files",
+      "variants": [
+        "check playback support and choose reader",
+        "open URI and file streams",
+        "close resources or remove temporary files"
+      ],
+      "classification": "PLATFORM_RUNTIME",
+      "status": "out_of_scope",
+      "evidence_layer": [
+        "L1-SDK"
+      ],
+      "formalizability": "RUNTIME_OR_BLACKBOX",
+      "sources": [
+        {
+          "layer": "L1-SDK"
+        }
+      ],
+      "clauses": [
+        "HONOR-READ-003"
+      ]
+    },
+    {
+      "id": "HONOR-SDK-007",
+      "name": "Decode or transform images and media",
+      "variants": [
+        "get media timing and map frame indexes",
+        "apply image or video rotation",
+        "convert HEIF to JPEG or decode a frame"
+      ],
+      "classification": "CODEC_OR_TRANSCODE",
+      "status": "out_of_scope",
+      "evidence_layer": [
+        "L1-SDK"
+      ],
+      "formalizability": "RUNTIME_OR_BLACKBOX",
+      "sources": [
+        {
+          "layer": "L1-SDK"
+        }
+      ],
+      "clauses": [
+        "HONOR-READ-003"
+      ]
+    }
+  ]
+}

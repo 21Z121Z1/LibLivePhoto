@@ -20,6 +20,10 @@ type Result<T> = std::result::Result<T, Error>;
 const MAGIC: &[u8] = &[
     0x1b, 0x2a, 0x39, 0x48, 0x57, 0x66, 0x75, 0x84, 0x93, 0xa2, 0xb3,
 ];
+const BEST_MOMENT_MAGIC: &[u8] = &[
+    0x1b, 0x2a, 0x39, 0x48, 0x57, 0x66, 0x75, 0x84, 0x93, 0xa2, 0xb1,
+];
+const BEST_MOMENT_LEN: usize = 31;
 const MARKER: &[u8] = b"cameralbum!";
 const STREAM_DATA_MAGIC: &[u8] = b"streamdata";
 const STREAM_INFO_MAGIC: &[u8] = b"streaminfo";
@@ -49,6 +53,21 @@ pub const DEFAULT_MEDIA_KIT_VERSION: &str = "1.0.0.9";
 
 fn invalid(s: &str) -> Error {
     Error::InvalidContract(s.into())
+}
+
+fn before_best_moment(data: &[u8]) -> &[u8] {
+    let Some(start) = data.len().checked_sub(BEST_MOMENT_LEN) else {
+        return data;
+    };
+    let suffix = &data[start..];
+    if suffix[4..8] == (BEST_MOMENT_LEN as u32).to_be_bytes()
+        && suffix[16..20] == [255; 4]
+        && suffix.ends_with(BEST_MOMENT_MAGIC)
+    {
+        &data[..start]
+    } else {
+        data
+    }
 }
 
 /// Convert vivo `com.android.camera.imageTime` frame index to milliseconds using
@@ -90,9 +109,10 @@ pub struct VivoFooter {
 
 impl VivoFooter {
     /// Parse a vivo `MediaExtendInfo` livephoto footer from the end of a file or box payload.
-    /// Accepts both standard 47-byte tails and 59-byte refocus/portrait tails with any non-zero
-    /// `refocus_algo_source` byte, as well as legacy tail-only files without a JSON block.
+    /// Accepts 47-byte and 59-byte pairing tails, with or without a JSON block.
+    /// A 31-byte Gallery best-moment suffix can follow the pairing tail.
     pub fn parse(data: &[u8]) -> Result<Self> {
+        let data = before_best_moment(data);
         if !data.ends_with(MAGIC) || data.len() < 47 {
             return Err(invalid("vivo footer magic absent"));
         }
@@ -393,7 +413,7 @@ fn extract_extend_data(
     data: &[u8],
     box_format_hint: bool,
 ) -> Result<(Option<VivoFooter>, Vec<VivoExtendStreamEntry>, usize)> {
-    if data.ends_with(MAGIC) {
+    if before_best_moment(data).ends_with(MAGIC) {
         let footer = VivoFooter::parse(data)?;
         let box_format = box_format_hint || footer.prefix == b"vivoMediaExtInfovivo";
         let ext_start = footer_region_start(data, &footer, box_format);
@@ -417,7 +437,7 @@ pub fn still_media_end(still: &[u8]) -> Result<usize> {
 
 /// Extract the original cover JPEG backup (`key = 65537`) from a vivo Live Photo MP4, if present.
 pub fn extract_original_cover(movie: &[u8]) -> Result<Option<Vec<u8>>> {
-    if !movie.ends_with(MAGIC) {
+    if !before_best_moment(movie).ends_with(MAGIC) {
         return Ok(None);
     }
     let footer = VivoFooter::parse(movie)?;
@@ -432,7 +452,7 @@ pub fn extract_original_cover(movie: &[u8]) -> Result<Option<Vec<u8>>> {
 
 /// Extract the vivo private HDR Gain Map (`key = 196609`) from a vivo JPEG/HEIF still, if present.
 pub fn extract_hdr_gain_map(still: &[u8]) -> Result<Option<Vec<u8>>> {
-    if !still.ends_with(MAGIC) {
+    if !before_best_moment(still).ends_with(MAGIC) {
         return Ok(None);
     }
     let footer = VivoFooter::parse(still)?;
@@ -449,7 +469,7 @@ pub fn extract_hdr_gain_map(still: &[u8]) -> Result<Option<Vec<u8>>> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum VivoCoverTimeSource {
-    /// `com.vivo.gallery.livePhoto.iosVersion` present; `com.vivo.gallery` 11.0.6.9 sets cover time to 0 ms.
+    /// `com.vivo.gallery.livePhoto.iosVersion` present. The Gallery 11.0.6.9 playback helper uses 0 ms.
     IosVersionZero,
     /// `com.vivo.gallery.livePhoto.newCoverTime` (milliseconds).
     NewCoverTimeMs,
@@ -669,13 +689,21 @@ pub struct ExperimentalVivoPair {
 }
 
 fn prepare_movie_for_append(original: &[u8]) -> Result<Vec<u8>> {
-    let mut movie = original.to_vec();
     let boxes = parse_boxes(original, 0..original.len()).map_err(|_| Error::InvalidResource)?;
-    for b in &boxes {
+    let is_vivo_metadata = |b: &liblivephoto_format::isobmff::BoxHeader| {
         let payload = &original[b.data_start..b.data_end];
-        if b.kind.as_bytes() == b"uuid"
+        b.kind.as_bytes() == b"uuid"
             && (payload.starts_with(BOX_UUID_EXT_STREAM) || payload.starts_with(BOX_UUID_EXT_INFO))
-        {
+    };
+    // Drop superseded tail boxes. Keep the offsets of any following boxes when
+    // vivo metadata occurs inside the movie instead.
+    let last = boxes
+        .iter()
+        .rposition(|b| !is_vivo_metadata(b))
+        .ok_or(Error::InvalidResource)?;
+    let mut movie = original[..boxes[last].data_end].to_vec();
+    for b in &boxes[..=last] {
+        if is_vivo_metadata(b) {
             movie[b.box_start + 4..b.box_start + 8].copy_from_slice(b"free");
         }
         // A size-zero last box would absorb appended boxes. Materialize its size.
@@ -801,6 +829,7 @@ pub fn write_vivo_pair_minimal(
     let clean_still = crate::jpeg_write::write_xmp(
         &raw_still[..body_end],
         "<rdf:Description xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\" xmlns:Camera=\"http://ns.google.com/photos/1.0/camera/\" Camera:MotionPhoto=\"0\"/>",
+        false,
     )?;
     let mut still = clean_still.clone();
     still.extend_from_slice(&still_footer.encode()?);
@@ -909,11 +938,11 @@ pub fn write_vivo_pair(
 
     let raw_still = photo.still_bytes()?;
     let original = photo.motion_video_bytes()?;
-    let source_still_footer = raw_still
+    let source_still_footer = before_best_moment(raw_still)
         .ends_with(MAGIC)
         .then(|| VivoFooter::parse(raw_still))
         .transpose()?;
-    let source_movie_footer = original
+    let source_movie_footer = before_best_moment(original)
         .ends_with(MAGIC)
         .then(|| VivoFooter::parse(original))
         .transpose()?;
@@ -944,6 +973,7 @@ pub fn write_vivo_pair(
     let mut still = crate::jpeg_write::write_xmp(
         &raw_still[..body_end],
         "<rdf:Description xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\" xmlns:Camera=\"http://ns.google.com/photos/1.0/camera/\" Camera:MotionPhoto=\"0\"/>",
+        false,
     )?;
     still.extend_from_slice(&rewrite(
         &profile.still_footer,
@@ -1089,7 +1119,7 @@ fn merge_extend_streams(
 /// Write a vivo-profile single-file Android Motion Photo 1.0 JPEG.
 ///
 /// Mirrors `com.vivo.gallery` 11.0.6.9 (`a80/a.java`, `a80/c.java`, `yu/a.java:a()`, `z60/n.java:c()`):
-/// - Strips any trailing vivo trailer from the still JPEG so it ends cleanly at `FF D9`;
+/// - Strips the vivo trailer and keeps still resources such as an appended GainMap;
 /// - Optionally migrates JPEG/MP4 `MediaExtendStream` (e.g. `196609` HDR Gain Map) and
 ///   `MediaExtendInfo` into the embedded MP4's `uuid("vivoMediaEStream")` + `uuid("vivoMediaExtInfo")`;
 /// - Writes standard `Camera:MotionPhoto="1"`, `MotionPhotoVersion="1"`,
@@ -1106,9 +1136,15 @@ pub fn write_vivo_single_file(
     if photo.still().mime != "image/jpeg" {
         return Err(invalid("vivo single-file writer requires a JPEG still"));
     }
-    let raw_still = photo.still_bytes()?;
+    // Remove the previous embedded movie before reading still extension data.
+    let (raw_still, items) = crate::jpeg_write::prepare_motion_still(photo.still_bytes()?)?;
     let original_movie = photo.motion_video_bytes()?;
     let (still_footer, still_streams, body_end) = extract_extend_data(raw_still, false)?;
+    let (raw_still, items) = if body_end < raw_still.len() {
+        crate::jpeg_write::prepare_motion_still(&raw_still[..body_end])?
+    } else {
+        (raw_still, items)
+    };
     let (movie_footer, movie_streams, _) = extract_extend_data(original_movie, true)?;
 
     let adjustment = photo
@@ -1175,31 +1211,6 @@ pub fn write_vivo_single_file(
         return Err(Error::InvalidResource);
     }
 
-    let items = photo
-        .asset()
-        .auxiliary
-        .iter()
-        .filter(|r| {
-            r.parent == Some(photo.still().id)
-                && r.provenance.evidence == "XMP Container:Directory item"
-        })
-        .map(|r| {
-            let shared = r
-                .relationship
-                .as_ref()
-                .is_some_and(|rel| rel.kind == crate::RelationshipKind::SharedData);
-            (
-                r.mime.clone(),
-                r.vendor_role.clone().unwrap_or_else(|| "Unknown".into()),
-                if shared {
-                    0
-                } else {
-                    r.extents.iter().map(|e| e.length()).sum()
-                },
-            )
-        })
-        .collect::<Vec<_>>();
-
     let vivo_xmp = crate::VivoXmpMetadata {
         motion_photo_version: options.motion_photo_version,
         motion_photo_source: options.motion_photo_source,
@@ -1213,8 +1224,12 @@ pub fn write_vivo_single_file(
         &items,
         Some(&vivo_xmp),
     )?;
-    let still = crate::jpeg_write::write_xmp(&raw_still[..body_end], &description)?;
-    if crate::jpeg_write::encoded_payload(&raw_still[..body_end])?
+    let still = crate::jpeg_write::write_xmp(
+        raw_still,
+        &description,
+        photo.asset().layout == crate::PhysicalLayout::PairedFiles,
+    )?;
+    if crate::jpeg_write::encoded_payload(raw_still)?
         != crate::jpeg_write::encoded_payload(&still)?
     {
         return Err(Error::InvalidStill);

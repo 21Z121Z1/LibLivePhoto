@@ -1,0 +1,262 @@
+{
+  "schema_version": 1,
+  "vendor": "huawei",
+  "recognize": [
+    {
+      "id": "HUAWEI-REC-001",
+      "scope": "GALLERY",
+      "requirement": "The OEM Gallery recognition formula and rejection paths are UNKNOWN.",
+      "evidence_layer": [
+        "UNKNOWN"
+      ],
+      "formalizability": "UNKNOWN",
+      "sources": []
+    },
+    {
+      "id": "HUAWEI-REC-002",
+      "scope": "SDK",
+      "requirement": "The public recognition method delegates to the device CameraKit implementation. The legacy fallback has a separate byte read rule.",
+      "evidence_layer": [
+        "L1-SDK"
+      ],
+      "formalizability": "RUNTIME_OR_BLACKBOX",
+      "sources": [
+        {
+          "layer": "L1-SDK"
+        }
+      ]
+    }
+  ],
+  "read": [
+    {
+      "id": "HUAWEI-READ-001",
+      "scope": "SDK",
+      "requirement": "For the legacy JPEG fallback, two 20-byte fields follow the movie. LIVE_ is the first part of the last field, and the decimal number is the movie length. The selected movie starts at file length minus 40 minus that length.",
+      "evidence_layer": [
+        "L1-SDK"
+      ],
+      "formalizability": "EXECUTABLE_BYTE_PREDICATE",
+      "sources": [
+        {
+          "layer": "L1-SDK"
+        }
+      ],
+      "oracle": {
+        "feature": "default",
+        "parameters": {
+          "field_width": 20,
+          "trailer_bytes": 40,
+          "length_bias": 0,
+          "prefix": "LIVE_",
+          "play_fields": "0:500"
+        }
+      }
+    },
+    {
+      "id": "HUAWEI-READ-002",
+      "scope": "SDK",
+      "requirement": "CameraKit-backed recognition and image, movie and cover-position queries delegate to a device implementation. The wrapper also checks runtime availability.",
+      "evidence_layer": [
+        "L1-SDK"
+      ],
+      "formalizability": "RUNTIME_OR_BLACKBOX",
+      "sources": [
+        {
+          "layer": "L1-SDK"
+        }
+      ]
+    },
+    {
+      "id": "HUAWEI-READ-003",
+      "scope": "SDK",
+      "requirement": "The device implementation byte offsets, frame mapping and variants beyond the verified JPEG fallback are UNKNOWN.",
+      "evidence_layer": [
+        "L1-SDK",
+        "UNKNOWN"
+      ],
+      "formalizability": "UNKNOWN",
+      "sources": [
+        {
+          "layer": "L1-SDK"
+        }
+      ]
+    }
+  ],
+  "edit": [
+    {
+      "id": "HUAWEI-EDIT-001",
+      "scope": "LIBRARY",
+      "requirement": "PreserveSource must reproduce the input, including the 40-byte trailer. Converted JPEG output must keep the movie and require an explicit sidecar or drop policy for the trailer.",
+      "evidence_layer": [
+        "L1-SDK"
+      ],
+      "formalizability": "ALGEBRAIC_INVARIANT",
+      "sources": [
+        {
+          "layer": "L1-SDK"
+        }
+      ],
+      "oracle": {
+        "feature": "default",
+        "parameters": {
+          "field_width": 20,
+          "trailer_bytes": 40,
+          "length_bias": 0,
+          "prefix": "LIVE_",
+          "play_fields": "0:500"
+        }
+      }
+    },
+    {
+      "id": "HUAWEI-EDIT-009",
+      "scope": "GALLERY",
+      "requirement": "The OEM Gallery edit, cover selection and trim behavior are UNKNOWN.",
+      "evidence_layer": [
+        "UNKNOWN"
+      ],
+      "formalizability": "UNKNOWN",
+      "sources": []
+    }
+  ],
+  "save": [
+    {
+      "id": "HUAWEI-SAVE-001",
+      "scope": "SDK",
+      "requirement": "Saving through the public wrapper delegates to the device CameraKit implementation and uses runtime support checks.",
+      "evidence_layer": [
+        "L1-SDK"
+      ],
+      "formalizability": "RUNTIME_OR_BLACKBOX",
+      "sources": [
+        {
+          "layer": "L1-SDK"
+        }
+      ]
+    },
+    {
+      "id": "HUAWEI-SAVE-002",
+      "scope": "SDK",
+      "requirement": "The exact native serialized layout and metadata written by CameraKit are UNKNOWN.",
+      "evidence_layer": [
+        "L1-SDK",
+        "UNKNOWN"
+      ],
+      "formalizability": "UNKNOWN",
+      "sources": [
+        {
+          "layer": "L1-SDK"
+        }
+      ]
+    },
+    {
+      "id": "HUAWEI-SAVE-009",
+      "scope": "GALLERY",
+      "requirement": "The OEM Gallery save, reimport and export requirements are UNKNOWN.",
+      "evidence_layer": [
+        "UNKNOWN"
+      ],
+      "formalizability": "UNKNOWN",
+      "sources": []
+    }
+  ],
+  "sdk_capabilities": [
+    {
+      "id": "HUAWEI-SDK-001",
+      "name": "Recognize and demultiplex the legacy JPEG fallback",
+      "variants": [
+        "check LIVE_ footer",
+        "extract JPEG or encoded video",
+        "return the movie range or stream bytes"
+      ],
+      "classification": "CONTAINER_CORE",
+      "status": "implemented",
+      "evidence_layer": [
+        "L1-SDK"
+      ],
+      "formalizability": "EXECUTABLE_BYTE_PREDICATE",
+      "sources": [
+        {
+          "layer": "L1-SDK"
+        }
+      ],
+      "clauses": [
+        "HUAWEI-READ-001",
+        "HUAWEI-EDIT-001"
+      ]
+    },
+    {
+      "id": "HUAWEI-SDK-002",
+      "name": "Return CameraKit container metadata and resources",
+      "variants": [
+        "get image and video bytes",
+        "get image and video positions or lengths",
+        "get cover position",
+        "save an individual component by offset",
+        "release the delegated model"
+      ],
+      "classification": "CONTAINER_CORE",
+      "status": "blocked_by_unknown",
+      "evidence_layer": [
+        "L1-SDK",
+        "UNKNOWN"
+      ],
+      "formalizability": "UNKNOWN",
+      "sources": [
+        {
+          "layer": "L1-SDK"
+        }
+      ],
+      "clauses": [
+        "HUAWEI-READ-002",
+        "HUAWEI-READ-003"
+      ]
+    },
+    {
+      "id": "HUAWEI-SDK-003",
+      "name": "Create a native motion file",
+      "variants": [
+        "save a JPEG and movie to a supplied output stream"
+      ],
+      "classification": "CONTAINER_CORE",
+      "status": "blocked_by_unknown",
+      "evidence_layer": [
+        "L1-SDK",
+        "UNKNOWN"
+      ],
+      "formalizability": "UNKNOWN",
+      "sources": [
+        {
+          "layer": "L1-SDK"
+        }
+      ],
+      "clauses": [
+        "HUAWEI-SAVE-001",
+        "HUAWEI-SAVE-002"
+      ]
+    },
+    {
+      "id": "HUAWEI-SDK-004",
+      "name": "Check and dispatch to CameraKit",
+      "variants": [
+        "check device support or installed interface",
+        "delegate path recognition and the caller option",
+        "load the native implementation"
+      ],
+      "classification": "PLATFORM_RUNTIME",
+      "status": "out_of_scope",
+      "evidence_layer": [
+        "L1-SDK"
+      ],
+      "formalizability": "RUNTIME_OR_BLACKBOX",
+      "sources": [
+        {
+          "layer": "L1-SDK"
+        }
+      ],
+      "clauses": [
+        "HUAWEI-READ-002",
+        "HUAWEI-SAVE-001"
+      ]
+    }
+  ]
+}

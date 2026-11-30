@@ -456,3 +456,56 @@ fn near_capacity_vendor_exif_survives_in_explicit_sidecar_with_raw_orientation()
         .unwrap()
         .equivalent(photo.presentation_time().unwrap()));
 }
+
+#[test]
+fn android_jpeg_replaces_stale_motion_and_uses_actual_padding() {
+    let old_movie = common::movie(1000, 1);
+    let time = MediaTime::new(900_000, 1_000_000);
+    let xmp = common::xmp(old_movie.len(), 500_000, "")
+        .replace(
+            r#"Vendor:opaque="retain &amp; verify""#,
+            r#"Vendor:opaque='retain "quotes" &amp; verify'"#,
+        )
+        .replace(
+            "Camera:MotionPhoto=\"1\"",
+            concat!(
+                "xmlns:mz=\"http://com.meizu.media/camera/2.0\" mz:LiveCover=\"500\" ",
+                "mz:LiveCrop=\"0_1000\" Camera:MicroVideo=\"1\" Camera:MicroVideoOffset=\"100\" ",
+                "Camera:MotionPhotoVideoTrimStartUs=\"10000\" Camera:MotionPhoto=\"1\"",
+            ),
+        )
+        .replace(
+            "Item:Length=\"0\"/>",
+            "Item:Length=\"0\" Item:Padding=\"8\"/>",
+        );
+    let still = [common::jpeg(&xmp), old_movie].concat();
+    let new_movie = common::movie(2000, 1);
+    let photo = MotionPhoto::parse(
+        Input::Parts {
+            still: &still,
+            movie: &new_movie,
+            presentation: time,
+        },
+        ParseOptions::strict(),
+    )
+    .unwrap();
+    let write = |p: &MotionPhoto| {
+        p.plan(TargetProfile::AndroidJpeg, WritePolicy::default())
+            .execute()
+            .unwrap()
+    };
+    let first = write(&photo);
+    let bytes = &first.files[0].bytes;
+    let parsed = MotionPhoto::parse(Input::SingleFile(bytes), ParseOptions::strict()).unwrap();
+    assert_eq!(parsed.motion_video_bytes().unwrap(), new_movie);
+    assert_eq!(parsed.presentation_time(), time);
+    assert!(parsed.still_bytes().unwrap().ends_with(&[255, 217]));
+    let metadata = String::from_utf8_lossy(parsed.still_bytes().unwrap());
+    assert!(metadata.contains("Item:Padding=\"0\""));
+    assert!(metadata.contains(r#"Vendor:opaque="retain &quot;quotes&quot; &amp; verify""#));
+    assert!(!metadata.contains("MicroVideo"));
+    assert!(!metadata.contains("mz:LiveCover"));
+    assert!(!metadata.contains("mz:LiveCrop"));
+    assert!(!metadata.contains("MotionPhotoVideoTrimStartUs"));
+    assert_eq!(write(&parsed).files[0].bytes, *bytes);
+}

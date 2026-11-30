@@ -175,7 +175,7 @@ pub(crate) fn items(data: &[u8], start_id: usize) -> Result<Vec<Resource>> {
 
 pub(crate) fn replace_xmp(data: &[u8], description: &str) -> Result<Vec<u8>> {
     let packet=match read_xmp(data)? {
-        Some(old)=>crate::jpeg_write::rewrite_packet(&old,description)?,
+        Some(old)=>crate::jpeg_write::rewrite_packet(&old,description,false)?,
         None=>format!("<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">{description}</rdf:RDF></x:xmpmeta>").into_bytes(),
     };
     replace_metadata(data, &packet, false)

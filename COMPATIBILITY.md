@@ -49,8 +49,12 @@ The following limits apply before an OEM acceptance claim is possible.
 | Apple HEIF pair | Android HEIF | HEIF writer; exact default or explicitly bounded microsecond quantization | Unverified |
 | Parsed JPEG with no known presentation time | Samsung JPEG SEF | Bounded SEF direct-record writer and contract tests | Unverified |
 | Any implemented reader | Original source | Complete source byte comparisons | Does not establish cross-vendor recognition |
-| Explicit JPEG/movie parts + matching vivo reference profile | Experimental vivo dual pair | Synthetic footer/payload tests; copied reference stream metadata; explicit frame index | Unverified |
-| Apple or another vendor | ColorOS private, HyperOS private | Dedicated private writers are not implemented | Unverified |
+| Explicit JPEG/movie parts + matching vivo reference profile | Experimental vivo dual pair | Synthetic footer/payload tests. The reader accepts the 31-byte Gallery suffix. The profile writer can copy reference stream metadata. | Unverified |
+| JPEG still and MP4 or QuickTime movie | Experimental OPlus JPEG | Synthetic marker-order, MPF and repeat-write tests. L3-Fixture comparisons of encoded media | L4-Device. Prior SDR and Ultra HDR files played in the ColorOS editor. Revised output and album import are UNKNOWN |
+| JPEG still and movie or vivo JPEG Motion Photo | Experimental vivo single-file JPEG | Synthetic stream and Tag 700 tests. L3-Fixture repeat-write comparisons | L2-Gallery. 11.0.6.9 has a JPEG consumer path. Generated-file import is UNKNOWN |
+| Xiaomi Ultra HDR JPEG through experimental OPlus JPEG | Experimental vivo single-file JPEG | L3-Fixture. GainMap bytes, MPF ranges, exact cover time and encoded movie comparisons. Repeat-write comparison | UNKNOWN |
+| JPEG still and movie | Standard Android JPEG for Xiaomi, Honor, Meizu and ZTE | Strict round-trip tests. L3-Fixture Xiaomi GainMap, movie and cover-time comparisons | Xiaomi has L2-Gallery paths for 4.3.1.15 and 5.4.3.12. Honor, Meizu and ZTE are UNKNOWN |
+| Bounded Honor or Huawei `LIVE_` trailer | Standard Android JPEG or source copy | Synthetic exact extraction and sidecar tests. Source copy retains the trailer | UNKNOWN |
 
 An Apple time such as 1/3 second cannot be expressed exactly in Android integer
 microseconds. The default Android plan blocks it even when sidecars or explicit drops
@@ -59,6 +63,22 @@ are allowed. `TimePolicy::NearestMicrosecond { max_error_nanoseconds: 334 }` per
 A 333 ns limit still blocks it. Reports use `PresentationQuantized`, not
 `ExactPresentationEqual`, for that change. A still-container change blocks until
 the caller supplies transcoded input. No codec or HDR conversion runs here.
+
+The older Xiaomi Gallery probe `XmpHelper.isGoogleMotionPhoto` reads a
+nonnegative signed 32-bit microsecond timestamp. Supply a known timestamp in
+this range when this probe is necessary. The Android writer can also encode
+an unknown timestamp. The other Xiaomi paths have separate static checks.
+
+A standard JPEG replacement uses the declared directory and the measured still
+boundary. It removes a complete old movie at that boundary. It retains the
+still-owned GainMap and updates MPF references. A private Honor or Huawei
+trailer can remain in source copy output or in a sidecar. The trailer frame
+number and playback fields have no verified mapping to an exact timestamp.
+
+The `experimental-vendors` feature enables OPlus and vivo profile writers.
+ColorOS album recognition depends on a separate system path. Gallery import is
+UNKNOWN for both vivo writer profiles and for Honor, Huawei, Meizu and ZTE.
+See the versioned evidence in [Format support](FORMAT_SUPPORT.md).
 
 The Android directory declares the supported movie container's MIME type from its
 `ftyp` major brand. A `qt  ` movie uses `video/quicktime`; the MP4 profile uses

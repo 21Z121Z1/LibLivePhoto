@@ -7,11 +7,20 @@ repository.workspace = true
 rust-version.workspace = true
 description = "Portable resource-based Live Photo and Motion Photo format library"
 readme = "../../README.md"
-# This test reads the repository-level external fixture manifest.
-exclude = ["tests/fixtures.rs", "tests/public_samples.rs"]
+# These tests read repository-level fixture or contract files.
+exclude = [
+    "tests/fixtures.rs",
+    "tests/public_samples.rs",
+    "tests/vendor_conformance.rs",
+    "tests/vendor_conformance/**",
+]
 
 [[example]]
 name = "vivo_pair"
+required-features = ["experimental-vendors"]
+
+[[example]]
+name = "oplus_jpeg"
 required-features = ["experimental-vendors"]
 
 [dependencies]

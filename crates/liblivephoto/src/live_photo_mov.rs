@@ -685,6 +685,19 @@ fn patch_next_track_id(raw: &[u8], next_track_id: u32) -> LivePhotoMovieResult<V
     Ok(output)
 }
 
+fn is_still_image_time_track(data: &[u8], track: &BoxHeader) -> LivePhotoMovieResult<bool> {
+    if handler_type(data, track)? != *b"meta" {
+        return Ok(false);
+    }
+    let raw = data
+        .get(track.box_range())
+        .ok_or_else(|| LivePhotoMovieError::invalid("track lies outside file"))?;
+    Ok(raw.windows(4).any(|window| window == b"mebx")
+        && raw
+            .windows(STILL_IMAGE_KEY.len())
+            .any(|window| window == STILL_IMAGE_KEY))
+}
+
 fn rebuild_moov(
     original: &[u8],
     metadata_track: &[u8],
@@ -703,6 +716,9 @@ fn rebuild_moov(
             }
             payload.extend_from_slice(&merge_movie_metadata(original, &child, movie_metadata)?);
             has_metadata = true;
+            continue;
+        }
+        if child.kind == TRAK && is_still_image_time_track(original, &child)? {
             continue;
         }
         let raw = original
@@ -928,6 +944,7 @@ fn write_movie_impl(
         new_track_id,
     )?;
 
+    let stale_marker_ranges = still_image_time_marker_ranges(source, moov)?;
     let mut output = Vec::with_capacity(
         source
             .len()
@@ -938,6 +955,18 @@ fn write_movie_impl(
         if item.kind == MOOV {
             output.extend_from_slice(&free_box_same_size(item.size)?);
             continue;
+        }
+        if item.kind == MDAT {
+            let payload = source
+                .get(item.data_start..item.data_end)
+                .ok_or_else(|| LivePhotoMovieError::invalid("mdat lies outside source"))?;
+            if payload.len() <= 512
+                && stale_marker_ranges.contains(&(item.data_start as u64, payload.len() as u64))
+                && payload.starts_with(&[0, 0, 0, 9, 0, 0, 0, 1])
+            {
+                output.extend_from_slice(&free_box_same_size(item.size)?);
+                continue;
+            }
         }
         if item.kind == FTYP {
             let mut raw = source
@@ -1073,17 +1102,7 @@ fn read_still_presentation(
         timescale,
     };
     for track in boxes(data, moov.data_start, moov.data_end)? {
-        if track.kind != TRAK {
-            continue;
-        }
-        let raw = data
-            .get(track.box_range())
-            .ok_or_else(|| LivePhotoMovieError::invalid("track lies outside file"))?;
-        if !raw.windows(4).any(|window| window == b"mebx")
-            || !raw
-                .windows(STILL_IMAGE_KEY.len())
-                .any(|window| window == STILL_IMAGE_KEY)
-        {
+        if track.kind != TRAK || !is_still_image_time_track(data, &track)? {
             continue;
         }
         let edts = match child(data, &track, EDTS, "edts box") {
@@ -1162,51 +1181,60 @@ fn read_still_presentation(
     Ok(None)
 }
 
+fn still_image_time_marker_ranges(
+    data: &[u8],
+    moov: &BoxHeader,
+) -> LivePhotoMovieResult<Vec<(u64, u64)>> {
+    let mut marker_ranges = Vec::new();
+    for track in boxes(data, moov.data_start, moov.data_end)?
+        .iter()
+        .filter(|b| b.kind == TRAK)
+    {
+        let raw = &data[track.box_range()];
+        if handler_type(data, track)? != *b"meta"
+            || !raw
+                .windows(STILL_IMAGE_KEY.len())
+                .any(|w| w == STILL_IMAGE_KEY)
+        {
+            continue;
+        }
+        let mdia = child(data, track, MDIA, "metadata mdia")?;
+        let minf = child(data, &mdia, MINF, "metadata minf")?;
+        let stbl = child(data, &minf, STBL, "metadata stbl")?;
+        let tables = boxes(data, stbl.data_start, stbl.data_end)?;
+        let stsz = one(&tables, STSZ, "metadata sample size")?;
+        if read_u32(data, stsz.data_start + 8, "metadata sample count")? != 1 {
+            continue;
+        }
+        let size = read_u32(data, stsz.data_start + 4, "metadata sample size")?;
+        let size = if size == 0 {
+            read_u32(data, stsz.data_start + 12, "metadata sample size")?
+        } else {
+            size
+        };
+        let Some(offsets) = tables.iter().find(|b| b.kind == STCO || b.kind == CO64) else {
+            continue;
+        };
+        if read_u32(data, offsets.data_start + 4, "metadata chunk count")? != 1 {
+            continue;
+        }
+        let offset = if offsets.kind == STCO {
+            u64::from(read_u32(data, offsets.data_start + 8, "metadata chunk")?)
+        } else {
+            read_u64(data, offsets.data_start + 8, "metadata chunk")?
+        };
+        marker_ranges.push((offset, u64::from(size)));
+    }
+    Ok(marker_ranges)
+}
+
 pub fn media_mdat_payloads(data: &[u8]) -> LivePhotoMovieResult<Vec<Vec<u8>>> {
     let mut payloads = Vec::new();
     let top = top_level(data)?;
-    let mut marker_ranges = Vec::new();
-    if let Some(moov) = top.iter().find(|b| b.kind == MOOV) {
-        for track in boxes(data, moov.data_start, moov.data_end)?
-            .iter()
-            .filter(|b| b.kind == TRAK)
-        {
-            let raw = &data[track.box_range()];
-            if handler_type(data, track)? != *b"meta"
-                || !raw
-                    .windows(STILL_IMAGE_KEY.len())
-                    .any(|w| w == STILL_IMAGE_KEY)
-            {
-                continue;
-            }
-            let mdia = child(data, track, MDIA, "metadata mdia")?;
-            let minf = child(data, &mdia, MINF, "metadata minf")?;
-            let stbl = child(data, &minf, STBL, "metadata stbl")?;
-            let tables = boxes(data, stbl.data_start, stbl.data_end)?;
-            let stsz = one(&tables, STSZ, "metadata sample size")?;
-            if read_u32(data, stsz.data_start + 8, "metadata sample count")? != 1 {
-                continue;
-            }
-            let size = read_u32(data, stsz.data_start + 4, "metadata sample size")?;
-            let size = if size == 0 {
-                read_u32(data, stsz.data_start + 12, "metadata sample size")?
-            } else {
-                size
-            };
-            let Some(offsets) = tables.iter().find(|b| b.kind == STCO || b.kind == CO64) else {
-                continue;
-            };
-            if read_u32(data, offsets.data_start + 4, "metadata chunk count")? != 1 {
-                continue;
-            }
-            let offset = if offsets.kind == STCO {
-                u64::from(read_u32(data, offsets.data_start + 8, "metadata chunk")?)
-            } else {
-                read_u64(data, offsets.data_start + 8, "metadata chunk")?
-            };
-            marker_ranges.push((offset, u64::from(size)));
-        }
-    }
+    let marker_ranges = match top.iter().find(|b| b.kind == MOOV) {
+        Some(moov) => still_image_time_marker_ranges(data, moov)?,
+        None => Vec::new(),
+    };
     for item in top {
         if item.kind != MDAT {
             continue;

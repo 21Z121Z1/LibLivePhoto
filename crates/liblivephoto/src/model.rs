@@ -90,6 +90,33 @@ impl VivoXmpMetadata {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+pub struct OplusXmpMetadata {
+    pub olive_photo_version: Option<i64>,
+    pub video_length: Option<u64>,
+    pub primary_presentation_timestamp_us: Option<i64>,
+    pub motion_photo_owner: Option<String>,
+    pub video_start_us: Option<i64>,
+    pub video_end_us: Option<i64>,
+    pub motion_photo_enable: Option<bool>,
+    pub motion_photo_sound_enable: Option<bool>,
+    pub motion_photo_editor_flag: Option<i32>,
+}
+
+impl OplusXmpMetadata {
+    pub fn is_empty(&self) -> bool {
+        self.olive_photo_version.is_none()
+            && self.video_length.is_none()
+            && self.primary_presentation_timestamp_us.is_none()
+            && self.motion_photo_owner.is_none()
+            && self.video_start_us.is_none()
+            && self.video_end_us.is_none()
+            && self.motion_photo_enable.is_none()
+            && self.motion_photo_sound_enable.is_none()
+            && self.motion_photo_editor_flag.is_none()
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct MotionPhotoAsset {
     pub source_kind: MotionPhotoSourceKind,

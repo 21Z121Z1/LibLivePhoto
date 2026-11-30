@@ -1,0 +1,1098 @@
+{
+  "schema_version": 1,
+  "vendor": "vivo",
+  "recognize": [
+    {
+      "id": "VIVO-REC-001",
+      "scope": "LIBRARY",
+      "requirement": "A caller-supplied pair must have the same identifier in both resource footers. The minimal writer profile uses a 28-byte identifier. Filesystem pairing and album entry require a separate runtime check.",
+      "evidence_layer": [
+        "L1-SDK",
+        "L2-Gallery"
+      ],
+      "formalizability": "EXECUTABLE_BYTE_PREDICATE",
+      "sources": [
+        {
+          "layer": "L1-SDK"
+        },
+        {
+          "layer": "L2-Gallery",
+          "package": "com.vivo.gallery",
+          "version": "3.2.10.3 (30210003)",
+          "symbol": "kd/g.l",
+          "offset": "0x2efff0"
+        }
+      ],
+      "oracle": {
+        "feature": "experimental-vendors",
+        "parameters": {
+          "identifier_bytes": 28
+        }
+      }
+    },
+    {
+      "id": "VIVO-REC-002",
+      "scope": "GALLERY",
+      "requirement": "The newer Gallery joins images and videos by the live_photo column or the motionphoto prefix. The older editor receives its ID, JPEG path and video path from its caller. The observed runtime paths do not establish a byte-level rule for Gallery pairing.",
+      "evidence_layer": [
+        "L2-Gallery"
+      ],
+      "formalizability": "RUNTIME_OR_BLACKBOX",
+      "sources": [
+        {
+          "layer": "L2-Gallery",
+          "package": "com.vivo.gallery",
+          "version": "3.2.10.3 (30210003)",
+          "symbol": "kd/g.l",
+          "offset": "0x2efff0"
+        },
+        {
+          "layer": "L2-Gallery",
+          "package": "com.vivo.gallery",
+          "version": "11.0.6.9 (110006009)",
+          "symbol": "a80/a.a",
+          "offset": "0x10ec60"
+        }
+      ]
+    },
+    {
+      "id": "VIVO-REC-003",
+      "scope": "GALLERY",
+      "requirement": "Recognition, playback and editing of the current generated JPEG and pair files on a device remain UNKNOWN.",
+      "evidence_layer": [
+        "UNKNOWN"
+      ],
+      "formalizability": "UNKNOWN",
+      "sources": []
+    },
+    {
+      "id": "VIVO-REC-004",
+      "scope": "LIBRARY",
+      "requirement": "A cameralbum marker and an appended HEIF image do not establish a movie. These two original JPEGs must remain outside the motion reader in compatible and forensic modes.",
+      "evidence_layer": [
+        "L3-Fixture"
+      ],
+      "formalizability": "EXECUTABLE_BYTE_PREDICATE",
+      "sources": [
+        {
+          "layer": "L3-Fixture",
+          "sha256": "ea1c6b8e7a68d360df5ad7b05598e086904ee10affd0569092bfc9fc05fd7f57"
+        },
+        {
+          "layer": "L3-Fixture",
+          "sha256": "efddbfd3ddc2f62a3f32837057b7bbf6f16399f24c944a33c8f40734e3d961a4"
+        }
+      ],
+      "oracle": {
+        "feature": "default",
+        "parameters": {
+          "fixtures": [
+            {
+              "sha256": "ea1c6b8e7a68d360df5ad7b05598e086904ee10affd0569092bfc9fc05fd7f57",
+              "heif_start": 3972774
+            },
+            {
+              "sha256": "efddbfd3ddc2f62a3f32837057b7bbf6f16399f24c944a33c8f40734e3d961a4",
+              "heif_start": 3697203
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "read": [
+    {
+      "id": "VIVO-READ-001",
+      "scope": "FIXTURE",
+      "requirement": "The JPEG directory selects the exact video range from the end of the file. The two fixtures retain the exact standard cover value, VCamera media kit version and extension box positions.",
+      "evidence_layer": [
+        "L3-Fixture"
+      ],
+      "formalizability": "EXECUTABLE_BYTE_PREDICATE",
+      "sources": [
+        {
+          "layer": "L3-Fixture",
+          "sha256": "f71104787d3ce236e5543a71cfc50f8208fd9acbaeef057178350dfbacecd277"
+        },
+        {
+          "layer": "L3-Fixture",
+          "sha256": "7a00f4a63b51abfde5d1a93bc08053b3f4f28222b2234212da030ab8ed12d321"
+        }
+      ],
+      "oracle": {
+        "feature": "default",
+        "parameters": {
+          "fixtures": [
+            {
+              "sha256": "f71104787d3ce236e5543a71cfc50f8208fd9acbaeef057178350dfbacecd277",
+              "video_start": 3307962,
+              "video_length": 2723622,
+              "cover_us": 1333944,
+              "media_kit": "1.0.0.7",
+              "uuid": {
+                "vivoMediaExtInfo": [
+                  6029376,
+                  2208
+                ],
+                "vivoMediaEStream": [
+                  5512374,
+                  517002
+                ]
+              }
+            },
+            {
+              "sha256": "7a00f4a63b51abfde5d1a93bc08053b3f4f28222b2234212da030ab8ed12d321",
+              "video_start": 3036474,
+              "video_length": 6602430,
+              "cover_us": 838055,
+              "media_kit": "1.0.0.7",
+              "uuid": {
+                "vivoMediaExtInfo": [
+                  9636673,
+                  2231
+                ],
+                "vivoMediaEStream": [
+                  9126441,
+                  510232
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "VIVO-READ-002",
+      "scope": "LIBRARY",
+      "requirement": "Read the big-endian length, 28-byte ID, separator and magic in the 47-byte tail. A refocus variant adds a 12-byte block. The preceding JSON is delimited by a big-endian length and cameralbum marker.",
+      "evidence_layer": [
+        "L1-SDK",
+        "L2-Gallery"
+      ],
+      "formalizability": "EXECUTABLE_BYTE_PREDICATE",
+      "sources": [
+        {
+          "layer": "L1-SDK"
+        },
+        {
+          "layer": "L2-Gallery",
+          "package": "com.vivo.gallery",
+          "version": "3.2.10.3 (30210003)",
+          "symbol": "kd/g.l",
+          "offset": "0x2efff0"
+        },
+        {
+          "layer": "L2-Gallery",
+          "package": "com.vivo.gallery",
+          "version": "11.0.6.9 (110006009)",
+          "symbol": "z60/g",
+          "offset": "classes11.dex"
+        }
+      ],
+      "oracle": {
+        "feature": "experimental-vendors",
+        "parameters": {
+          "tail_bytes": 47,
+          "refocus_bytes": 12,
+          "json_marker": "cameralbum!",
+          "magic": [
+            27,
+            42,
+            57,
+            72,
+            87,
+            102,
+            117,
+            132,
+            147,
+            162,
+            179
+          ]
+        }
+      }
+    },
+    {
+      "id": "VIVO-READ-003",
+      "scope": "LIBRARY",
+      "requirement": "The stream count trailer is 13 bytes. Each indexed stream entry is 19 bytes and gives a big-endian key and data length and a single-byte type. Reject a data interval beyond the stream bounds.",
+      "evidence_layer": [
+        "L1-SDK",
+        "L2-Gallery"
+      ],
+      "formalizability": "EXECUTABLE_BYTE_PREDICATE",
+      "sources": [
+        {
+          "layer": "L1-SDK"
+        },
+        {
+          "layer": "L2-Gallery",
+          "package": "com.vivo.gallery",
+          "version": "11.0.6.9 (110006009)",
+          "symbol": "z60/g",
+          "offset": "classes11.dex"
+        },
+        {
+          "layer": "L2-Gallery",
+          "package": "com.vivo.gallery",
+          "version": "11.0.6.9 (110006009)",
+          "symbol": "z60/n.c",
+          "offset": "0x2737c8"
+        }
+      ],
+      "oracle": {
+        "feature": "experimental-vendors",
+        "parameters": {
+          "count_bytes": 13,
+          "entry_bytes": 19
+        }
+      }
+    },
+    {
+      "id": "VIVO-READ-004",
+      "scope": "LIBRARY",
+      "requirement": "In the playback helper, the iOS marker yields zero and the new cover field counts milliseconds. Use the evidenced integer conversions between frame index and milliseconds with the supplied frame rate. A separate editor selector reads newCoverTime and imageTime without consulting the iOS marker.",
+      "evidence_layer": [
+        "L2-Gallery"
+      ],
+      "formalizability": "ALGEBRAIC_INVARIANT",
+      "sources": [
+        {
+          "layer": "L2-Gallery",
+          "package": "com.vivo.gallery",
+          "version": "11.0.6.9 (110006009)",
+          "symbol": "oa0/j.h",
+          "offset": "0x5e7bf8"
+        },
+        {
+          "layer": "L2-Gallery",
+          "package": "com.vivo.gallery",
+          "version": "11.0.6.9 (110006009)",
+          "symbol": "oa0/j.a",
+          "offset": "0x5e7b84"
+        },
+        {
+          "layer": "L2-Gallery",
+          "package": "com.vivo.gallery",
+          "version": "11.0.6.9 (110006009)",
+          "symbol": "yu/a.e",
+          "offset": "0x71b8d8"
+        },
+        {
+          "layer": "L2-Gallery",
+          "package": "com.vivo.gallery",
+          "version": "11.0.6.9 (110006009)",
+          "symbol": "yu/a.g",
+          "offset": "0x71b97c"
+        },
+        {
+          "layer": "L2-Gallery",
+          "package": "com.vivo.gallery",
+          "version": "11.0.6.9 (110006009)",
+          "symbol": "yu/a.o",
+          "offset": "0x71bc8c"
+        }
+      ],
+      "oracle": {
+        "feature": "experimental-vendors",
+        "parameters": {
+          "frame_to_ms_bias": 15,
+          "ms_to_frame_bias": 500
+        }
+      }
+    },
+    {
+      "id": "VIVO-READ-005",
+      "scope": "SDK",
+      "requirement": "Spatial classification, decoded video or image frames, HDR reconstruction and preview depend on the media runtime.",
+      "evidence_layer": [
+        "L1-SDK"
+      ],
+      "formalizability": "RUNTIME_OR_BLACKBOX",
+      "sources": [
+        {
+          "layer": "L1-SDK"
+        }
+      ]
+    },
+    {
+      "id": "VIVO-READ-006",
+      "scope": "GALLERY",
+      "requirement": "Both Gallery versions write or recognize a best-moment suffix of 31 bytes. A valid suffix can follow the pairing footer. The reader must find the pairing identifier and footer start before the suffix. A best-moment suffix alone does not supply a pair identifier.",
+      "evidence_layer": [
+        "L2-Gallery"
+      ],
+      "formalizability": "EXECUTABLE_BYTE_PREDICATE",
+      "sources": [
+        {
+          "layer": "L2-Gallery",
+          "package": "com.vivo.gallery",
+          "version": "3.2.10.3 (30210003)",
+          "symbol": "kd/e.b",
+          "offset": "0x2f0dd0"
+        },
+        {
+          "layer": "L2-Gallery",
+          "package": "com.vivo.gallery",
+          "version": "3.2.10.3 (30210003)",
+          "symbol": "kd/e.e",
+          "offset": "0x2f1258"
+        },
+        {
+          "layer": "L2-Gallery",
+          "package": "com.vivo.gallery",
+          "version": "3.2.10.3 (30210003)",
+          "symbol": "kd/g.l",
+          "offset": "0x2efff0"
+        },
+        {
+          "layer": "L2-Gallery",
+          "package": "com.vivo.gallery",
+          "version": "3.2.10.3 (30210003)",
+          "symbol": "kd/f.l",
+          "offset": "0x2efc80"
+        },
+        {
+          "layer": "L2-Gallery",
+          "package": "com.vivo.gallery",
+          "version": "11.0.6.9 (110006009)",
+          "symbol": "z60/g.c",
+          "offset": "0x26f9ac"
+        },
+        {
+          "layer": "L2-Gallery",
+          "package": "com.vivo.gallery",
+          "version": "11.0.6.9 (110006009)",
+          "symbol": "z60/g.h",
+          "offset": "0x270110"
+        }
+      ],
+      "oracle": {
+        "feature": "experimental-vendors",
+        "parameters": {
+          "tail_bytes": 31,
+          "suffix": [
+            0,
+            0,
+            0,
+            2,
+            0,
+            0,
+            0,
+            31,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            255,
+            255,
+            255,
+            255,
+            27,
+            42,
+            57,
+            72,
+            87,
+            102,
+            117,
+            132,
+            147,
+            162,
+            177
+          ]
+        }
+      }
+    },
+    {
+      "id": "VIVO-READ-007",
+      "scope": "GALLERY",
+      "requirement": "The best-moment suffix payload units, device interpretation and rewrite rules remain UNKNOWN. The suffix is not a new writer profile.",
+      "evidence_layer": [
+        "L2-Gallery",
+        "UNKNOWN"
+      ],
+      "formalizability": "UNKNOWN",
+      "sources": [
+        {
+          "layer": "L2-Gallery",
+          "package": "com.vivo.gallery",
+          "version": "3.2.10.3 (30210003)",
+          "symbol": "kd/e.b",
+          "offset": "0x2f0dd0"
+        },
+        {
+          "layer": "L2-Gallery",
+          "package": "com.vivo.gallery",
+          "version": "11.0.6.9 (110006009)",
+          "symbol": "z60/g.c",
+          "offset": "0x26f9ac"
+        }
+      ]
+    }
+  ],
+  "edit": [
+    {
+      "id": "VIVO-EDIT-001",
+      "scope": "LIBRARY",
+      "requirement": "When transferring picture extension data, merge same-key streams with movie data taking priority. Keep unrelated still and movie streams and clear the old dual-file image-time and mobile rotation fields.",
+      "evidence_layer": [
+        "L2-Gallery"
+      ],
+      "formalizability": "EXECUTABLE_BYTE_PREDICATE",
+      "sources": [
+        {
+          "layer": "L2-Gallery",
+          "package": "com.vivo.gallery",
+          "version": "11.0.6.9 (110006009)",
+          "symbol": "z60/n.c",
+          "offset": "0x2737c8"
+        },
+        {
+          "layer": "L2-Gallery",
+          "package": "com.vivo.gallery",
+          "version": "11.0.6.9 (110006009)",
+          "symbol": "a80/b.a",
+          "offset": "0x10f268"
+        }
+      ],
+      "oracle": {
+        "feature": "experimental-vendors",
+        "parameters": {
+          "duplicate_key": 196609,
+          "clear": [
+            "com.android.camera.imageTime",
+            "com.vivo.gallery.livePhoto.iosVersion",
+            "com.vivo.gallery.livePhoto.otherPhone.MotionRotationOffset",
+            "com.vivo.gallery.livePhoto.otherPhone.MotionRotationCheck",
+            "com.vivo.gallery.livePhoto.rotationOffset",
+            "com.vivo.gallery.livePhoto.rotationCheck"
+          ]
+        }
+      }
+    },
+    {
+      "id": "VIVO-EDIT-002",
+      "scope": "LIBRARY",
+      "requirement": "Superseded end boxes must be replaced. An interior extension box can become free without moving the later media boxes. The edited file has one active extension info box.",
+      "evidence_layer": [
+        "L2-Gallery",
+        "L3-Fixture"
+      ],
+      "formalizability": "ALGEBRAIC_INVARIANT",
+      "sources": [
+        {
+          "layer": "L2-Gallery",
+          "package": "com.vivo.gallery",
+          "version": "11.0.6.9 (110006009)",
+          "symbol": "z60/n.c",
+          "offset": "0x2737c8"
+        },
+        {
+          "layer": "L2-Gallery",
+          "package": "com.vivo.gallery",
+          "version": "11.0.6.9 (110006009)",
+          "symbol": "z60/g",
+          "offset": "classes11.dex"
+        },
+        {
+          "layer": "L3-Fixture",
+          "sha256": "f71104787d3ce236e5543a71cfc50f8208fd9acbaeef057178350dfbacecd277"
+        },
+        {
+          "layer": "L3-Fixture",
+          "sha256": "7a00f4a63b51abfde5d1a93bc08053b3f4f28222b2234212da030ab8ed12d321"
+        }
+      ],
+      "oracle": {
+        "feature": "experimental-vendors",
+        "parameters": {
+          "active_ext_info_boxes": 1
+        }
+      }
+    },
+    {
+      "id": "VIVO-EDIT-003",
+      "scope": "LIBRARY",
+      "requirement": "If the caller supplies a complete earlier motion JPEG as the still, remove its old movie before the new one is attached. Old movie-only extension stream data must not enter the replacement movie.",
+      "evidence_layer": [
+        "L2-Gallery"
+      ],
+      "formalizability": "EXECUTABLE_BYTE_PREDICATE",
+      "sources": [
+        {
+          "layer": "L2-Gallery",
+          "package": "com.vivo.gallery",
+          "version": "11.0.6.9 (110006009)",
+          "symbol": "a80/a.a",
+          "offset": "0x10ec60"
+        },
+        {
+          "layer": "L2-Gallery",
+          "package": "com.vivo.gallery",
+          "version": "11.0.6.9 (110006009)",
+          "symbol": "a80/b.a",
+          "offset": "0x10f268"
+        },
+        {
+          "layer": "L2-Gallery",
+          "package": "com.vivo.gallery",
+          "version": "11.0.6.9 (110006009)",
+          "symbol": "z60/n.c",
+          "offset": "0x2737c8"
+        }
+      ],
+      "oracle": {
+        "feature": "experimental-vendors",
+        "parameters": {
+          "new_cover_us": 440000
+        }
+      }
+    },
+    {
+      "id": "VIVO-EDIT-004",
+      "scope": "GALLERY",
+      "requirement": "Actual cover selection, edit and save results for the generated file on a connected device remain UNKNOWN.",
+      "evidence_layer": [
+        "UNKNOWN"
+      ],
+      "formalizability": "UNKNOWN",
+      "sources": []
+    },
+    {
+      "id": "VIVO-EDIT-005",
+      "scope": "LIBRARY",
+      "requirement": "When converting this Xiaomi Ultra HDR JPEG to OPlus and then to vivo, the GainMap entries must locate the same bytes. The encoded movie and cover time must stay the same. Remove stale OPlus motion properties. A second vivo write must reproduce identical bytes.",
+      "evidence_layer": [
+        "L2-Gallery",
+        "L3-Fixture"
+      ],
+      "formalizability": "ALGEBRAIC_INVARIANT",
+      "sources": [
+        {
+          "layer": "L2-Gallery",
+          "package": "com.coloros.gallery3d",
+          "version": "17024084",
+          "symbol": "hgu.i",
+          "offset": "0x2fb480"
+        },
+        {
+          "layer": "L2-Gallery",
+          "package": "com.coloros.gallery3d",
+          "version": "17024084",
+          "symbol": "z9p.h",
+          "offset": "0x2fba14"
+        },
+        {
+          "layer": "L2-Gallery",
+          "package": "com.vivo.gallery",
+          "version": "11.0.6.9 (110006009)",
+          "symbol": "z60/n.c",
+          "offset": "0x2737c8"
+        },
+        {
+          "layer": "L3-Fixture",
+          "sha256": "18f5d5b9243dec290626b446f6812d7bf41399bdc66d7feb794e562a9ffca4dc"
+        }
+      ],
+      "oracle": {
+        "feature": "experimental-vendors",
+        "parameters": {
+          "fixtures": [
+            {
+              "sha256": "18f5d5b9243dec290626b446f6812d7bf41399bdc66d7feb794e562a9ffca4dc"
+            }
+          ],
+          "oplus_namespace": "http://ns.oplus.com/photos/1.0/camera/"
+        }
+      }
+    }
+  ],
+  "save": [
+    {
+      "id": "VIVO-SAVE-001",
+      "scope": "LIBRARY",
+      "requirement": "Write MotionPhoto and a matching video directory length. The examined single-file Gallery profile uses VCamera version 1, source 1 and media kit 1.0.0.9. The extension footer has the configured 28-byte id.",
+      "evidence_layer": [
+        "L2-Gallery"
+      ],
+      "formalizability": "EXECUTABLE_BYTE_PREDICATE",
+      "sources": [
+        {
+          "layer": "L2-Gallery",
+          "package": "com.vivo.gallery",
+          "version": "11.0.6.9 (110006009)",
+          "symbol": "a80/c.a",
+          "offset": "0x10f6a8"
+        },
+        {
+          "layer": "L2-Gallery",
+          "package": "com.vivo.gallery",
+          "version": "11.0.6.9 (110006009)",
+          "symbol": "a80/a.a",
+          "offset": "0x10ec60"
+        },
+        {
+          "layer": "L2-Gallery",
+          "package": "com.vivo.gallery",
+          "version": "11.0.6.9 (110006009)",
+          "symbol": "z60/n.c",
+          "offset": "0x2737c8"
+        }
+      ],
+      "oracle": {
+        "feature": "experimental-vendors",
+        "parameters": {
+          "vivo_version": "1",
+          "vivo_source": "1",
+          "media_kit": "1.0.0.9",
+          "default_identifier": "motionphoto00010001000000000"
+        }
+      }
+    },
+    {
+      "id": "VIVO-SAVE-002",
+      "scope": "LIBRARY",
+      "requirement": "When the source carries EXIF Tag 700, the active value must match the rewritten XMP. Remove that active tag if synchronization would exceed APP1 capacity.",
+      "evidence_layer": [
+        "L2-Gallery"
+      ],
+      "formalizability": "EXECUTABLE_BYTE_PREDICATE",
+      "sources": [
+        {
+          "layer": "L2-Gallery",
+          "package": "com.vivo.gallery",
+          "version": "11.0.6.9 (110006009)",
+          "symbol": "a80/c.a",
+          "offset": "0x10f6a8"
+        }
+      ],
+      "oracle": {
+        "feature": "experimental-vendors",
+        "parameters": {
+          "payload_padding": 40000
+        }
+      }
+    },
+    {
+      "id": "VIVO-SAVE-003",
+      "scope": "LIBRARY",
+      "requirement": "A second single-file write must reproduce the same bytes. Rebuild a minimal pair from its first output with the same identifier and settings without changing either file.",
+      "evidence_layer": [
+        "L2-Gallery",
+        "L3-Fixture"
+      ],
+      "formalizability": "ALGEBRAIC_INVARIANT",
+      "sources": [
+        {
+          "layer": "L2-Gallery",
+          "package": "com.vivo.gallery",
+          "version": "3.2.10.3 (30210003)",
+          "symbol": "kd/g.l",
+          "offset": "0x2efff0"
+        },
+        {
+          "layer": "L2-Gallery",
+          "package": "com.vivo.gallery",
+          "version": "11.0.6.9 (110006009)",
+          "symbol": "z60/g",
+          "offset": "classes11.dex"
+        },
+        {
+          "layer": "L3-Fixture",
+          "sha256": "f71104787d3ce236e5543a71cfc50f8208fd9acbaeef057178350dfbacecd277"
+        },
+        {
+          "layer": "L3-Fixture",
+          "sha256": "7a00f4a63b51abfde5d1a93bc08053b3f4f28222b2234212da030ab8ed12d321"
+        }
+      ],
+      "oracle": {
+        "feature": "experimental-vendors",
+        "parameters": {
+          "pair_identifier": "1234567890123456789012345678",
+          "fixtures": [
+            {
+              "sha256": "f71104787d3ce236e5543a71cfc50f8208fd9acbaeef057178350dfbacecd277",
+              "video_start": 3307962,
+              "video_length": 2723622,
+              "cover_us": 1333944,
+              "media_kit": "1.0.0.7",
+              "uuid": {
+                "vivoMediaExtInfo": [
+                  6029376,
+                  2208
+                ],
+                "vivoMediaEStream": [
+                  5512374,
+                  517002
+                ]
+              }
+            },
+            {
+              "sha256": "7a00f4a63b51abfde5d1a93bc08053b3f4f28222b2234212da030ab8ed12d321",
+              "video_start": 3036474,
+              "video_length": 6602430,
+              "cover_us": 838055,
+              "media_kit": "1.0.0.7",
+              "uuid": {
+                "vivoMediaExtInfo": [
+                  9636673,
+                  2231
+                ],
+                "vivoMediaEStream": [
+                  9126441,
+                  510232
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "VIVO-SAVE-004",
+      "scope": "LIBRARY",
+      "requirement": "The default JSON write limit is strictly below 10240 bytes. The reader supports 10240 bytes and must reject a larger declared JSON size.",
+      "evidence_layer": [
+        "L2-Gallery"
+      ],
+      "formalizability": "EXECUTABLE_BYTE_PREDICATE",
+      "sources": [
+        {
+          "layer": "L2-Gallery",
+          "package": "com.vivo.gallery",
+          "version": "11.0.6.9 (110006009)",
+          "symbol": "z60/g",
+          "offset": "classes11.dex"
+        },
+        {
+          "layer": "L2-Gallery",
+          "package": "com.vivo.gallery",
+          "version": "3.2.10.3 (30210003)",
+          "symbol": "kd/g.l",
+          "offset": "0x2efff0"
+        }
+      ],
+      "oracle": {
+        "feature": "experimental-vendors",
+        "parameters": {
+          "json_max_read": 10240
+        }
+      }
+    },
+    {
+      "id": "VIVO-SAVE-005",
+      "scope": "GALLERY",
+      "requirement": "Gallery file creation and save include runtime asset updates. Device import and editing results require a separate observation.",
+      "evidence_layer": [
+        "L2-Gallery"
+      ],
+      "formalizability": "RUNTIME_OR_BLACKBOX",
+      "sources": [
+        {
+          "layer": "L2-Gallery",
+          "package": "com.vivo.gallery",
+          "version": "11.0.6.9 (110006009)",
+          "symbol": "a80/a.a",
+          "offset": "0x10ec60"
+        },
+        {
+          "layer": "L2-Gallery",
+          "package": "com.vivo.gallery",
+          "version": "11.0.6.9 (110006009)",
+          "symbol": "z60/n.c",
+          "offset": "0x2737c8"
+        }
+      ]
+    },
+    {
+      "id": "VIVO-SAVE-006",
+      "scope": "SDK",
+      "requirement": "The version 1 encode overloads delegate outside the available implementation. The native output contract for these entry points is UNKNOWN.",
+      "evidence_layer": [
+        "L1-SDK",
+        "UNKNOWN"
+      ],
+      "formalizability": "UNKNOWN",
+      "sources": [
+        {
+          "layer": "L1-SDK"
+        }
+      ]
+    },
+    {
+      "id": "VIVO-SAVE-007",
+      "scope": "GALLERY",
+      "requirement": "The Gallery save modes select different extension metadata. A close operation can copy the current livephoto value to com.vivo.gallery.close.livephoto and set com.vivo.gallery.livephoto.type. This branch is part of save-mode selection and file handling.",
+      "evidence_layer": [
+        "L2-Gallery"
+      ],
+      "formalizability": "RUNTIME_OR_BLACKBOX",
+      "sources": [
+        {
+          "layer": "L2-Gallery",
+          "package": "com.vivo.gallery",
+          "version": "11.0.6.9 (110006009)",
+          "symbol": "LivePhotoManagerImpl.s",
+          "offset": "0x333c3c"
+        },
+        {
+          "layer": "L2-Gallery",
+          "package": "com.vivo.gallery",
+          "version": "11.0.6.9 (110006009)",
+          "symbol": "LivePhotoManagerImpl.t",
+          "offset": "0x3340b0"
+        }
+      ]
+    }
+  ],
+  "sdk_capabilities": [
+    {
+      "id": "VIVO-SDK-001",
+      "name": "Detect and parse a paired Live Photo",
+      "variants": [
+        "detect a nonempty livephoto ID on a path",
+        "decode either supplied component or a runtime pair",
+        "resolve 47 or 59 byte tails and optional best-moment suffix",
+        "check support for JPEG and MP4"
+      ],
+      "classification": "CONTAINER_CORE",
+      "status": "partial",
+      "evidence_layer": [
+        "L1-SDK"
+      ],
+      "formalizability": "EXECUTABLE_BYTE_PREDICATE",
+      "sources": [
+        {
+          "layer": "L1-SDK"
+        }
+      ],
+      "clauses": [
+        "VIVO-REC-001",
+        "VIVO-READ-002",
+        "VIVO-READ-006"
+      ]
+    },
+    {
+      "id": "VIVO-SDK-002",
+      "name": "Read a single-file motion photo",
+      "variants": [
+        "decode JPEG and embedded MP4 or fall back to a runtime pair",
+        "read length, offsets and timestamp",
+        "return the still and movie data model"
+      ],
+      "classification": "CONTAINER_CORE",
+      "status": "partial",
+      "evidence_layer": [
+        "L1-SDK"
+      ],
+      "formalizability": "EXECUTABLE_BYTE_PREDICATE",
+      "sources": [
+        {
+          "layer": "L1-SDK"
+        }
+      ],
+      "clauses": [
+        "VIVO-READ-001",
+        "VIVO-READ-003"
+      ]
+    },
+    {
+      "id": "VIVO-SDK-003",
+      "name": "Read and edit extension data",
+      "variants": [
+        "append or read JSON and length in raw or boxed form",
+        "read stream count, keys, types and sizes",
+        "extract original cover JPEG or private GainMap",
+        "convert imageTime and newCoverTime"
+      ],
+      "classification": "CONTAINER_CORE",
+      "status": "partial",
+      "evidence_layer": [
+        "L1-SDK"
+      ],
+      "formalizability": "EXECUTABLE_BYTE_PREDICATE",
+      "sources": [
+        {
+          "layer": "L1-SDK"
+        }
+      ],
+      "clauses": [
+        "VIVO-READ-002",
+        "VIVO-READ-003",
+        "VIVO-READ-004",
+        "VIVO-READ-006"
+      ]
+    },
+    {
+      "id": "VIVO-SDK-004",
+      "name": "Compose or save a motion file",
+      "variants": [
+        "write a JPEG and MP4 pair",
+        "core single-file JPEG mux with MediaExtendInfo and XMP",
+        "provide stream or URI inputs through a platform adapter"
+      ],
+      "classification": "CONTAINER_CORE",
+      "status": "partial",
+      "evidence_layer": [
+        "L1-SDK"
+      ],
+      "formalizability": "EXECUTABLE_BYTE_PREDICATE",
+      "sources": [
+        {
+          "layer": "L1-SDK"
+        }
+      ],
+      "clauses": [
+        "VIVO-REC-001",
+        "VIVO-SAVE-001",
+        "VIVO-SAVE-003"
+      ]
+    },
+    {
+      "id": "VIVO-SDK-005",
+      "name": "Export clean still or video bytes",
+      "variants": [
+        "extract the original still or JPEG without motion metadata",
+        "copy the still out of a path or URI or paired resource",
+        "replace, transfer or remove selected metadata in a remux"
+      ],
+      "classification": "CONTAINER_CORE",
+      "status": "partial",
+      "evidence_layer": [
+        "L1-SDK"
+      ],
+      "formalizability": "EXECUTABLE_BYTE_PREDICATE",
+      "sources": [
+        {
+          "layer": "L1-SDK"
+        }
+      ],
+      "clauses": [
+        "VIVO-EDIT-001",
+        "VIVO-EDIT-003",
+        "VIVO-EDIT-005"
+      ]
+    },
+    {
+      "id": "VIVO-SDK-006",
+      "name": "Select and initialize device and SDK profile",
+      "variants": [
+        "factory profile selection",
+        "device and MIME support",
+        "open and close streams"
+      ],
+      "classification": "PLATFORM_RUNTIME",
+      "status": "out_of_scope",
+      "evidence_layer": [
+        "L1-SDK"
+      ],
+      "formalizability": "RUNTIME_OR_BLACKBOX",
+      "sources": [
+        {
+          "layer": "L1-SDK"
+        }
+      ],
+      "clauses": [
+        "VIVO-REC-002",
+        "VIVO-SAVE-005"
+      ]
+    },
+    {
+      "id": "VIVO-SDK-007",
+      "name": "Find and register related media",
+      "variants": [
+        "list Live Photos",
+        "list candidate videos",
+        "lookup by hash or media id",
+        "notify media changes"
+      ],
+      "classification": "PLATFORM_RUNTIME",
+      "status": "out_of_scope",
+      "evidence_layer": [
+        "L1-SDK"
+      ],
+      "formalizability": "RUNTIME_OR_BLACKBOX",
+      "sources": [
+        {
+          "layer": "L1-SDK"
+        }
+      ],
+      "clauses": [
+        "VIVO-REC-002",
+        "VIVO-SAVE-005"
+      ]
+    },
+    {
+      "id": "VIVO-SDK-008",
+      "name": "Enumerate spatial media",
+      "variants": [
+        "parse spatial entry and type",
+        "query lists and metadata"
+      ],
+      "classification": "PLATFORM_RUNTIME",
+      "status": "out_of_scope",
+      "evidence_layer": [
+        "L1-SDK"
+      ],
+      "formalizability": "RUNTIME_OR_BLACKBOX",
+      "sources": [
+        {
+          "layer": "L1-SDK"
+        }
+      ],
+      "clauses": [
+        "VIVO-READ-005"
+      ]
+    },
+    {
+      "id": "VIVO-SDK-009",
+      "name": "Decode and display media",
+      "variants": [
+        "video player adaptation",
+        "HDR processing",
+        "frame or image preview"
+      ],
+      "classification": "CODEC_OR_TRANSCODE",
+      "status": "out_of_scope",
+      "evidence_layer": [
+        "L1-SDK"
+      ],
+      "formalizability": "RUNTIME_OR_BLACKBOX",
+      "sources": [
+        {
+          "layer": "L1-SDK"
+        }
+      ],
+      "clauses": [
+        "VIVO-READ-005"
+      ]
+    },
+    {
+      "id": "VIVO-SDK-010",
+      "name": "Invoke the version 1 encode bridge",
+      "variants": [
+        "encode from a URI or stream",
+        "encode variants with and without an option"
+      ],
+      "classification": "CONTAINER_CORE",
+      "status": "blocked_by_unknown",
+      "evidence_layer": [
+        "L1-SDK",
+        "UNKNOWN"
+      ],
+      "formalizability": "UNKNOWN",
+      "sources": [
+        {
+          "layer": "L1-SDK"
+        }
+      ],
+      "clauses": [
+        "VIVO-SAVE-006"
+      ]
+    }
+  ]
+}

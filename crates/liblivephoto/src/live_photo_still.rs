@@ -55,19 +55,26 @@ pub fn build_apple_makernote(content_identifier: &str) -> LivePhotoStillResult<V
 
     let mut output = APPLE_MAKERNOTE_PREFIX.to_vec();
     output.extend_from_slice(&1_u16.to_be_bytes());
-    let value_offset = APPLE_MAKERNOTE_IFD_OFFSET
-        .checked_add(2)
-        .and_then(|offset| offset.checked_add(APPLE_MAKERNOTE_ENTRY_SIZE))
-        .and_then(|offset| offset.checked_add(APPLE_MAKERNOTE_NEXT_IFD_SIZE))
-        .ok_or_else(|| LivePhotoStillError::new("Apple MakerNote offset overflow"))?;
-    let value_offset = u32::try_from(value_offset)
-        .map_err(|_| LivePhotoStillError::new("Apple MakerNote offset exceeds u32"))?;
     output.extend_from_slice(&APPLE_ASSET_IDENTIFIER_TAG.to_be_bytes());
     output.extend_from_slice(&ASCII_TIFF_TYPE.to_be_bytes());
     output.extend_from_slice(&value_count.to_be_bytes());
-    output.extend_from_slice(&value_offset.to_be_bytes());
-    output.extend_from_slice(&0_u32.to_be_bytes());
-    output.extend_from_slice(&value);
+    if value.len() <= 4 {
+        let mut inline = [0_u8; 4];
+        inline[..value.len()].copy_from_slice(&value);
+        output.extend_from_slice(&inline);
+        output.extend_from_slice(&0_u32.to_be_bytes());
+    } else {
+        let value_offset = APPLE_MAKERNOTE_IFD_OFFSET
+            .checked_add(2)
+            .and_then(|offset| offset.checked_add(APPLE_MAKERNOTE_ENTRY_SIZE))
+            .and_then(|offset| offset.checked_add(APPLE_MAKERNOTE_NEXT_IFD_SIZE))
+            .ok_or_else(|| LivePhotoStillError::new("Apple MakerNote offset overflow"))?;
+        let value_offset = u32::try_from(value_offset)
+            .map_err(|_| LivePhotoStillError::new("Apple MakerNote offset exceeds u32"))?;
+        output.extend_from_slice(&value_offset.to_be_bytes());
+        output.extend_from_slice(&0_u32.to_be_bytes());
+        output.extend_from_slice(&value);
+    }
     Ok(output)
 }
 

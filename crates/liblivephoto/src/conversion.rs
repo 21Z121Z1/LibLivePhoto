@@ -530,7 +530,8 @@ impl ConversionPlan<'_, '_> {
             if self.photo.presentation_time().is_some() {
                 return Err(Error::ConversionBlocked(vec!["SEF target has no supported presentation-time mapping; use Android or PreserveSource".into()]));
             }
-            let still = crate::jpeg_write::write_xmp(self.photo.still_bytes()?, description)?;
+            let still =
+                crate::jpeg_write::write_xmp(self.photo.still_bytes()?, description, false)?;
             let bytes = crate::vendor::samsung::write(
                 &still,
                 self.photo.motion_video_bytes()?,
@@ -550,31 +551,8 @@ impl ConversionPlan<'_, '_> {
                 sidecar_for: None,
             });
         } else if self.target == TargetProfile::AndroidJpeg {
-            let items = self
-                .photo
-                .asset()
-                .auxiliary
-                .iter()
-                .filter(|r| {
-                    r.parent == Some(self.photo.still().id)
-                        && r.provenance.evidence == "XMP Container:Directory item"
-                })
-                .map(|r| {
-                    let shared = r
-                        .relationship
-                        .as_ref()
-                        .is_some_and(|rel| rel.kind == crate::RelationshipKind::SharedData);
-                    (
-                        r.mime.clone(),
-                        r.vendor_role.clone().unwrap_or_else(|| "Unknown".into()),
-                        if shared {
-                            0
-                        } else {
-                            r.extents.iter().map(|e| e.length()).sum()
-                        },
-                    )
-                })
-                .collect::<Vec<_>>();
+            let (source_still, items) =
+                crate::jpeg_write::prepare_motion_still(self.photo.still_bytes()?)?;
             let video = self.photo.motion_video_bytes()?;
             let description = crate::jpeg_write::android_description(
                 video.len(),
@@ -583,9 +561,13 @@ impl ConversionPlan<'_, '_> {
                 self.effective_time,
                 &items,
             )?;
-            let still = crate::jpeg_write::write_xmp(self.photo.still_bytes()?, &description)?;
+            let still = crate::jpeg_write::write_xmp(
+                source_still,
+                &description,
+                self.photo.asset().layout == crate::PhysicalLayout::PairedFiles,
+            )?;
             check_index(&[&still, video], video.len(), self.effective_time)?;
-            if crate::jpeg_write::encoded_payload(self.photo.still_bytes()?)?
+            if crate::jpeg_write::encoded_payload(source_still)?
                 != crate::jpeg_write::encoded_payload(&still)?
             {
                 return Err(Error::InvalidStill);

@@ -1,0 +1,914 @@
+{
+  "schema_version": 1,
+  "vendor": "oplus",
+  "recognize": [
+    {
+      "id": "OPLUS-REC-001",
+      "scope": "GALLERY",
+      "requirement": "The JPEG probe must find the first Adobe XMP APP1 packet. The Google camera MotionPhoto value must parse as 1. Presence of Google camera MicroVideoVersion fails this probe, even if its value is zero.",
+      "evidence_layer": [
+        "L2-Gallery"
+      ],
+      "formalizability": "EXECUTABLE_BYTE_PREDICATE",
+      "sources": [
+        {
+          "layer": "L2-Gallery",
+          "package": "com.coloros.gallery3d",
+          "version": "17024084",
+          "symbol": "JpegOLiveReader.b",
+          "offset": "0x63a600"
+        },
+        {
+          "layer": "L2-Gallery",
+          "package": "com.coloros.gallery3d",
+          "version": "17024084",
+          "symbol": "fap.c",
+          "offset": "0x2ca510"
+        }
+      ],
+      "oracle": {
+        "feature": "default",
+        "parameters": {
+          "motion_flag": 1,
+          "reject_if_present": "MicroVideoVersion"
+        }
+      }
+    },
+    {
+      "id": "OPLUS-REC-002",
+      "scope": "GALLERY",
+      "requirement": "This media database path checks device support and existing tag flags. Its external-device path can set bit 23 for applicable LIV JPEG paths. The EXIF XMP branch uses an exact MotionPhoto value of 1 and a 1 MiB input limit. The validation path can clear bit 23 after decoder failure. Full scanner entry and device state remain runtime conditions.",
+      "evidence_layer": [
+        "L2-Gallery"
+      ],
+      "formalizability": "RUNTIME_OR_BLACKBOX",
+      "sources": [
+        {
+          "layer": "L2-Gallery",
+          "package": "com.coloros.gallery3d",
+          "version": "17024084",
+          "symbol": "bq50.r",
+          "offset": "0x2556f8"
+        },
+        {
+          "layer": "L2-Gallery",
+          "package": "com.coloros.gallery3d",
+          "version": "17024084",
+          "symbol": "bq50.s",
+          "offset": "0x255934"
+        },
+        {
+          "layer": "L2-Gallery",
+          "package": "com.coloros.gallery3d",
+          "version": "17024084",
+          "symbol": "bq50.w",
+          "offset": "0x255e54"
+        }
+      ]
+    },
+    {
+      "id": "OPLUS-REC-003",
+      "scope": "GALLERY",
+      "requirement": "The editor played prior SDR and Ultra HDR outputs on the observed device. Album entry and revised output require a separate device check.",
+      "evidence_layer": [
+        "L4-Device"
+      ],
+      "formalizability": "RUNTIME_OR_BLACKBOX",
+      "sources": [
+        {
+          "layer": "L4-Device"
+        }
+      ]
+    },
+    {
+      "id": "OPLUS-REC-004",
+      "scope": "LIBRARY",
+      "requirement": "For these control files, the Samsung SEF entry must select the exact movie range in compatible mode. The shared Google XMP fields must not give the files an OPlus dialect.",
+      "evidence_layer": [
+        "L3-Fixture"
+      ],
+      "formalizability": "EXECUTABLE_BYTE_PREDICATE",
+      "sources": [
+        {
+          "layer": "L3-Fixture",
+          "sha256": "d95c3bfe772d681c3b7b4c33ab39f6a9da46517b3e88209fe263843dfa49cfa4"
+        },
+        {
+          "layer": "L3-Fixture",
+          "sha256": "c9e97669689fcc975f3d511cc15274b047c6b340d12c434fd04ceaa249bfee9b"
+        },
+        {
+          "layer": "L3-Fixture",
+          "sha256": "06eb244bc69ae464bd7b0a60b769f4fc3429dc543451481f5331586a7536b8d0"
+        },
+        {
+          "layer": "L3-Fixture",
+          "sha256": "d33f502276f0d8e8a0f49c9f5674ed1728812f7432f355a5a3325007fc780f1f"
+        }
+      ],
+      "oracle": {
+        "feature": "default",
+        "parameters": {
+          "fixtures": [
+            {
+              "sha256": "d95c3bfe772d681c3b7b4c33ab39f6a9da46517b3e88209fe263843dfa49cfa4",
+              "movie_start": 2689001,
+              "movie_end": 6842454
+            },
+            {
+              "sha256": "c9e97669689fcc975f3d511cc15274b047c6b340d12c434fd04ceaa249bfee9b",
+              "movie_start": 2690459,
+              "movie_end": 3751980
+            },
+            {
+              "sha256": "06eb244bc69ae464bd7b0a60b769f4fc3429dc543451481f5331586a7536b8d0",
+              "movie_start": 1232162,
+              "movie_end": 5181667
+            },
+            {
+              "sha256": "d33f502276f0d8e8a0f49c9f5674ed1728812f7432f355a5a3325007fc780f1f",
+              "movie_start": 1217179,
+              "movie_end": 5586957
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "OPLUS-REC-005",
+      "scope": "GALLERY",
+      "requirement": "Exact ExpandParseManager entry, scanner dispatch and badge behavior for the tested editor output are UNKNOWN.",
+      "evidence_layer": [
+        "UNKNOWN"
+      ],
+      "formalizability": "UNKNOWN",
+      "sources": []
+    }
+  ],
+  "read": [
+    {
+      "id": "OPLUS-READ-001",
+      "scope": "FIXTURE",
+      "requirement": "The ColorOS 15 fixture still ends at the start of its primary video. Demux must return the complete movie box prefix, with the signed microsecond cover value from XMP. Keep bytes after the movie outside the movie range.",
+      "evidence_layer": [
+        "L3-Fixture"
+      ],
+      "formalizability": "EXECUTABLE_BYTE_PREDICATE",
+      "sources": [
+        {
+          "layer": "L3-Fixture",
+          "sha256": "83a4f9f3c978f541e1255bff3bd89cffe0da182aef5558c1d9d081c41f4cdb01"
+        },
+        {
+          "layer": "L3-Fixture",
+          "sha256": "3f5cc79c1cf26f18acf22522964e7b8e009bf35b36c4c509d7618b1fd7cd6707"
+        },
+        {
+          "layer": "L3-Fixture",
+          "sha256": "20afbcfb3f6fbcd7ea7b2ca306b8208dbfd10eaeb7a9fb91cf86a5a9b21c3920"
+        }
+      ],
+      "oracle": {
+        "feature": "default",
+        "parameters": {
+          "fixtures": [
+            {
+              "sha256": "83a4f9f3c978f541e1255bff3bd89cffe0da182aef5558c1d9d081c41f4cdb01",
+              "primary_start": 5212915,
+              "primary_end": 15163112,
+              "cover_us": 1469600
+            },
+            {
+              "sha256": "3f5cc79c1cf26f18acf22522964e7b8e009bf35b36c4c509d7618b1fd7cd6707",
+              "primary_start": 4610334,
+              "primary_end": 13356899,
+              "cover_us": 1433190
+            },
+            {
+              "sha256": "20afbcfb3f6fbcd7ea7b2ca306b8208dbfd10eaeb7a9fb91cf86a5a9b21c3920",
+              "primary_start": 19365654,
+              "primary_end": 30678020,
+              "cover_us": 1666600
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "OPLUS-READ-002",
+      "scope": "FIXTURE",
+      "requirement": "The dual-stream JPEG fixtures have one complete primary movie and one later auxiliary movie. Demux must select the first complete movie and keep the second stream separate. The intervening tail must stay outside the primary movie.",
+      "evidence_layer": [
+        "L3-Fixture"
+      ],
+      "formalizability": "EXECUTABLE_BYTE_PREDICATE",
+      "sources": [
+        {
+          "layer": "L3-Fixture",
+          "sha256": "5b555b0fffcec9ffb64a082a0532822431b59fc0490b677cc557e9810b764e70"
+        },
+        {
+          "layer": "L3-Fixture",
+          "sha256": "15c19972c3328da9c4bfb8ad9134f92764c6c51827853f8118d5d2d986e967ff"
+        },
+        {
+          "layer": "L3-Fixture",
+          "sha256": "af062a12487de814d67f0a0239476d2747a9cbdf4859ff9527406daaa0884030"
+        },
+        {
+          "layer": "L3-Fixture",
+          "sha256": "15cb6fed8a2626dc29b71c5108f4155890edf75a6e3dc8056e931aabb36b40d6"
+        }
+      ],
+      "oracle": {
+        "feature": "default",
+        "parameters": {
+          "fixtures": [
+            {
+              "sha256": "5b555b0fffcec9ffb64a082a0532822431b59fc0490b677cc557e9810b764e70",
+              "streams": [
+                [
+                  6809684,
+                  23192390
+                ],
+                [
+                  23211122,
+                  24929077
+                ]
+              ],
+              "motion_offset": 6809684
+            },
+            {
+              "sha256": "15c19972c3328da9c4bfb8ad9134f92764c6c51827853f8118d5d2d986e967ff",
+              "streams": [
+                [
+                  13591436,
+                  27230414
+                ],
+                [
+                  27234826,
+                  29198711
+                ]
+              ],
+              "motion_offset": 13591436
+            },
+            {
+              "sha256": "af062a12487de814d67f0a0239476d2747a9cbdf4859ff9527406daaa0884030",
+              "streams": [
+                [
+                  3867456,
+                  12109472
+                ],
+                [
+                  12114342,
+                  13110385
+                ]
+              ],
+              "motion_offset": 3867456
+            },
+            {
+              "sha256": "15cb6fed8a2626dc29b71c5108f4155890edf75a6e3dc8056e931aabb36b40d6",
+              "streams": [
+                [
+                  4633304,
+                  8628847
+                ],
+                [
+                  8633829,
+                  9345854
+                ]
+              ],
+              "motion_offset": 4633304
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "OPLUS-READ-003",
+      "scope": "FIXTURE",
+      "requirement": "The fixture XMP has version 2 in the OPlus namespace, a positive private VideoLength, a Google camera cover in microseconds and a separate directory video byte length.",
+      "evidence_layer": [
+        "L2-Gallery",
+        "L3-Fixture"
+      ],
+      "formalizability": "EXECUTABLE_BYTE_PREDICATE",
+      "sources": [
+        {
+          "layer": "L2-Gallery",
+          "package": "com.coloros.gallery3d",
+          "version": "17024084",
+          "symbol": "fap.c",
+          "offset": "0x2ca510"
+        },
+        {
+          "layer": "L2-Gallery",
+          "package": "com.coloros.gallery3d",
+          "version": "17024084",
+          "symbol": "hgu.i",
+          "offset": "0x2fb480"
+        },
+        {
+          "layer": "L3-Fixture",
+          "sha256": "83a4f9f3c978f541e1255bff3bd89cffe0da182aef5558c1d9d081c41f4cdb01"
+        },
+        {
+          "layer": "L3-Fixture",
+          "sha256": "3f5cc79c1cf26f18acf22522964e7b8e009bf35b36c4c509d7618b1fd7cd6707"
+        },
+        {
+          "layer": "L3-Fixture",
+          "sha256": "20afbcfb3f6fbcd7ea7b2ca306b8208dbfd10eaeb7a9fb91cf86a5a9b21c3920"
+        },
+        {
+          "layer": "L3-Fixture",
+          "sha256": "5b555b0fffcec9ffb64a082a0532822431b59fc0490b677cc557e9810b764e70"
+        },
+        {
+          "layer": "L3-Fixture",
+          "sha256": "15c19972c3328da9c4bfb8ad9134f92764c6c51827853f8118d5d2d986e967ff"
+        },
+        {
+          "layer": "L3-Fixture",
+          "sha256": "af062a12487de814d67f0a0239476d2747a9cbdf4859ff9527406daaa0884030"
+        },
+        {
+          "layer": "L3-Fixture",
+          "sha256": "15cb6fed8a2626dc29b71c5108f4155890edf75a6e3dc8056e931aabb36b40d6"
+        }
+      ],
+      "oracle": {
+        "feature": "default",
+        "parameters": {
+          "olive_version": "2",
+          "fixtures": [
+            {
+              "sha256": "83a4f9f3c978f541e1255bff3bd89cffe0da182aef5558c1d9d081c41f4cdb01",
+              "cover_us": 1469600,
+              "directory_video_length": 9952769
+            },
+            {
+              "sha256": "3f5cc79c1cf26f18acf22522964e7b8e009bf35b36c4c509d7618b1fd7cd6707",
+              "cover_us": 1433190,
+              "directory_video_length": 8749137
+            },
+            {
+              "sha256": "20afbcfb3f6fbcd7ea7b2ca306b8208dbfd10eaeb7a9fb91cf86a5a9b21c3920",
+              "cover_us": 1666600,
+              "directory_video_length": 11315004
+            },
+            {
+              "sha256": "5b555b0fffcec9ffb64a082a0532822431b59fc0490b677cc557e9810b764e70",
+              "cover_us": 1533287,
+              "directory_video_length": 18120097
+            },
+            {
+              "sha256": "15c19972c3328da9c4bfb8ad9134f92764c6c51827853f8118d5d2d986e967ff",
+              "cover_us": 1298732,
+              "directory_video_length": 15607694
+            },
+            {
+              "sha256": "af062a12487de814d67f0a0239476d2747a9cbdf4859ff9527406daaa0884030",
+              "cover_us": 1597622,
+              "directory_video_length": 9243482
+            },
+            {
+              "sha256": "15cb6fed8a2626dc29b71c5108f4155890edf75a6e3dc8056e931aabb36b40d6",
+              "cover_us": 532480,
+              "directory_video_length": 4713105
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "OPLUS-READ-004",
+      "scope": "SDK",
+      "requirement": "The video and still stream interfaces can return decoded assets or open platform streams. Codec-dependent HDR, frame display and rendering require the runtime.",
+      "evidence_layer": [
+        "L1-SDK"
+      ],
+      "formalizability": "RUNTIME_OR_BLACKBOX",
+      "sources": [
+        {
+          "layer": "L1-SDK"
+        }
+      ]
+    }
+  ],
+  "edit": [
+    {
+      "id": "OPLUS-EDIT-001",
+      "scope": "LIBRARY",
+      "requirement": "The reader and writer recognize signed trim, cover time and edit controls. A same-movie remux must retain trim, enable, sound and editor values when the caller supplies no override. A source feature flag must retain its exact XMP value.",
+      "evidence_layer": [
+        "L2-Gallery"
+      ],
+      "formalizability": "EXECUTABLE_BYTE_PREDICATE",
+      "sources": [
+        {
+          "layer": "L2-Gallery",
+          "package": "com.coloros.gallery3d",
+          "version": "17024084",
+          "symbol": "fap.c",
+          "offset": "0x2ca510"
+        },
+        {
+          "layer": "L2-Gallery",
+          "package": "com.coloros.gallery3d",
+          "version": "17024084",
+          "symbol": "z9p.h",
+          "offset": "0x2fba14"
+        }
+      ],
+      "oracle": {
+        "feature": "experimental-vendors",
+        "parameters": {
+          "cover_us": 403000,
+          "feature_flag": 129
+        }
+      }
+    },
+    {
+      "id": "OPLUS-EDIT-002",
+      "scope": "LIBRARY",
+      "requirement": "After changes to metadata size and order, the MPF references must select the original GainMap image bytes. The XMP GainMap length, encoded movie, HDR gain-map version and other APP2 through APP5 data must survive. The output order is EXIF, XMP, MPF.",
+      "evidence_layer": [
+        "L2-Gallery",
+        "L3-Fixture"
+      ],
+      "formalizability": "ALGEBRAIC_INVARIANT",
+      "sources": [
+        {
+          "layer": "L2-Gallery",
+          "package": "com.coloros.gallery3d",
+          "version": "17024084",
+          "symbol": "hgu.i",
+          "offset": "0x2fb480"
+        },
+        {
+          "layer": "L3-Fixture",
+          "sha256": "83a4f9f3c978f541e1255bff3bd89cffe0da182aef5558c1d9d081c41f4cdb01"
+        },
+        {
+          "layer": "L3-Fixture",
+          "sha256": "3f5cc79c1cf26f18acf22522964e7b8e009bf35b36c4c509d7618b1fd7cd6707"
+        },
+        {
+          "layer": "L3-Fixture",
+          "sha256": "20afbcfb3f6fbcd7ea7b2ca306b8208dbfd10eaeb7a9fb91cf86a5a9b21c3920"
+        },
+        {
+          "layer": "L3-Fixture",
+          "sha256": "5b555b0fffcec9ffb64a082a0532822431b59fc0490b677cc557e9810b764e70"
+        },
+        {
+          "layer": "L3-Fixture",
+          "sha256": "15c19972c3328da9c4bfb8ad9134f92764c6c51827853f8118d5d2d986e967ff"
+        },
+        {
+          "layer": "L3-Fixture",
+          "sha256": "af062a12487de814d67f0a0239476d2747a9cbdf4859ff9527406daaa0884030"
+        },
+        {
+          "layer": "L3-Fixture",
+          "sha256": "15cb6fed8a2626dc29b71c5108f4155890edf75a6e3dc8056e931aabb36b40d6"
+        }
+      ],
+      "oracle": {
+        "feature": "experimental-vendors",
+        "parameters": {
+          "fixtures": [
+            {
+              "sha256": "83a4f9f3c978f541e1255bff3bd89cffe0da182aef5558c1d9d081c41f4cdb01"
+            },
+            {
+              "sha256": "3f5cc79c1cf26f18acf22522964e7b8e009bf35b36c4c509d7618b1fd7cd6707"
+            },
+            {
+              "sha256": "20afbcfb3f6fbcd7ea7b2ca306b8208dbfd10eaeb7a9fb91cf86a5a9b21c3920"
+            },
+            {
+              "sha256": "5b555b0fffcec9ffb64a082a0532822431b59fc0490b677cc557e9810b764e70"
+            },
+            {
+              "sha256": "15c19972c3328da9c4bfb8ad9134f92764c6c51827853f8118d5d2d986e967ff"
+            },
+            {
+              "sha256": "af062a12487de814d67f0a0239476d2747a9cbdf4859ff9527406daaa0884030"
+            },
+            {
+              "sha256": "15cb6fed8a2626dc29b71c5108f4155890edf75a6e3dc8056e931aabb36b40d6"
+            }
+          ],
+          "marker_order": [
+            "EXIF",
+            "XMP",
+            "MPF"
+          ]
+        }
+      }
+    },
+    {
+      "id": "OPLUS-EDIT-003",
+      "scope": "LIBRARY",
+      "requirement": "When the caller replaces the video, remove the complete previous movie and the prior trim start, trim end and editor flag. The replacement XMP and byte range describe the new video.",
+      "evidence_layer": [
+        "L2-Gallery"
+      ],
+      "formalizability": "EXECUTABLE_BYTE_PREDICATE",
+      "sources": [
+        {
+          "layer": "L2-Gallery",
+          "package": "com.coloros.gallery3d",
+          "version": "17024084",
+          "symbol": "fap.c",
+          "offset": "0x2ca510"
+        },
+        {
+          "layer": "L2-Gallery",
+          "package": "com.coloros.gallery3d",
+          "version": "17024084",
+          "symbol": "z9p.h",
+          "offset": "0x2fba14"
+        }
+      ],
+      "oracle": {
+        "feature": "experimental-vendors",
+        "parameters": {
+          "clear": [
+            "MotionPhotoVideoStart",
+            "MotionPhotoVideoEnd",
+            "MotionPhotoEditorFlag"
+          ]
+        }
+      }
+    },
+    {
+      "id": "OPLUS-EDIT-004",
+      "scope": "GALLERY",
+      "requirement": "Display of selected frames, cover changes, trim effects and playback controls use an OEM editor. A byte-level pass cannot establish the device result.",
+      "evidence_layer": [
+        "L2-Gallery"
+      ],
+      "formalizability": "RUNTIME_OR_BLACKBOX",
+      "sources": [
+        {
+          "layer": "L2-Gallery",
+          "package": "com.coloros.gallery3d",
+          "version": "17024084",
+          "symbol": "hgu.i",
+          "offset": "0x2fb480"
+        },
+        {
+          "layer": "L2-Gallery",
+          "package": "com.coloros.gallery3d",
+          "version": "17024084",
+          "symbol": "z9p.h",
+          "offset": "0x2fba14"
+        }
+      ]
+    }
+  ],
+  "save": [
+    {
+      "id": "OPLUS-SAVE-001",
+      "scope": "LIBRARY",
+      "requirement": "The experimental JPEG profile sets the standard flag, cover time, owner, version and actual video length. A generated MPF entry for a JPEG with no MPF covers its primary image bytes and has offset zero.",
+      "evidence_layer": [
+        "L2-Gallery",
+        "L3-Fixture"
+      ],
+      "formalizability": "EXECUTABLE_BYTE_PREDICATE",
+      "sources": [
+        {
+          "layer": "L2-Gallery",
+          "package": "com.coloros.gallery3d",
+          "version": "17024084",
+          "symbol": "z9p.h",
+          "offset": "0x2fba14"
+        },
+        {
+          "layer": "L2-Gallery",
+          "package": "com.coloros.gallery3d",
+          "version": "17024084",
+          "symbol": "hgu.i",
+          "offset": "0x2fb480"
+        },
+        {
+          "layer": "L3-Fixture",
+          "sha256": "83a4f9f3c978f541e1255bff3bd89cffe0da182aef5558c1d9d081c41f4cdb01"
+        },
+        {
+          "layer": "L3-Fixture",
+          "sha256": "3f5cc79c1cf26f18acf22522964e7b8e009bf35b36c4c509d7618b1fd7cd6707"
+        },
+        {
+          "layer": "L3-Fixture",
+          "sha256": "20afbcfb3f6fbcd7ea7b2ca306b8208dbfd10eaeb7a9fb91cf86a5a9b21c3920"
+        },
+        {
+          "layer": "L3-Fixture",
+          "sha256": "5b555b0fffcec9ffb64a082a0532822431b59fc0490b677cc557e9810b764e70"
+        },
+        {
+          "layer": "L3-Fixture",
+          "sha256": "15c19972c3328da9c4bfb8ad9134f92764c6c51827853f8118d5d2d986e967ff"
+        },
+        {
+          "layer": "L3-Fixture",
+          "sha256": "af062a12487de814d67f0a0239476d2747a9cbdf4859ff9527406daaa0884030"
+        },
+        {
+          "layer": "L3-Fixture",
+          "sha256": "15cb6fed8a2626dc29b71c5108f4155890edf75a6e3dc8056e931aabb36b40d6"
+        }
+      ],
+      "oracle": {
+        "feature": "experimental-vendors",
+        "parameters": {
+          "olive_version": "2"
+        }
+      }
+    },
+    {
+      "id": "OPLUS-SAVE-002",
+      "scope": "LIBRARY",
+      "requirement": "When the caller requests the OPlus EXIF decimal tag flag merge, set bit 23 and preserve the other bits and nonnumeric comment bytes.",
+      "evidence_layer": [
+        "L2-Gallery"
+      ],
+      "formalizability": "EXECUTABLE_BYTE_PREDICATE",
+      "sources": [
+        {
+          "layer": "L2-Gallery",
+          "package": "com.coloros.gallery3d",
+          "version": "17024084",
+          "symbol": "bq50.s",
+          "offset": "0x255934"
+        },
+        {
+          "layer": "L2-Gallery",
+          "package": "com.coloros.gallery3d",
+          "version": "17024084",
+          "symbol": "bq50.r",
+          "offset": "0x2556f8"
+        }
+      ],
+      "oracle": {
+        "feature": "experimental-vendors",
+        "parameters": {
+          "mask": 8388608
+        }
+      }
+    },
+    {
+      "id": "OPLUS-SAVE-003",
+      "scope": "LIBRARY",
+      "requirement": "A default OPlus JPEG write of its own output must reproduce identical bytes, including the EXIF comment, MPF offsets and movie.",
+      "evidence_layer": [
+        "L3-Fixture"
+      ],
+      "formalizability": "ALGEBRAIC_INVARIANT",
+      "sources": [
+        {
+          "layer": "L3-Fixture",
+          "sha256": "83a4f9f3c978f541e1255bff3bd89cffe0da182aef5558c1d9d081c41f4cdb01"
+        },
+        {
+          "layer": "L3-Fixture",
+          "sha256": "3f5cc79c1cf26f18acf22522964e7b8e009bf35b36c4c509d7618b1fd7cd6707"
+        },
+        {
+          "layer": "L3-Fixture",
+          "sha256": "20afbcfb3f6fbcd7ea7b2ca306b8208dbfd10eaeb7a9fb91cf86a5a9b21c3920"
+        },
+        {
+          "layer": "L3-Fixture",
+          "sha256": "5b555b0fffcec9ffb64a082a0532822431b59fc0490b677cc557e9810b764e70"
+        },
+        {
+          "layer": "L3-Fixture",
+          "sha256": "15c19972c3328da9c4bfb8ad9134f92764c6c51827853f8118d5d2d986e967ff"
+        },
+        {
+          "layer": "L3-Fixture",
+          "sha256": "af062a12487de814d67f0a0239476d2747a9cbdf4859ff9527406daaa0884030"
+        },
+        {
+          "layer": "L3-Fixture",
+          "sha256": "15cb6fed8a2626dc29b71c5108f4155890edf75a6e3dc8056e931aabb36b40d6"
+        }
+      ],
+      "oracle": {
+        "feature": "experimental-vendors",
+        "parameters": {
+          "fixtures": [
+            {
+              "sha256": "83a4f9f3c978f541e1255bff3bd89cffe0da182aef5558c1d9d081c41f4cdb01"
+            },
+            {
+              "sha256": "3f5cc79c1cf26f18acf22522964e7b8e009bf35b36c4c509d7618b1fd7cd6707"
+            },
+            {
+              "sha256": "20afbcfb3f6fbcd7ea7b2ca306b8208dbfd10eaeb7a9fb91cf86a5a9b21c3920"
+            },
+            {
+              "sha256": "5b555b0fffcec9ffb64a082a0532822431b59fc0490b677cc557e9810b764e70"
+            },
+            {
+              "sha256": "15c19972c3328da9c4bfb8ad9134f92764c6c51827853f8118d5d2d986e967ff"
+            },
+            {
+              "sha256": "af062a12487de814d67f0a0239476d2747a9cbdf4859ff9527406daaa0884030"
+            },
+            {
+              "sha256": "15cb6fed8a2626dc29b71c5108f4155890edf75a6e3dc8056e931aabb36b40d6"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "OPLUS-SAVE-004",
+      "scope": "GALLERY",
+      "requirement": "The Gallery editor saves through platform file and media database paths. Album import and device edit and export results depend on that environment.",
+      "evidence_layer": [
+        "L2-Gallery"
+      ],
+      "formalizability": "RUNTIME_OR_BLACKBOX",
+      "sources": [
+        {
+          "layer": "L2-Gallery",
+          "package": "com.coloros.gallery3d",
+          "version": "17024084",
+          "symbol": "z9p.h",
+          "offset": "0x2fba14"
+        },
+        {
+          "layer": "L2-Gallery",
+          "package": "com.coloros.gallery3d",
+          "version": "17024084",
+          "symbol": "bq50.r",
+          "offset": "0x2556f8"
+        },
+        {
+          "layer": "L2-Gallery",
+          "package": "com.coloros.gallery3d",
+          "version": "17024084",
+          "symbol": "bq50.w",
+          "offset": "0x255e54"
+        }
+      ]
+    }
+  ],
+  "sdk_capabilities": [
+    {
+      "id": "OPLUS-SDK-001",
+      "name": "Read JPEG and Adobe XMP sections",
+      "variants": [
+        "read JPEG markers and the first Adobe XMP packet",
+        "parse XMP version, trim, cover, enable, sound and feature flags",
+        "build or inspect the directory and resource model"
+      ],
+      "classification": "CONTAINER_CORE",
+      "status": "implemented",
+      "evidence_layer": [
+        "L1-SDK"
+      ],
+      "formalizability": "EXECUTABLE_BYTE_PREDICATE",
+      "sources": [
+        {
+          "layer": "L1-SDK"
+        }
+      ],
+      "clauses": [
+        "OPLUS-REC-001",
+        "OPLUS-READ-003"
+      ]
+    },
+    {
+      "id": "OPLUS-SDK-002",
+      "name": "Demultiplex cover and movie",
+      "variants": [
+        "open cover and movie data",
+        "separate primary, original and auxiliary movie streams",
+        "get the original cover and extended metadata when present"
+      ],
+      "classification": "CONTAINER_CORE",
+      "status": "partial",
+      "evidence_layer": [
+        "L1-SDK"
+      ],
+      "formalizability": "EXECUTABLE_BYTE_PREDICATE",
+      "sources": [
+        {
+          "layer": "L1-SDK"
+        }
+      ],
+      "clauses": [
+        "OPLUS-READ-001",
+        "OPLUS-READ-002"
+      ]
+    },
+    {
+      "id": "OPLUS-SDK-003",
+      "name": "Create a JPEG motion file",
+      "variants": [
+        "create JPEG container writer",
+        "supply encoded video bytes, cover time and owner",
+        "replace XMP and write MPF and JPEG sections",
+        "append video and other resources"
+      ],
+      "classification": "CONTAINER_CORE",
+      "status": "partial",
+      "evidence_layer": [
+        "L1-SDK"
+      ],
+      "formalizability": "EXECUTABLE_BYTE_PREDICATE",
+      "sources": [
+        {
+          "layer": "L1-SDK"
+        }
+      ],
+      "clauses": [
+        "OPLUS-SAVE-001",
+        "OPLUS-SAVE-003"
+      ]
+    },
+    {
+      "id": "OPLUS-SDK-004",
+      "name": "Update metadata and resources",
+      "variants": [
+        "read or rewrite editor XMP and MPF",
+        "set trim range, cover time, enable, sound, editor or feature value",
+        "restore an original cover or preserve an encoded replacement"
+      ],
+      "classification": "CONTAINER_CORE",
+      "status": "partial",
+      "evidence_layer": [
+        "L1-SDK"
+      ],
+      "formalizability": "EXECUTABLE_BYTE_PREDICATE",
+      "sources": [
+        {
+          "layer": "L1-SDK"
+        }
+      ],
+      "clauses": [
+        "OPLUS-EDIT-001",
+        "OPLUS-EDIT-002",
+        "OPLUS-EDIT-003"
+      ]
+    },
+    {
+      "id": "OPLUS-SDK-005",
+      "name": "Inspect runtime support and resolve asset streams",
+      "variants": [
+        "create or select a runtime reader or writer",
+        "resolve URI or path and check feature availability",
+        "release input or output resources",
+        "register output with the gallery database"
+      ],
+      "classification": "PLATFORM_RUNTIME",
+      "status": "out_of_scope",
+      "evidence_layer": [
+        "L1-SDK"
+      ],
+      "formalizability": "RUNTIME_OR_BLACKBOX",
+      "sources": [
+        {
+          "layer": "L1-SDK"
+        }
+      ],
+      "clauses": [
+        "OPLUS-REC-002",
+        "OPLUS-SAVE-004"
+      ]
+    },
+    {
+      "id": "OPLUS-SDK-006",
+      "name": "Decode and present media",
+      "variants": [
+        "decode, replace, restore or resize a rendered cover frame",
+        "play or edit the decoded video",
+        "render HDR or transcode and export media"
+      ],
+      "classification": "CODEC_OR_TRANSCODE",
+      "status": "out_of_scope",
+      "evidence_layer": [
+        "L1-SDK"
+      ],
+      "formalizability": "RUNTIME_OR_BLACKBOX",
+      "sources": [
+        {
+          "layer": "L1-SDK"
+        }
+      ],
+      "clauses": [
+        "OPLUS-READ-004",
+        "OPLUS-EDIT-004"
+      ]
+    }
+  ]
+}

@@ -14,11 +14,11 @@ An unknown version remains unknown until a component package or runtime identifi
 | OPlus ColorOS 15 | Original source fixtures and LPEX | Gallery component missing | Cover time, vendor matrices, opaque suffix | No dedicated Gallery compatibility writer |
 | OPlus ColorOS 16 | Original source fixtures and LPEX | Gallery component missing | Two concatenated videos, vendor raw fields | Stream 2 purpose unresolved |
 | Xiaomi SDK 0.0.1–0.0.4 snapshots | Official release history | Header/MediaStore detection and extraction APIs | One Android-style original | SDK binary requires authorized repository access |
-| Xiaomi SDK 1.0.0–1.0.3 & `com.miui.gallery` 5.4.3.12-1116-global (`5040312`) | Official client guide + five `Xiaomi 18 Pro` (`hongkong`) Ultra HDR JPEG originals | Flutter (`libapp.so`) + Rust (`libapp_gallery.so`, `xmp_helper.rs`) static analysis: JPEG-only Android 1.0 (`MotionPhoto=1`, `Version=1`, non-empty `Mime`) + MicroVideo V1b fallback; zero `mpvd` references | Standard Android 1.0 + ISO 21496-1 Gain Map + clean `co64` MP4 tail; vendor data in `ExifIFD 0x8897=1`, `MiCamera:XMPMeta`, `APP4 XIAOMI_CUSTOMIZE`, `APP2 XMTH`/`XMDD`, `APP5 CLOUD_WATER` | HEIF `mpvd` unsupported by Gallery 5.4.3.12; portrait depth (`XMDD`/`MotionPhotoDepthMapVersion`) write mapping not claimed |
+| Xiaomi SDK 1.0.0–1.0.3 & `com.miui.gallery` 5.4.3.12-1116-global (`5040312`) | Official client guide + five `Xiaomi 18 Pro` (`hongkong`) Ultra HDR JPEG originals | Flutter (`libapp.so`) + Rust (`libapp_gallery.so`, `xmp_helper.rs`) static analysis: L2-Gallery. The native JPEG path requires `MotionPhoto=1`, `Version=1` and nonempty `Mime`. The Dart MicroVideo branch has separate evidence | Standard Android 1.0 + ISO 21496-1 Gain Map + clean `co64` MP4 tail; vendor data in `ExifIFD 0x8897=1`, `MiCamera:XMPMeta`, `APP4 XIAOMI_CUSTOMIZE`, `APP2 XMTH`/`XMDD`, `APP5 CLOUD_WATER` | HEIF `mpvd` unsupported by Gallery 5.4.3.12; portrait depth (`XMDD`/`MotionPhotoDepthMapVersion`) write mapping not claimed |
 | vivo Android-style single file (`com.vivo.gallery` 11.0.6.9) | `com.vivo.gallery` 11.0.6.9 static analysis + vivo S60 JPEG sample (`android-v1-sdr-02.jpg`); official capture procedure | `com.vivo.gallery` 11.0.6.9 `MotionPhotoMuxer`/`MotionPhotoXmpParser` (`a80`/`g00`) + on-device check confirming JPEG-only (HEIF Motion Photo unsupported) | Standard Android 1.0 JPEG directory + `VCamera:*` XMP + embedded MP4 `uuid("vivoMediaEStream")` & `uuid("vivoMediaExtInfo")` (`version: 2202/2203`, `motionphoto00010000000000000` / `motionphoto00010001000000000`) | HEIF Motion Photo unsupported by vivo; dual-file/portrait device matrix still limited |
 | vivo dual-file & portrait (`com.vivo.gallery` 3.2.10.3 & 11.0.6.9) | `com.vivo.gallery` 3.2.10.3 (`30210003`) & 11.0.6.9 (`110006009`) static analysis + VLiveConvert reference | `MediaExtendInfo`/`MediaExtendStream` (`kd`/`z60`), `LivePhotoBestMoment` (`zc/a`), `LivePhotoUtils` (`yu/a`) | 47B/59B (`refocusAlgoSource`) tail, `< 10240`B JSON (`version: 2012/2203`), `MediaExtendStream` (`65537` cover / `196609` HDR Gain Map), 30/60fps `imageTime`, `newCoverTime`, `iosVersion` | Retained under `experimental-vendors` until matching dual/portrait original corpus and full edit/save/export device runs are recorded |
 | HarmonyOS/OpenHarmony MovingPhoto | Official Camera/Media Library platform contracts | MovingPhotoView and MediaAssetManager APIs | No private on-disk original | Platform boundary only |
-| Huawei/Honor private dialect | No sufficient file evidence | User guides describe product behavior | No matching original | No vendor parser or writer added |
+| Honor and Huawei JPEG trailers | L1-SDK. Fixed-width `LIVE_` length fields | UNKNOWN | No matching original located | Compatible reader. See [Format support](../FORMAT_SUPPORT.md) |
 
 ## Primary sources
 
@@ -67,13 +67,12 @@ or Gallery. A partial jadx result has 17 decompilation errors. It cannot establi
 the firmware producer/consumer contract. Decompiled source and APK bytes remain
 in an ignored research directory. No code is translated into Rust.
 
-Static analysis of user-provided `com.miui.gallery` 5.4.3.12-1116-global
-(`5040312`, Flutter `libapp.so` + Rust `libapp_gallery.so` / `libhyper_image.so` /
-`libheifrust.so`, no `classes*.dex`) shows that Motion Photo detection in
-`src/utils/xmp_helper.rs` and Dart `XmpHelper` is JPEG-only (`not a jpeg`),
-strictly requires `MotionPhoto == 1` and `MotionPhotoVersion == 1` with non-empty
-`Mime` (falling back to legacy `MicroVideoOffset`), contains zero `mpvd`
-references across all native libraries, and defines private EXIF fields
+**Observation (L2-Gallery)** In `com.miui.gallery` 5.4.3.12-1116-global
+(`5040312`), the native `src/utils/xmp_helper.rs` path requires JPEG,
+`MotionPhoto == 1`, `MotionPhotoVersion == 1` and a nonempty `Mime` value.
+The Dart `XmpHelper::getOffsetFromXmpMeta` references `MicroVideoOffset`. Reachability
+from the native import path is UNKNOWN. The examined libraries contain no
+`mpvd` reference. The private metadata includes
 `MotionPhotoDepthMapVersion` and `MotionPhotoThirdParty`. Five real `Xiaomi 18 Pro`
 Ultra HDR Motion Photo originals (`1792298868023.jpg` et al.) corroborate this
 layout: standard Android 1.0 (`Primary` + `GainMap` + `MotionPhoto`) with clean

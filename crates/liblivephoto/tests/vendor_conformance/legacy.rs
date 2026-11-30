@@ -1,0 +1,412 @@
+use crate::bytes::*;
+use crate::{common, Oracle, ALGEBRA, BYTE};
+use liblivephoto::{
+    Input, MediaTime, MotionPhoto, ParseOptions, TargetProfile, UnmappedPolicy, VendorDialect,
+    WritePolicy,
+};
+use serde_json::Value;
+
+pub(super) const HONOR: &[Oracle] = &[
+    ("HONOR-REC-002", BYTE, honor_raw_probe),
+    ("HONOR-READ-001", BYTE, honor_trailer),
+    ("HONOR-READ-002", BYTE, honor_directory),
+    ("HONOR-EDIT-001", BYTE, honor_edit),
+    ("HONOR-EDIT-002", ALGEBRA, honor_trailer_conversion),
+    ("HONOR-SAVE-001", ALGEBRA, honor_serialization),
+];
+pub(super) const HUAWEI: &[Oracle] = &[
+    ("HUAWEI-READ-001", BYTE, huawei_trailer),
+    ("HUAWEI-EDIT-001", ALGEBRA, huawei_trailer_conversion),
+];
+pub(super) const MEIZU: &[Oracle] = &[
+    ("MEIZU-READ-001", BYTE, meizu_legacy),
+    ("MEIZU-READ-002", BYTE, meizu_android),
+    ("MEIZU-EDIT-001", BYTE, meizu_edit),
+    ("MEIZU-SAVE-001", ALGEBRA, meizu_padding),
+    ("MEIZU-SAVE-002", ALGEBRA, meizu_serialization),
+];
+pub(super) const ZTE: &[Oracle] = &[
+    ("ZTE-READ-001", BYTE, zte_directory),
+    ("ZTE-EDIT-001", BYTE, zte_cleanup),
+    ("ZTE-SAVE-001", ALGEBRA, zte_serialization),
+];
+
+fn field(value: &str, width: usize) -> Vec<u8> {
+    assert!(value.is_ascii() && value.len() <= width);
+    let mut result = value.as_bytes().to_vec();
+    result.resize(width, b' ');
+    result
+}
+
+fn trailer(clause: &Value, movie_len: usize, version: Option<&str>) -> Vec<u8> {
+    let width = number(clause, "field_width") as usize;
+    let mut result = version.map_or_else(Vec::new, |tag| field(tag, width));
+    result.extend_from_slice(&field(string(clause, "play_fields"), width));
+    let declared = movie_len + number(clause, "length_bias") as usize;
+    result.extend_from_slice(&field(
+        &format!("{}{declared}", string(clause, "prefix")),
+        width,
+    ));
+    result
+}
+
+fn verify_trailer_ranges(clause: &Value, version: Option<&str>) {
+    let movie = common::movie(1800, 1);
+    let tail = trailer(clause, movie.len(), version);
+    assert_eq!(tail.len() as u64, number(clause, "trailer_bytes"));
+    let data = [JPEG, movie.as_slice(), tail.as_slice()].concat();
+    let photo = read(&data);
+    assert_eq!(photo.asset().dialect, VendorDialect::LiveTrailer);
+    let range = photo.motion_video().extents[0];
+    assert_eq!(range.lower_bound, JPEG.len() as u64);
+    assert_eq!(range.upper_bound, (data.len() - tail.len()) as u64);
+    assert_eq!(photo.motion_video_bytes().unwrap(), movie);
+    assert_eq!(photo.still_bytes().unwrap(), JPEG);
+    assert_eq!(photo.presentation_time(), None);
+    let parse_in =
+        |bytes: &[u8], options| MotionPhoto::parse(Input::SingleFile(bytes), options).is_ok();
+    assert!(!parse_in(&data, ParseOptions::strict()));
+    for bad in [
+        "LIVE_0",
+        "LIVE_-1",
+        "LIVE_184467440737095",
+        "LIVE_1x",
+        "LVIE_123",
+        "LIVE_",
+    ] {
+        let mut invalid = data.clone();
+        let width = number(clause, "field_width") as usize;
+        let start = invalid.len() - width;
+        invalid[start..].copy_from_slice(&field(bad, width));
+        assert!(!parse_in(&invalid, ParseOptions::compatible()), "{bad}");
+    }
+    for remove in [1, 3, 20] {
+        assert!(
+            !parse_in(&data[..data.len() - remove], ParseOptions::compatible()),
+            "truncated by {remove}"
+        );
+    }
+    let mut bad = data.clone();
+    bad[0] = 0;
+    assert!(!parse_in(&bad, ParseOptions::compatible()));
+}
+
+fn honor_trailer(clause: &Value) {
+    for version in ["v2_f0", "v2_f00000123", "V2_F67"] {
+        verify_trailer_ranges(clause, Some(version));
+    }
+}
+
+fn honor_raw_probe(clause: &Value) {
+    let minimum = number(clause, "minimum_length") as usize;
+    let width = number(clause, "last_field_width") as usize;
+    let prefix = string(clause, "prefix");
+    let accepts = |file: &[u8]| {
+        file.len() >= minimum
+            && std::str::from_utf8(&file[file.len() - width..])
+                .unwrap()
+                .trim()
+                .starts_with(prefix)
+    };
+    for (length, last, pass) in [
+        (minimum - 1, "LIVE_1", false),
+        (minimum, "LIVE_1", true),
+        (minimum + 1, " LIVE_invalid", true),
+        (minimum, "X_LIVE_1", false),
+    ] {
+        let data = [vec![b' '; length - width], field(last, width)].concat();
+        assert_eq!(accepts(&data), pass);
+        assert!(MotionPhoto::parse(Input::SingleFile(&data), ParseOptions::compatible()).is_err());
+    }
+}
+
+fn huawei_trailer(clause: &Value) {
+    verify_trailer_ranges(clause, None);
+}
+
+fn honor_directory(clause: &Value) {
+    let movie = common::movie(1200, 1);
+    let pts = number(clause, "timestamp_us");
+    let packet = common::xmp(movie.len(), pts as i64, "");
+    let still = common::jpeg(&packet);
+    let joined = [still.as_slice(), movie.as_slice()].concat();
+    let photo = strict(&joined);
+    assert_eq!(
+        photo.presentation_time(),
+        MediaTime::new(pts as i64, 1_000_000)
+    );
+    assert_eq!(
+        photo.motion_video().extents[0].lower_bound,
+        still.len() as u64
+    );
+    assert_eq!(photo.motion_video_bytes().unwrap(), movie);
+}
+
+fn honor_edit(clause: &Value) {
+    let movie = common::movie(1200, 1);
+    let from = string(clause, "trim_start");
+    let to = string(clause, "trim_end");
+    let packet = common::xmp(movie.len(), 725_000, "").replace(
+        "Camera:MotionPhoto=\"1\"",
+        &format!("Camera:{from}=\"100000\" Camera:{to}=\"1000000\" Camera:MotionPhoto=\"1\""),
+    );
+    let still = common::jpeg(&packet);
+    let joined = [still.as_slice(), movie.as_slice()].concat();
+    let same = write_android(&strict(&joined));
+    let same_xmp = xmp(&same);
+    assert_eq!(same_xmp.property(CAMERA, from), Some("100000"));
+    assert_eq!(same_xmp.property(CAMERA, to), Some("1000000"));
+
+    let replacement = common::movie(2000, 1);
+    let replaced = write_android(&parts(&joined, &replacement, 642_000));
+    assert_eq!(strict(&replaced).motion_video_bytes().unwrap(), replacement);
+    let edited_xmp = xmp(&replaced);
+    assert_eq!(edited_xmp.property(CAMERA, from), None);
+    assert_eq!(edited_xmp.property(CAMERA, to), None);
+}
+
+fn converted_trailer(clause: &Value, version: Option<&str>) {
+    for scale in [900, 1200, 1600] {
+        let movie = common::movie(scale, 1);
+        let tail = trailer(clause, movie.len(), version);
+        let data = [JPEG, movie.as_slice(), tail.as_slice()].concat();
+        let photo = read(&data);
+        let original = photo
+            .plan(TargetProfile::PreserveSource, WritePolicy::default())
+            .execute()
+            .unwrap();
+        assert_eq!(original.files[0].bytes, data);
+        assert!(photo
+            .plan(TargetProfile::AndroidJpeg, WritePolicy::default())
+            .execute()
+            .is_err());
+        let result = photo
+            .plan(
+                TargetProfile::AndroidJpeg,
+                WritePolicy {
+                    unmapped: UnmappedPolicy::PreserveSidecars,
+                    ..Default::default()
+                },
+            )
+            .execute()
+            .unwrap();
+        let converted = strict(&result.files[0].bytes);
+        assert_eq!(converted.motion_video_bytes().unwrap(), movie);
+        assert_eq!(converted.presentation_time(), None);
+        assert_eq!(result.files[1].bytes, tail);
+    }
+}
+
+fn honor_trailer_conversion(clause: &Value) {
+    converted_trailer(clause, Some("v2_f0"));
+}
+fn huawei_trailer_conversion(clause: &Value) {
+    converted_trailer(clause, None);
+}
+
+fn honor_serialization(clause: &Value) {
+    let boundary = number(clause, "field_width") as usize;
+    let source = common::movie(1100, 1);
+    let tail = trailer(clause, source.len(), Some("v2_f11"));
+    let tag = std::str::from_utf8(&tail[2 * boundary..])
+        .unwrap()
+        .trim_end();
+    let number = tag
+        .strip_prefix(string(clause, "prefix"))
+        .unwrap()
+        .parse::<usize>()
+        .unwrap();
+    assert_eq!(number - boundary, source.len());
+    let data = [JPEG, source.as_slice(), tail.as_slice()].concat();
+    let movie = read(&data);
+    let standard = write_android(&movie);
+    assert_eq!(write_android(&strict(&standard)), standard);
+}
+
+fn meizu_legacy(clause: &Value) {
+    let ns = string(clause, "namespace");
+    let movie = common::movie(1700, 1);
+    for (origin, cover) in [(123, None), (0, Some(250)), (754, Some(0))] {
+        let cover_property = cover.map_or_else(String::new, |v| format!(r#" mz:LiveCover="{v}""#));
+        let attrs = format!(
+            r#"xmlns:mz="{ns}" mz:LivePhoto="{origin}_{}"{cover_property}"#,
+            movie.len()
+        );
+        let joined = motion_file(&attrs, &movie, "");
+        let photo = read(&joined);
+        assert_eq!(photo.asset().dialect, VendorDialect::MeizuLegacy);
+        let expected = MediaTime::new(i64::from(cover.unwrap_or(origin)), 1000);
+        assert_eq!(photo.presentation_time(), expected);
+        assert_eq!(photo.motion_video_bytes().unwrap(), movie);
+        assert!(MotionPhoto::parse(
+            Input::SingleFile(&joined[..joined.len() - 2]),
+            ParseOptions::compatible()
+        )
+        .is_err());
+    }
+    for bad in ["-1_100", "12_0", "1_18446744073709551615", "1_", "100"] {
+        let attrs = format!(r#"xmlns:mz="{ns}" mz:LivePhoto="{bad}""#);
+        let bad = motion_file(&attrs, &movie, "");
+        assert!(MotionPhoto::parse(Input::SingleFile(&bad), ParseOptions::compatible()).is_err());
+    }
+}
+
+fn meizu_android(clause: &Value) {
+    let movie = common::movie(1500, 1);
+    let us = number(clause, "timestamp_us") as i64;
+    let modern = [
+        common::jpeg(&common::xmp(movie.len(), us, "")),
+        movie.clone(),
+    ]
+    .concat();
+    let legacy = motion_file(
+        &format!(
+            r#"c:MicroVideo="1" c:MicroVideoVersion="1" c:MicroVideoOffset="{}" c:MicroVideoPresentationTimestampUs="{us}""#,
+            movie.len(),
+        ),
+        &movie,
+        "",
+    );
+    for data in [&modern, &legacy] {
+        let photo = strict(data);
+        assert_eq!(photo.motion_video_bytes().unwrap(), movie);
+        assert_eq!(
+            photo.motion_video().extents[0].upper_bound as usize,
+            data.len()
+        );
+        assert_eq!(photo.presentation_time(), MediaTime::new(us, 1_000_000));
+    }
+}
+
+fn meizu_edit(clause: &Value) {
+    let ns = string(clause, "namespace");
+    let movie = common::movie(1300, 1);
+    let mut attrs = format!(r#"xmlns:mz="{ns}" mz:LivePhoto="111_{}""#, movie.len());
+    for (field, value) in [
+        ("OriginPresentationTime", "111"),
+        ("LiveCover", "333"),
+        ("LiveCrop", "2_4"),
+        ("LiveMute", "1"),
+    ] {
+        attrs.push_str(&format!(" mz:{field}=\"{value}\""));
+    }
+    attrs.push_str(" mz:Opaque=\"source extension\"");
+    let source = motion_file(&attrs, &movie, "");
+    let cover = read(&source);
+    let intact = write_android(&cover);
+    assert_eq!(xmp(&intact).property(ns, "LiveCrop"), Some("2_4"));
+
+    let replacement = common::movie(2100, 1);
+    let output = write_android(&parts(&source, &replacement, 650_000));
+    let meta = xmp(&output);
+    for field in param(clause, "clear").as_array().unwrap() {
+        assert_eq!(meta.property(ns, field.as_str().unwrap()), None);
+    }
+    assert_eq!(meta.property(ns, "Opaque"), Some("source extension"));
+    assert_eq!(strict(&output).motion_video_bytes().unwrap(), replacement);
+}
+
+fn meizu_padding(clause: &Value) {
+    let declared = number(clause, "sdk_primary_padding") as usize;
+    let movie = common::movie(1100, 1);
+    let body = common::xmp(movie.len(), 210_000, "").replace(
+        "Item:Length=\"0\"",
+        &format!("Item:Length=\"0\" Item:Padding=\"{declared}\""),
+    );
+    for padding in [0, declared] {
+        let jpg = common::jpeg(&body);
+        let source = [jpg.as_slice(), &vec![0; padding], movie.as_slice()].concat();
+        let converted = write_android(&strict(&source));
+        let output = strict(&converted);
+        assert_eq!(output.motion_video_bytes().unwrap(), movie);
+        let meta = xmp(&converted);
+        let item = meta.still_items().next().unwrap();
+        assert_eq!(
+            attr(item, ITEM, "Padding")
+                .unwrap()
+                .parse::<usize>()
+                .unwrap(),
+            padding
+        );
+        let still = output.still_bytes().unwrap();
+        let encoded_end = liblivephoto_format::jpeg_image_end(still, 0).unwrap();
+        assert_eq!(&still[encoded_end..], vec![0; padding]);
+    }
+}
+
+fn meizu_serialization(clause: &Value) {
+    let ns = string(clause, "namespace");
+    let movie = common::movie(1800, 1);
+    let old = motion_file(
+        &format!(r#"xmlns:mz="{ns}" mz:LivePhoto="143_{}""#, movie.len()),
+        &movie,
+        "",
+    );
+    let output = write_android(&read(&old));
+    let parsed = strict(&output);
+    assert_eq!(
+        parsed.presentation_time(),
+        MediaTime::new(143_000, 1_000_000)
+    );
+    assert_eq!(parsed.motion_video_bytes().unwrap(), movie);
+    assert_eq!(write_android(&parsed), output);
+}
+
+fn zte_directory(clause: &Value) {
+    let movie = common::movie(1600, 1);
+    let output = write_android(&parts(JPEG, &movie, 560_000));
+    let xmp = xmp(&output);
+    let item = xmp.motion_item().unwrap();
+    assert_eq!(
+        attr(item, ITEM, "Semantic"),
+        Some(string(clause, "semantic"))
+    );
+    assert_eq!(attr(item, ITEM, "Mime"), Some(string(clause, "mime")));
+    let length = attr(item, ITEM, "Length")
+        .unwrap()
+        .parse::<usize>()
+        .unwrap();
+    assert_eq!(&output[output.len() - length..], movie);
+    let mut invalid = output;
+    invalid.pop();
+    assert!(MotionPhoto::parse(Input::SingleFile(&invalid), ParseOptions::strict()).is_err());
+}
+
+fn zte_cleanup(clause: &Value) {
+    let movie = common::movie(1600, 1);
+    let old = motion_file(
+        &format!(
+            r#"c:MicroVideo="1" c:MicroVideoVersion="1" c:MicroVideoOffset="{}" c:MicroVideoPresentationTimestampUs="731000""#,
+            movie.len(),
+        ),
+        &movie,
+        "",
+    );
+    let new = write_android(&strict(&old));
+    let meta = xmp(&new);
+    for field in param(clause, "clear").as_array().unwrap() {
+        assert_eq!(meta.property(CAMERA, field.as_str().unwrap()), None);
+    }
+    assert_eq!(
+        meta.property(CAMERA, "MotionPhotoPresentationTimestampUs"),
+        Some("731000")
+    );
+    assert_eq!(strict(&new).motion_video_bytes().unwrap(), movie);
+}
+
+fn zte_serialization(clause: &Value) {
+    let version = string(clause, "motion_photo_version");
+    for pts in [-1, 0, 384_000] {
+        let original = common::input(pts, 1);
+        let once = write_android(&strict(&original));
+        let meta = xmp(&once);
+        assert_eq!(meta.property(CAMERA, "MotionPhoto"), Some("1"));
+        assert_eq!(meta.property(CAMERA, "MotionPhotoVersion"), Some(version));
+        let time = pts.to_string();
+        assert_eq!(
+            meta.property(CAMERA, "MotionPhotoPresentationTimestampUs"),
+            Some(time.as_str())
+        );
+        assert_eq!(write_android(&strict(&once)), once);
+    }
+}

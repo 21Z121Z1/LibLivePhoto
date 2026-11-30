@@ -66,6 +66,9 @@ pub enum VendorDialect {
     AndroidStandard,
     LegacyMicroVideo,
     Oplus,
+    /// JPEG with a fixed-width `LIVE_` trailer.
+    LiveTrailer,
+    MeizuLegacy,
     SamsungSef,
     Unknown,
 }

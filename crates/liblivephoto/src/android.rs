@@ -14,6 +14,8 @@ use crate::model::{
 };
 use crate::scanner::is_ftyp_box_start;
 
+pub(crate) const MEIZU_CAMERA: &str = "http://com.meizu.media/camera/2.0";
+
 const MAX_XMP_SCAN_BYTES: usize = 4 * 1024 * 1024;
 const MAX_DIRECTORY_ITEMS: usize = 64;
 const MAX_METADATA_STRING_LENGTH: usize = 4096;
@@ -26,6 +28,10 @@ pub(crate) struct ParsedXmp {
     pub(crate) legacy_micro_video_offset: Option<i64>,
     pub(crate) items: Vec<MotionPhotoItem>,
     pub(crate) vivo_xmp: VivoXmpMetadata,
+    pub(crate) meizu_live_photo: Option<(i32, u64)>,
+    meizu_cover_ms: Option<i32>,
+    #[cfg(feature = "experimental-vendors")]
+    pub(crate) oplus_controls: crate::OplusXmpMetadata,
 }
 
 fn find_bytes(haystack: &[u8], needle: &[u8], start: usize) -> Option<usize> {
@@ -102,9 +108,36 @@ fn canonical_name(
     Some(format!("{prefix}:{}", local.as_ref()))
 }
 
+fn vendor_attribute(reader: &NsReader<&[u8]>, name: quick_xml::name::QName<'_>) -> Option<String> {
+    let (ResolveResult::Bound(ns), local) = reader.resolver().resolve_attribute(name) else {
+        return None;
+    };
+    let local = local.as_ref();
+    let prefix = match ns.as_ref() {
+        MEIZU_CAMERA if matches!(local, "LivePhoto" | "LiveCover") => "MZCamera",
+        #[cfg(feature = "experimental-vendors")]
+        "http://ns.oplus.com/photos/1.0/camera/" | "http://ns.oppo.com/photos/1.0/camera/"
+            if matches!(
+                local,
+                "MotionPhotoPrimaryPresentationTimestampUs"
+                    | "MotionPhotoVideoStart"
+                    | "MotionPhotoVideoEnd"
+                    | "MotionPhotoEnable"
+                    | "MotionPhotoSoundEnable"
+                    | "MotionPhotoEditorFlag"
+            ) =>
+        {
+            "OpCamera"
+        }
+        _ => return None,
+    };
+    Some(format!("{prefix}:{local}"))
+}
+
 fn attributes(
     element: &BytesStart<'_>,
     reader: &NsReader<&[u8]>,
+    read_vendor: bool,
 ) -> Result<BTreeMap<String, String>> {
     let mut output = BTreeMap::new();
     for (index, attribute) in element.attributes().with_checks(true).enumerate() {
@@ -112,7 +145,14 @@ fn attributes(
             return Err(MotionPhotoError::MalformedXmp);
         }
         let attribute = attribute.map_err(|_| MotionPhotoError::MalformedXmp)?;
-        let Some(key) = canonical_name(reader, attribute.key, true) else {
+        let key = canonical_name(reader, attribute.key, true).or_else(|| {
+            if read_vendor {
+                vendor_attribute(reader, attribute.key)
+            } else {
+                None
+            }
+        });
+        let Some(key) = key else {
             continue;
         };
         let value = attribute
@@ -193,6 +233,42 @@ fn parse_description(parsed: &mut ParsedXmp, attrs: &BTreeMap<String, String>) {
     if let Some(kit) = bounded_string(attrs.get("VCamera:VMediaKitVersion")) {
         parsed.vivo_xmp.media_kit_version = Some(kit);
     }
+    if let Some(value) = attrs
+        .get("MZCamera:LivePhoto")
+        .and_then(|v| v.split_once('_'))
+    {
+        if let (Ok(origin), Ok(length)) = (value.0.parse::<i32>(), value.1.parse::<u64>()) {
+            if origin >= 0 && length != 0 {
+                parsed.meizu_live_photo = Some((origin, length));
+            }
+        }
+    }
+    if let Some(cover) = first_i64(attrs, &["MZCamera:LiveCover"])
+        .and_then(|v| i32::try_from(v).ok())
+        .filter(|&v| v >= 0)
+    {
+        parsed.meizu_cover_ms = Some(cover);
+    }
+    #[cfg(feature = "experimental-vendors")]
+    {
+        let controls = &mut parsed.oplus_controls;
+        let integer = |key| first_i64(attrs, &[key]);
+        let boolean = |key: &str| attrs.get(key).map(|v| v.eq_ignore_ascii_case("true"));
+        controls.primary_presentation_timestamp_us =
+            integer("OpCamera:MotionPhotoPrimaryPresentationTimestampUs")
+                .filter(|&v| v >= 0)
+                .or(controls.primary_presentation_timestamp_us);
+        controls.video_start_us =
+            integer("OpCamera:MotionPhotoVideoStart").or(controls.video_start_us);
+        controls.video_end_us = integer("OpCamera:MotionPhotoVideoEnd").or(controls.video_end_us);
+        controls.motion_photo_enable =
+            boolean("OpCamera:MotionPhotoEnable").or(controls.motion_photo_enable);
+        controls.motion_photo_sound_enable =
+            boolean("OpCamera:MotionPhotoSoundEnable").or(controls.motion_photo_sound_enable);
+        controls.motion_photo_editor_flag = integer("OpCamera:MotionPhotoEditorFlag")
+            .and_then(|v| i32::try_from(v).ok())
+            .or(controls.motion_photo_editor_flag);
+    }
 }
 
 fn parse_item(
@@ -229,6 +305,14 @@ fn parse_item(
 }
 
 pub(crate) fn parse_xmp(xmp: &[u8]) -> Result<ParsedXmp> {
+    parse_xmp_inner(xmp, false)
+}
+
+pub(crate) fn parse_xmp_with_vendor(xmp: &[u8]) -> Result<ParsedXmp> {
+    parse_xmp_inner(xmp, true)
+}
+
+fn parse_xmp_inner(xmp: &[u8], read_vendor: bool) -> Result<ParsedXmp> {
     let text = std::str::from_utf8(xmp).map_err(|_| MotionPhotoError::MalformedXmp)?;
     let upper = text.to_ascii_uppercase();
     if upper.contains("<!DOCTYPE") || upper.contains("<!ENTITY") {
@@ -262,13 +346,13 @@ pub(crate) fn parse_xmp(xmp: &[u8]) -> Result<ParsedXmp> {
             Event::Start(element) | Event::Empty(element) => {
                 let name = canonical_name(&reader, element.name(), false);
                 if name.as_deref() == Some("rdf:Description") {
-                    parse_description(&mut parsed, &attributes(&element, &reader)?);
+                    parse_description(&mut parsed, &attributes(&element, &reader, read_vendor)?);
                 } else if name.as_deref() == Some("Container:Directory") {
                     directory_prefix = Some("Container");
                 } else if let Some(prefix) = directory_prefix {
                     let expected = format!("{prefix}:Item");
                     if name.as_deref() == Some(expected.as_str()) {
-                        parse_item(&mut parsed, &attributes(&element, &reader)?, prefix)?;
+                        parse_item(&mut parsed, &attributes(&element, &reader, false)?, prefix)?;
                     }
                 }
             }
@@ -458,6 +542,38 @@ pub fn parse_android_motion_photo(data: &[u8]) -> Result<Option<MotionPhotoAsset
 
 /// Read only a namespace-qualified declared time when an independent directory
 /// supplies the resource boundaries. This does not accept the XMP directory.
+pub(crate) fn parse_meizu_legacy(
+    data: &[u8],
+) -> Result<Option<(std::ops::Range<usize>, crate::MediaTime)>> {
+    if !data.starts_with(b"\xff\xd8") {
+        return Ok(None);
+    }
+    let Some(packet) = extract_xmp(data)? else {
+        return Ok(None);
+    };
+    let parsed = parse_xmp_with_vendor(&packet)?;
+    let Some((origin_ms, length)) = parsed.meizu_live_photo else {
+        return Ok(None);
+    };
+    let Some(start) = usize::try_from(length)
+        .ok()
+        .and_then(|len| data.len().checked_sub(len))
+    else {
+        return Err(MotionPhotoError::InvalidVideoPayload);
+    };
+    let video = &data[start..];
+    if crate::motion_video::standalone_bmff_length(video)? != video.len()
+        || liblivephoto_format::jpeg_image_end(&data[..start], 0).is_err()
+    {
+        return Err(MotionPhotoError::InvalidVideoPayload);
+    }
+    let time = crate::MediaTime {
+        value: i64::from(parsed.meizu_cover_ms.unwrap_or(origin_ms)),
+        timescale: 1000,
+    };
+    Ok(Some((start..data.len(), time)))
+}
+
 pub(crate) fn declared_time(data: &[u8]) -> Result<Option<i64>> {
     extract_xmp(data)?
         .map(|p| parse_xmp(&p).map(|x| x.presentation_timestamp_us))

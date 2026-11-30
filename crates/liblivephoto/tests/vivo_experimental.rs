@@ -479,6 +479,14 @@ fn vivo_single_file_transfers_still_extend_streams_and_syncs_exif_tag_700_xmp() 
     assert_eq!(extract_hdr_gain_map(out_movie).unwrap(), Some(gain_map));
     assert_eq!(extract_original_cover(out_movie).unwrap(), Some(orig_cover));
 
+    let repeated = write_vivo_single_file(
+        &parsed,
+        &VivoSingleFileOptions::default(),
+        UnmappedPolicy::Reject,
+    )
+    .unwrap();
+    assert_eq!(repeated.files[0].bytes, out.files[0].bytes);
+
     // 3. Merged MediaExtendInfo retains HDR fields and strips stale dual-file keys.
     let mf = VivoFooter::parse(out_movie).unwrap();
     assert_eq!(mf.identifier, SINGLE_FILE_GALLERY_ID);

@@ -9,6 +9,9 @@ mod consumer_case;
 mod conversion;
 mod error;
 #[cfg(feature = "experimental-vendors")]
+#[path = "vendor/oplus/writer.rs"]
+pub mod experimental_oplus;
+#[cfg(feature = "experimental-vendors")]
 #[path = "vendor/vivo.rs"]
 pub mod experimental_vivo;
 mod facade;
@@ -48,7 +51,7 @@ pub use facade::{
 };
 pub use live_photo_mov::{LivePhotoMovieError, LivePhotoMovieResult};
 pub use live_photo_still::{LivePhotoStillError, LivePhotoStillResult};
-pub use model::{ByteRange, VivoXmpMetadata};
+pub use model::{ByteRange, OplusXmpMetadata, VivoXmpMetadata};
 
 pub(crate) use android::parse_android_motion_photo;
 pub(crate) use live_photo_mov::{

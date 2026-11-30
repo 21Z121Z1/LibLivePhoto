@@ -138,3 +138,87 @@ fn sample_tables_cannot_reference_headers_or_declare_unbounded_counts() {
         assert!(MotionPhoto::parse(Input::SingleFile(&input), ParseOptions::strict()).is_err());
     }
 }
+
+#[test]
+fn live_trailer_bounds_and_preservation() {
+    let still = [0xff, 0xd8, 0xff, 0xd9];
+    let movie = common::movie(1000, 1);
+    for versioned in [false, true] {
+        let mut data = [still.as_slice(), movie.as_slice()].concat();
+        if versioned {
+            data.extend_from_slice(format!("{:<20}", "v2_f0030").as_bytes());
+        }
+        data.extend_from_slice(format!("{:<20}", "0:500").as_bytes());
+        let declared = movie.len() + if versioned { 20 } else { 0 };
+        data.extend_from_slice(format!("{:<20}", format!("LIVE_{declared}")).as_bytes());
+
+        assert!(MotionPhoto::parse(Input::SingleFile(&data), ParseOptions::strict()).is_err());
+        let photo =
+            MotionPhoto::parse(Input::SingleFile(&data), ParseOptions::compatible()).unwrap();
+        assert_eq!(photo.still_bytes().unwrap(), still);
+        assert_eq!(photo.motion_video_bytes().unwrap(), movie);
+        assert_eq!(
+            photo.asset().dialect,
+            liblivephoto::VendorDialect::LiveTrailer
+        );
+        assert_eq!(photo.presentation_time(), None);
+        let trailer = photo
+            .resources()
+            .find(|r| r.vendor_role.as_deref() == Some("LIVE_ trailer"))
+            .unwrap();
+        let mut actual = Vec::new();
+        photo.extract(trailer, &mut actual).unwrap();
+        assert_eq!(actual.as_slice(), &data[still.len() + movie.len()..]);
+        let output = photo
+            .plan(
+                liblivephoto::TargetProfile::AndroidJpeg,
+                liblivephoto::WritePolicy {
+                    unmapped: liblivephoto::UnmappedPolicy::PreserveSidecars,
+                    ..Default::default()
+                },
+            )
+            .execute()
+            .unwrap();
+        assert_eq!(output.files[1].bytes, actual);
+        let standard = MotionPhoto::parse(
+            Input::SingleFile(&output.files[0].bytes),
+            ParseOptions::strict(),
+        )
+        .unwrap();
+        assert_eq!(standard.motion_video_bytes().unwrap(), movie);
+        assert_eq!(standard.presentation_time(), None);
+
+        let wrong_tag = format!("{:<20}", format!("LIVE_{}", declared + 1));
+        let tag = data.len() - 20;
+        data[tag..].copy_from_slice(wrong_tag.as_bytes());
+        assert!(MotionPhoto::parse(Input::SingleFile(&data), ParseOptions::compatible()).is_err());
+    }
+}
+
+#[test]
+fn meizu_legacy_xmp_declares_movie_length_and_cover() {
+    let movie = common::movie(1000, 1);
+    let packet = format!(
+        r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmlns:mz="http://com.meizu.media/camera/2.0" mz:LivePhoto="256_{}" mz:LiveCover="371"/></rdf:RDF></x:xmpmeta>"#,
+        movie.len(),
+    );
+    let still = common::jpeg(&packet);
+    let data = [still.as_slice(), movie.as_slice()].concat();
+    assert!(MotionPhoto::parse(Input::SingleFile(&data), ParseOptions::strict()).is_err());
+    let photo = MotionPhoto::parse(Input::SingleFile(&data), ParseOptions::compatible()).unwrap();
+    assert_eq!(
+        photo.asset().dialect,
+        liblivephoto::VendorDialect::MeizuLegacy
+    );
+    assert_eq!(photo.still_bytes().unwrap(), still);
+    assert_eq!(photo.motion_video_bytes().unwrap(), movie);
+    assert_eq!(
+        photo.presentation_time(),
+        liblivephoto::MediaTime::new(371, 1000)
+    );
+    assert!(MotionPhoto::parse(
+        Input::SingleFile(&data[..data.len() - 1]),
+        ParseOptions::compatible()
+    )
+    .is_err());
+}

@@ -501,6 +501,31 @@ impl<'a> MotionPhoto<'a> {
         } else {
             parse_oppo_motion_photo(data)
         };
+        if options.mode != ParseMode::Strict && sef.is_none() && !matches!(&parsed, Ok(Some(_))) {
+            if let Some(trailer) = crate::vendor::live_trailer::parse(data) {
+                return Self::from_vendor_jpeg(
+                    data,
+                    trailer.video,
+                    VendorDialect::LiveTrailer,
+                    "bounded LIVE_ JPEG trailer",
+                    None,
+                );
+            }
+            if matches!(&parsed, Ok(None)) {
+                if let Some((video, time)) = crate::android::parse_meizu_legacy(data)? {
+                    return Self::from_vendor_jpeg(
+                        data,
+                        video,
+                        VendorDialect::MeizuLegacy,
+                        "Meizu legacy XMP length",
+                        Some(Presentation {
+                            time,
+                            source: TimeSource::VendorMetadata,
+                        }),
+                    );
+                }
+            }
+        }
         let result = match parsed {
             Ok(Some(asset)) => Self::from_android(data, asset, options),
             Ok(None) if sef.is_some() && options.mode != ParseMode::Strict => Self::from_sef(
@@ -569,6 +594,54 @@ impl<'a> MotionPhoto<'a> {
             }
         }
         Ok(photo)
+    }
+
+    fn from_vendor_jpeg(
+        data: &'a [u8],
+        video: std::ops::Range<usize>,
+        dialect: VendorDialect,
+        evidence: &'static str,
+        presentation: Option<Presentation>,
+    ) -> ReadResult<Self> {
+        let mut auxiliary = Vec::new();
+        if video.end < data.len() {
+            let mut trailer = resource(
+                ResourceRole::ContainerMetadata,
+                "application/octet-stream",
+                0,
+                ByteRange::new(video.end as u64, data.len() as u64)?,
+            );
+            trailer.vendor_role = Some("LIVE_ trailer".into());
+            auxiliary.push(trailer);
+        }
+        Ok(Self {
+            sources: vec![Cow::Borrowed(data)],
+            asset: MotionAsset {
+                layout: PhysicalLayout::AppendedResources,
+                format: AssetFormat::Unspecified,
+                dialect,
+                provenance: Provenance::observed(evidence),
+                sources: Vec::new(),
+                containers: Vec::new(),
+                still: resource(
+                    ResourceRole::PrimaryStill,
+                    "image/jpeg",
+                    0,
+                    ByteRange::new(0, video.start as u64)?,
+                ),
+                motion: resource(
+                    ResourceRole::PrimaryMotionVideo,
+                    "video/mp4",
+                    0,
+                    ByteRange::new(video.start as u64, video.end as u64)?,
+                ),
+                presentation,
+                pairing: PairingMetadata::default(),
+                auxiliary,
+            },
+            android_asset: None,
+            diagnostics: vec![Diagnostic::VendorCompatibility],
+        })
     }
 
     fn from_sef(data: &'a [u8], sef: &crate::vendor::samsung::Sef) -> ReadResult<Self> {

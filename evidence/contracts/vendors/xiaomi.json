@@ -1,0 +1,618 @@
+{
+  "schema_version": 1,
+  "vendor": "xiaomi",
+  "recognize": [
+    {
+      "id": "XIAOMI-REC-001",
+      "scope": "GALLERY",
+      "requirement": "The old Gallery Google Motion Photo probe requires positive integer flag and version plus a nonnegative signed 32-bit microsecond timestamp.",
+      "evidence_layer": [
+        "L2-Gallery"
+      ],
+      "formalizability": "EXECUTABLE_BYTE_PREDICATE",
+      "sources": [
+        {
+          "layer": "L2-Gallery",
+          "package": "com.miui.gallery",
+          "version": "4.3.1.15-global (4030115)",
+          "symbol": "XmpHelper.isGoogleMotionPhoto",
+          "offset": "0x327034"
+        }
+      ],
+      "oracle": {
+        "feature": "default",
+        "parameters": {
+          "max_timestamp_us": 2147483647
+        }
+      }
+    },
+    {
+      "id": "XIAOMI-REC-002",
+      "scope": "GALLERY",
+      "requirement": "The observed native secret-motion JPEG path rejects non-JPEG input and requires MotionPhoto and MotionPhotoVersion to match 1. A motion directory record also needs a nonempty MIME and positive bounded length. The evidence does not establish this path as the main Gallery importer.",
+      "evidence_layer": [
+        "L2-Gallery"
+      ],
+      "formalizability": "EXECUTABLE_BYTE_PREDICATE",
+      "sources": [
+        {
+          "layer": "L2-Gallery",
+          "package": "com.miui.gallery",
+          "version": "5.4.3.12-1116-global (5040312)",
+          "symbol": "libapp_gallery.so xmp_helper",
+          "offset": "0x2f9c5f"
+        }
+      ],
+      "oracle": {
+        "feature": "default",
+        "parameters": {
+          "enabled": "1",
+          "version": "1"
+        }
+      }
+    },
+    {
+      "id": "XIAOMI-REC-003",
+      "scope": "GALLERY",
+      "requirement": "The modern Dart helper has a MicroVideo branch. Its reachability from native album import is UNKNOWN.",
+      "evidence_layer": [
+        "L2-Gallery",
+        "UNKNOWN"
+      ],
+      "formalizability": "UNKNOWN",
+      "sources": [
+        {
+          "layer": "L2-Gallery",
+          "package": "com.miui.gallery",
+          "version": "5.4.3.12-1116-global (5040312)",
+          "symbol": "libapp.so XmpHelper.getOffsetFromXmpMeta",
+          "offset": "0x400eba"
+        }
+      ]
+    },
+    {
+      "id": "XIAOMI-REC-005",
+      "scope": "GALLERY",
+      "requirement": "The main Gallery scanner, badge population and general-import caller for the examined native probe are UNKNOWN.",
+      "evidence_layer": [
+        "L2-Gallery",
+        "UNKNOWN"
+      ],
+      "formalizability": "UNKNOWN",
+      "sources": [
+        {
+          "layer": "L2-Gallery",
+          "package": "com.miui.gallery",
+          "version": "5.4.3.12-1116-global (5040312)",
+          "symbol": "libapp_gallery.so: XmpHelper strings",
+          "offset": "0x400eba"
+        }
+      ]
+    },
+    {
+      "id": "XIAOMI-REC-006",
+      "scope": "SDK",
+      "requirement": "The file probe checks livePhoto and motionPhoto EXIF values for the integer 1 before it tries JPEG XMP. The byte IDs and mapping of these named private EXIF tags remain UNKNOWN.",
+      "evidence_layer": [
+        "L1-SDK",
+        "UNKNOWN"
+      ],
+      "formalizability": "UNKNOWN",
+      "sources": [
+        {
+          "layer": "L1-SDK"
+        }
+      ]
+    }
+  ],
+  "read": [
+    {
+      "id": "XIAOMI-READ-001",
+      "scope": "LIBRARY",
+      "requirement": "The ordinary JPEG extract path gives file length minus the positive motion directory length or legacy MicroVideoOffset. The selected range must cover a complete movie.",
+      "evidence_layer": [
+        "L1-SDK",
+        "L2-Gallery"
+      ],
+      "formalizability": "EXECUTABLE_BYTE_PREDICATE",
+      "sources": [
+        {
+          "layer": "L1-SDK"
+        },
+        {
+          "layer": "L2-Gallery",
+          "package": "com.miui.gallery",
+          "version": "4.3.1.15-global (4030115)",
+          "symbol": "XmpHelper.readMicroMotionVideoOffset",
+          "offset": "0x327508"
+        }
+      ],
+      "oracle": {
+        "feature": "default",
+        "parameters": {
+          "mime": "video/mp4"
+        }
+      }
+    },
+    {
+      "id": "XIAOMI-READ-002",
+      "scope": "FIXTURE",
+      "requirement": "Strict demux for the digest-bound JPEG originals must return the measured video and cover time. The MPF secondary reference must select the measured GainMap position and size.",
+      "evidence_layer": [
+        "L3-Fixture"
+      ],
+      "formalizability": "EXECUTABLE_BYTE_PREDICATE",
+      "sources": [
+        {
+          "layer": "L3-Fixture",
+          "sha256": "18f5d5b9243dec290626b446f6812d7bf41399bdc66d7feb794e562a9ffca4dc"
+        },
+        {
+          "layer": "L3-Fixture",
+          "sha256": "16f35afd8badd7da56cfdd0d6f8c09e8388b6dcb9c688e18201b8beb8708367e"
+        },
+        {
+          "layer": "L3-Fixture",
+          "sha256": "1fee072af4f5a955d9a4672dcfe9d5f5281e8df3fce7bd8fb0ae4622c76e3159"
+        },
+        {
+          "layer": "L3-Fixture",
+          "sha256": "b67c0616fcd7afcc24e7a985c555e0192bf54954696852c939d2bd324e119fc6"
+        },
+        {
+          "layer": "L3-Fixture",
+          "sha256": "ff8a3245cc383537fd4b0a22428cbc9cdf35136918d3684b14295528597f19b5"
+        },
+        {
+          "layer": "L3-Fixture",
+          "sha256": "f4eb8fb91fa6e5573789a917bc0485f11add9a08e8e435fa95aa6aa9f713e70f"
+        }
+      ],
+      "oracle": {
+        "feature": "default",
+        "parameters": {
+          "fixtures": [
+            {
+              "sha256": "18f5d5b9243dec290626b446f6812d7bf41399bdc66d7feb794e562a9ffca4dc",
+              "video_start": 9541876,
+              "time_us": 430574,
+              "gain_map_start": 8298756,
+              "gain_map_size": 1243120
+            },
+            {
+              "sha256": "16f35afd8badd7da56cfdd0d6f8c09e8388b6dcb9c688e18201b8beb8708367e",
+              "video_start": 7633564,
+              "time_us": 1470537,
+              "gain_map_start": 5259342,
+              "gain_map_size": 2374222
+            },
+            {
+              "sha256": "1fee072af4f5a955d9a4672dcfe9d5f5281e8df3fce7bd8fb0ae4622c76e3159",
+              "video_start": 5549644,
+              "time_us": 1470650,
+              "gain_map_start": 4623045,
+              "gain_map_size": 926599
+            },
+            {
+              "sha256": "b67c0616fcd7afcc24e7a985c555e0192bf54954696852c939d2bd324e119fc6",
+              "video_start": 5625231,
+              "time_us": 1470447,
+              "gain_map_start": 4709148,
+              "gain_map_size": 916083
+            },
+            {
+              "sha256": "ff8a3245cc383537fd4b0a22428cbc9cdf35136918d3684b14295528597f19b5",
+              "video_start": 6892111,
+              "time_us": 1467379,
+              "gain_map_start": 4779345,
+              "gain_map_size": 2112766
+            },
+            {
+              "sha256": "f4eb8fb91fa6e5573789a917bc0485f11add9a08e8e435fa95aa6aa9f713e70f",
+              "video_start": 7583429,
+              "time_us": 1467038,
+              "gain_map_start": 5291945,
+              "gain_map_size": 2291484
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "XIAOMI-READ-003",
+      "scope": "GALLERY",
+      "requirement": "Portrait depth items, auxiliary video selection and their role in editing or save remain UNKNOWN.",
+      "evidence_layer": [
+        "UNKNOWN"
+      ],
+      "formalizability": "UNKNOWN",
+      "sources": []
+    },
+    {
+      "id": "XIAOMI-READ-005",
+      "scope": "SDK",
+      "requirement": "A separate HEIF motion video offset extractor is UNKNOWN. The verified movie offsets come from JPEG paths.",
+      "evidence_layer": [
+        "L1-SDK",
+        "UNKNOWN"
+      ],
+      "formalizability": "UNKNOWN",
+      "sources": [
+        {
+          "layer": "L1-SDK"
+        }
+      ]
+    }
+  ],
+  "edit": [
+    {
+      "id": "XIAOMI-EDIT-001",
+      "scope": "LIBRARY",
+      "requirement": "Migration from the legacy MicroVideo fields must clear those fields and write one modern directory. Retain the old presentation time and encoded movie.",
+      "evidence_layer": [
+        "L1-SDK",
+        "L2-Gallery"
+      ],
+      "formalizability": "EXECUTABLE_BYTE_PREDICATE",
+      "sources": [
+        {
+          "layer": "L1-SDK"
+        },
+        {
+          "layer": "L2-Gallery",
+          "package": "com.miui.gallery",
+          "version": "4.3.1.15-global (4030115)",
+          "symbol": "XmpHelper.readMicroMotionVideoOffset",
+          "offset": "0x327508"
+        },
+        {
+          "layer": "L2-Gallery",
+          "package": "com.miui.gallery",
+          "version": "5.4.3.12-1116-global (5040312)",
+          "symbol": "libapp_gallery.so xmp_helper",
+          "offset": "0x2f9c5f"
+        }
+      ],
+      "oracle": {
+        "feature": "default",
+        "parameters": {
+          "clear": [
+            "MicroVideo",
+            "MicroVideoVersion",
+            "MicroVideoOffset",
+            "MicroVideoPresentationTimestampUs"
+          ]
+        }
+      }
+    },
+    {
+      "id": "XIAOMI-EDIT-002",
+      "scope": "LIBRARY",
+      "requirement": "A JPEG metadata rewrite must keep the original GainMap directory item and content. Its absolute MPF reference must move by the file-size delta before that image. Retain other APP2 through APP5 data, movie bytes and cover time.",
+      "evidence_layer": [
+        "L3-Fixture"
+      ],
+      "formalizability": "ALGEBRAIC_INVARIANT",
+      "sources": [
+        {
+          "layer": "L3-Fixture",
+          "sha256": "18f5d5b9243dec290626b446f6812d7bf41399bdc66d7feb794e562a9ffca4dc"
+        },
+        {
+          "layer": "L3-Fixture",
+          "sha256": "16f35afd8badd7da56cfdd0d6f8c09e8388b6dcb9c688e18201b8beb8708367e"
+        },
+        {
+          "layer": "L3-Fixture",
+          "sha256": "1fee072af4f5a955d9a4672dcfe9d5f5281e8df3fce7bd8fb0ae4622c76e3159"
+        },
+        {
+          "layer": "L3-Fixture",
+          "sha256": "b67c0616fcd7afcc24e7a985c555e0192bf54954696852c939d2bd324e119fc6"
+        },
+        {
+          "layer": "L3-Fixture",
+          "sha256": "ff8a3245cc383537fd4b0a22428cbc9cdf35136918d3684b14295528597f19b5"
+        },
+        {
+          "layer": "L3-Fixture",
+          "sha256": "f4eb8fb91fa6e5573789a917bc0485f11add9a08e8e435fa95aa6aa9f713e70f"
+        }
+      ],
+      "oracle": {
+        "feature": "default",
+        "parameters": {
+          "fixtures": [
+            {
+              "sha256": "18f5d5b9243dec290626b446f6812d7bf41399bdc66d7feb794e562a9ffca4dc",
+              "video_start": 9541876,
+              "time_us": 430574,
+              "gain_map_start": 8298756,
+              "gain_map_size": 1243120
+            },
+            {
+              "sha256": "16f35afd8badd7da56cfdd0d6f8c09e8388b6dcb9c688e18201b8beb8708367e",
+              "video_start": 7633564,
+              "time_us": 1470537,
+              "gain_map_start": 5259342,
+              "gain_map_size": 2374222
+            },
+            {
+              "sha256": "1fee072af4f5a955d9a4672dcfe9d5f5281e8df3fce7bd8fb0ae4622c76e3159",
+              "video_start": 5549644,
+              "time_us": 1470650,
+              "gain_map_start": 4623045,
+              "gain_map_size": 926599
+            },
+            {
+              "sha256": "b67c0616fcd7afcc24e7a985c555e0192bf54954696852c939d2bd324e119fc6",
+              "video_start": 5625231,
+              "time_us": 1470447,
+              "gain_map_start": 4709148,
+              "gain_map_size": 916083
+            },
+            {
+              "sha256": "ff8a3245cc383537fd4b0a22428cbc9cdf35136918d3684b14295528597f19b5",
+              "video_start": 6892111,
+              "time_us": 1467379,
+              "gain_map_start": 4779345,
+              "gain_map_size": 2112766
+            },
+            {
+              "sha256": "f4eb8fb91fa6e5573789a917bc0485f11add9a08e8e435fa95aa6aa9f713e70f",
+              "video_start": 7583429,
+              "time_us": 1467038,
+              "gain_map_start": 5291945,
+              "gain_map_size": 2291484
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "XIAOMI-EDIT-003",
+      "scope": "GALLERY",
+      "requirement": "Named Gallery edit or save effects, time clamping and portrait changes need a verified playback or editor observation.",
+      "evidence_layer": [
+        "UNKNOWN"
+      ],
+      "formalizability": "UNKNOWN",
+      "sources": []
+    },
+    {
+      "id": "XIAOMI-EDIT-004",
+      "scope": "GALLERY",
+      "requirement": "The older editor inserts its result path. The exact output rewrite and preservation rules are UNKNOWN for both versions.",
+      "evidence_layer": [
+        "UNKNOWN"
+      ],
+      "formalizability": "UNKNOWN",
+      "sources": []
+    }
+  ],
+  "save": [
+    {
+      "id": "XIAOMI-SAVE-001",
+      "scope": "LIBRARY",
+      "requirement": "Writing a standard JPEG directory twice must preserve JPEG and movie bytes from the first write. The unknown sentinel and known exact microsecond timestamps remain stable.",
+      "evidence_layer": [
+        "L2-Gallery",
+        "L3-Fixture"
+      ],
+      "formalizability": "ALGEBRAIC_INVARIANT",
+      "sources": [
+        {
+          "layer": "L2-Gallery",
+          "package": "com.miui.gallery",
+          "version": "5.4.3.12-1116-global (5040312)",
+          "symbol": "libapp_gallery.so xmp_helper",
+          "offset": "0x2f9c5f"
+        },
+        {
+          "layer": "L3-Fixture",
+          "sha256": "18f5d5b9243dec290626b446f6812d7bf41399bdc66d7feb794e562a9ffca4dc"
+        },
+        {
+          "layer": "L3-Fixture",
+          "sha256": "16f35afd8badd7da56cfdd0d6f8c09e8388b6dcb9c688e18201b8beb8708367e"
+        },
+        {
+          "layer": "L3-Fixture",
+          "sha256": "1fee072af4f5a955d9a4672dcfe9d5f5281e8df3fce7bd8fb0ae4622c76e3159"
+        },
+        {
+          "layer": "L3-Fixture",
+          "sha256": "b67c0616fcd7afcc24e7a985c555e0192bf54954696852c939d2bd324e119fc6"
+        },
+        {
+          "layer": "L3-Fixture",
+          "sha256": "ff8a3245cc383537fd4b0a22428cbc9cdf35136918d3684b14295528597f19b5"
+        },
+        {
+          "layer": "L3-Fixture",
+          "sha256": "f4eb8fb91fa6e5573789a917bc0485f11add9a08e8e435fa95aa6aa9f713e70f"
+        }
+      ],
+      "oracle": {
+        "feature": "default",
+        "parameters": {
+          "times_us": [
+            -1,
+            0,
+            317000,
+            420000
+          ]
+        }
+      }
+    },
+    {
+      "id": "XIAOMI-SAVE-002",
+      "scope": "SDK",
+      "requirement": "The vendor file and URI wrappers can register results and consult platform media support. Those updates depend on the runtime.",
+      "evidence_layer": [
+        "L1-SDK"
+      ],
+      "formalizability": "RUNTIME_OR_BLACKBOX",
+      "sources": [
+        {
+          "layer": "L1-SDK"
+        }
+      ]
+    },
+    {
+      "id": "XIAOMI-SAVE-003",
+      "scope": "GALLERY",
+      "requirement": "The exact output write, metadata reuse and reimport behavior of both Gallery versions remain UNKNOWN.",
+      "evidence_layer": [
+        "UNKNOWN"
+      ],
+      "formalizability": "UNKNOWN",
+      "sources": []
+    }
+  ],
+  "sdk_capabilities": [
+    {
+      "id": "XIAOMI-SDK-001",
+      "name": "Recognize a motion photo file",
+      "variants": [
+        "probe a JPEG path or URI by reading file bytes",
+        "recognize both legacy and modern XMP forms",
+        "distinguish platform MediaStore lookup from byte recognition"
+      ],
+      "classification": "CONTAINER_CORE",
+      "status": "implemented",
+      "evidence_layer": [
+        "L1-SDK"
+      ],
+      "formalizability": "EXECUTABLE_BYTE_PREDICATE",
+      "sources": [
+        {
+          "layer": "L1-SDK"
+        }
+      ],
+      "clauses": [
+        "XIAOMI-REC-001",
+        "XIAOMI-REC-002",
+        "XIAOMI-READ-001"
+      ]
+    },
+    {
+      "id": "XIAOMI-SDK-002",
+      "name": "Extract and describe JPEG motion resources",
+      "variants": [
+        "decode a path or URI to a separate still and movie",
+        "return type, version, exact cover timestamp and video offset",
+        "strip motion fields from the extracted still"
+      ],
+      "classification": "CONTAINER_CORE",
+      "status": "implemented",
+      "evidence_layer": [
+        "L1-SDK"
+      ],
+      "formalizability": "EXECUTABLE_BYTE_PREDICATE",
+      "sources": [
+        {
+          "layer": "L1-SDK"
+        }
+      ],
+      "clauses": [
+        "XIAOMI-READ-001",
+        "XIAOMI-READ-002"
+      ]
+    },
+    {
+      "id": "XIAOMI-SDK-003",
+      "name": "Compose JPEG and video",
+      "variants": [
+        "mux a pair from path or URI inputs",
+        "set cover time",
+        "optionally update runtime registration",
+        "write the legacy MicroVideo profile"
+      ],
+      "classification": "CONTAINER_CORE",
+      "status": "partial",
+      "evidence_layer": [
+        "L1-SDK"
+      ],
+      "formalizability": "EXECUTABLE_BYTE_PREDICATE",
+      "sources": [
+        {
+          "layer": "L1-SDK"
+        }
+      ],
+      "clauses": [
+        "XIAOMI-EDIT-001",
+        "XIAOMI-SAVE-001"
+      ]
+    },
+    {
+      "id": "XIAOMI-SDK-004",
+      "name": "Clear motion fields and prepare an edited JPEG",
+      "variants": [
+        "remove the detected legacy or modern tag family",
+        "clear still flags on extraction",
+        "preserve supported image resources"
+      ],
+      "classification": "CONTAINER_CORE",
+      "status": "implemented",
+      "evidence_layer": [
+        "L1-SDK"
+      ],
+      "formalizability": "EXECUTABLE_BYTE_PREDICATE",
+      "sources": [
+        {
+          "layer": "L1-SDK"
+        }
+      ],
+      "clauses": [
+        "XIAOMI-EDIT-001",
+        "XIAOMI-EDIT-002"
+      ]
+    },
+    {
+      "id": "XIAOMI-SDK-005",
+      "name": "Check device support and register a saved asset",
+      "variants": [
+        "check device support",
+        "probe MediaStore XMP through path or URI",
+        "register a saved asset or clear its pending state"
+      ],
+      "classification": "PLATFORM_RUNTIME",
+      "status": "out_of_scope",
+      "evidence_layer": [
+        "L1-SDK"
+      ],
+      "formalizability": "RUNTIME_OR_BLACKBOX",
+      "sources": [
+        {
+          "layer": "L1-SDK"
+        }
+      ],
+      "clauses": [
+        "XIAOMI-SAVE-002"
+      ]
+    },
+    {
+      "id": "XIAOMI-SDK-006",
+      "name": "Extract HEIF motion offsets",
+      "variants": [
+        "identify a HEIF motion item or movie offset"
+      ],
+      "classification": "CONTAINER_CORE",
+      "status": "blocked_by_unknown",
+      "evidence_layer": [
+        "L1-SDK",
+        "UNKNOWN"
+      ],
+      "formalizability": "UNKNOWN",
+      "sources": [
+        {
+          "layer": "L1-SDK"
+        }
+      ],
+      "clauses": [
+        "XIAOMI-READ-005"
+      ]
+    }
+  ]
+}

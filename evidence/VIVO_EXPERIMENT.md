@@ -53,7 +53,8 @@ cargo run -p liblivephoto --example vivo_pair --features experimental-vendors --
   write-single input.jpg input.mp4 new-vivo-single 838055
 ```
 
-All writers preserve encoded still/movie payloads, rewrite superseded movie `uuid`
-vendor boxes as `free` boxes so sample offsets remain stable, and require an explicit
-`UnmappedPolicy` for independent auxiliary resources. ColorOS private writers, Samsung
-known-time SEF mapping, and Xiaomi portrait mappings remain separate evidence gaps.
+**Observation** The tests compare encoded still and movie payloads. The
+writers remove superseded vendor boxes at the end of the movie. They mark a
+superseded interior box as `free` to keep the offsets of subsequent boxes.
+Independent auxiliary resources require an explicit `UnmappedPolicy`.
+See [Format support](../FORMAT_SUPPORT.md) for the Gallery evidence.
