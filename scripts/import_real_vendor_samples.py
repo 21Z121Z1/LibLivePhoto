@@ -23,7 +23,7 @@ def verify(path, data, sample):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Copy XDRemux test media into an ignored local fixture directory")
+    parser = argparse.ArgumentParser(description="Restore or verify the LibLivePhoto copies of XDRemux test media")
     parser.add_argument("source", type=Path, help="XDRemux fixtures directory")
     source = parser.parse_args().source.resolve(strict=True)
     manifest = json.loads((DESTINATION / "manifest.json").read_text(encoding="utf-8"))

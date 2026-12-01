@@ -3,3 +3,5 @@ fixtures/syntax/cases.json text eol=lf
 fixtures/vendor/cases.json text eol=lf
 fixtures/vendor-selection/cases.json text eol=lf
 fixtures/contract-suites.json text eol=lf
+fixtures/real-samples/**/*.jpg binary
+fixtures/real-samples/**/*.heic binary
