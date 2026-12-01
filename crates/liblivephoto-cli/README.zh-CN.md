@@ -18,4 +18,4 @@ llp check input.jpg
 
 合计输入上限为 128 MiB，不运行转码。0.1.x 的 CLI 选项和已有 JSON 字段在补丁版本间保持含义一致，调用方应容忍新增 JSON 字段与诊断。
 
-详见 [CLI 参考](https://github.com/21Z121Z1/LibLivePhoto/blob/main/CLI.zh-CN.md)。采用 Apache-2.0 许可证。
+详见 [CLI 参考](https://github.com/21Z121Z1/LibLivePhoto/blob/main/docs/CLI.zh-CN.md)。采用 Apache-2.0 许可证。

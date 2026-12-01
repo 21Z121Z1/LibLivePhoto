@@ -1,25 +1,61 @@
-# Apple 轻量适配层
+# Apple Swift 适配层
 
 [English](README.md)
 
-Swift Package 支持 macOS 13+ / iOS 16+，使用公开 PhotoKit、PhotosUI 和 AVFoundation。在 macOS 上运行 `swift test --package-path apple`；iOS 可在 Xcode 编译，或执行 `.github/workflows/apple-web.yml` 的模拟器 SDK 构建。Linux 无法验证 Apple SDK 分支，开发容器没有 Swift/Xcode。
+`LibLivePhotoApple` 是面向 macOS 13+ 和 iOS 16+ 的实验性 Swift 包，使用 PhotoKit、PhotosUI 和 AVFoundation。从 `apple/` 加入该包，并链接 `LibLivePhotoApple` 产品。
 
-宿主通过 Rust 核心验证文件，保留原始清单字节和文件，并可用 `InspectionManifest.decode` 解码 v1 清单。样本来自 `liblivephoto-bridge` 对内置合成 Apple 配对的真实输出，不是手写元数据。包中也包含下述真实原生 RustCoreBridge；宿主集成保留带版本的清单及本地资源 URL。Web 仍直接使用 Rust 的 WASM 绑定。
+## 构建并检查文件
 
-`PhotoKitAdapter.load` 加载本地配对资源，`resources(for:)` 保留完整原生资源清单，`export` 导出明确选定的资源；`importPair` 以关闭移动的方式提交 `.photo` 与 `.pairedVideo`。调用方获取适当的照片图库权限；导入包本身不会自动调用 API。编译或无效输入测试不会访问用户图库，也不能证明有效配对导入成功。
+在 macOS 上安装 Rust 和 Swift 5.9 或更新版本，然后从源码根目录运行：
 
-NativePlayback 封装 iOS/macOS 系统视图、状态和静音。公开系统播放手势访问器在 iOS 上存在，macOS 会报告该访问器不可用；原生对象测试不证明真实设备播放/HDR 接收。NativeEditingSession 转发系统帧处理器和音量，并管理预览/输出取消。适配层对每个编辑上下文的操作串行化；操作期间应保留会话和封装对象。NativeOperation 回调可能在原生队列上运行，UI 更新需自行切换到 UI actor。提交前的取消是终态；不可取消的提交返回 false。导出有字节预算，拒绝覆盖已有目标；I/O 失败可能留下新输出的一部分。导入复制原文件，不移动它们。
+```sh
+cargo build --locked -p liblivephoto-native
+LIBLIVEPHOTO_NATIVE_LIBRARY="$PWD/target/debug/liblivephoto_native.dylib" \
+    swift test --package-path apple
+```
 
-CaptureContract 只验证宿主会话和设置，不是相机系统。可移植 API 明确不提供拍摄和照片私有效果。能力限制与证据见[公开 API 映射](../APPLE_API_ARCHITECTURE.zh-CN.md)。
+传入本地 dylib 的 URL 和动态照片的 URL，例如 `web/public/demo/motion-photo.jpg`：
 
-`RustCoreBridge` 调用调用方提供的本地原生库中的真实独立 C ABI。它在释放 Rust 句柄前复制 LLP1 响应，保留权威 JSON 字节，并解码精确检查约定。异步封装抑制已取消或过期完成结果，不宣称中断了同步原生工作。构建 `cargo build -p liblivephoto-native`，并把 `LIBLIVEPHOTO_NATIVE_LIBRARY` 指向 dylib，以运行真实 macOS bridge 测试。iOS 宿主必须在应用中嵌入正确构建/签名的原生库；只编译模拟器 SDK 不验证设备链接或运行策略。不从远程 URL 下载或加载库代码。
+```swift
+import Foundation
+import LibLivePhotoApple
 
-原生测试会尝试加载项目生成的有效本地配对，并逐字节比较导出资源，独立于照片图库导入权限。是否通过以具体 CI/测试收据为准。导入、编辑、真实播放/HDR 接收仍需有适当权限的资产与 Apple 设备；测试不绕过隐私权限。
+func inspect(_ file: URL, library: URL) throws -> InspectionManifest {
+    let core = try RustCoreBridge(libraryURL: library)
+    let result = try core.inspect(primary: Data(contentsOf: file))
+    guard result.success else {
+        throw LivePhotoAdapterError.nativeFailure(String(decoding: result.headerJSON, as: UTF8.self))
+    }
+    return try result.inspectionManifest()
+}
+```
 
-`PhotoKitAdapter.editingInput` 请求已获授权的资产，明确指定网络、进度、取消策略和调整数据处理。使用真实宿主调整数据创建输出，通过 `NativeEditingSession.save` 渲染，再对同一资产调用 `PhotoKitAdapter.commitEdit`。导入与提交要求事先取得宿主权限，不自动申请。音量必须是 [0,1] 内的有限值；授权图库与渲染实际接收另行验收。
+`RustCoreBridge` 在释放 Rust 句柄前复制 LLP1 字节。用 `headerJSON` 保留原始报告，宿主同时保留原文件及其资源 URL。可以用 `InspectionManifest.decode` 解码独立的 v1 清单。测试清单由 `liblivephoto-bridge` 读取仓库内的 Apple 配对生成。浏览器使用 [WASM 绑定](../web/README.zh-CN.md)。
 
-静态 XCFramework 使用 `RustCoreBridge(linkedCore: true)`，并保留、导出 C 符号。打包、链接参数及真实 iOS 模拟器 Swift/Rust 验收命令见[原生 SDK 集成](../NATIVE_SDK.zh-CN.md)。
+iOS 应用可嵌入并签署原生库，或链接静态 XCFramework 后使用 `RustCoreBridge(linkedCore: true)`。链接时保留并导出桥接层需要的 C 符号。见[原生 SDK 打包说明](../docs/NATIVE_SDK.zh-CN.md#apple-静态核心)。
 
-运行验收工具只创建和删除自有模拟器 UUID，记录启动进度、所有权状态、限定范围的 CoreSimulator 日志及失败收据。在两次 iPhone17e/iOS26.5 启动监测超时后，优先从已装 SDK 选择兼容 SE 设备，也可用 `--device-type IDENTIFIER` 指定兼容设备。若 `bootstatus` 超时但自有设备已处于 `Booted`，工具可在 120 秒限时内尝试原样执行真实 Swift/Rust 进程。全部原始原生断言和运行身份输出仍必须满足，断言失败不会通过重试改记成功。此处证明 C ABI 执行，不证明 SpringBoard、照片图库或真实设备 UI 就绪；清理失败也会导致验收失败。`python3 scripts/test_apple_harness.py` 的七项测试只做故障注入，不是模拟器验收。
+桥接层接收合计最多 128 MiB 的输入及最多 1 MiB 的请求 JSON。响应最多 320 MiB，其中 JSON 头部最多 64 MiB，文件最多 4,096 个，MIME 和文件名字段各最多 4,096 字节，单个文件最多 256 MiB。
 
-工具选择已安装且不低于 iOS16 部署目标的 iOS 运行时，优先最低可用版本；`--runtime IDENTIFIER` 可选择其他可用兼容版本。它验证查询到的 iPhoneSimulator SDK，在子进程中隔离继承的 SDKROOT，并记录所有可用运行时及所选 SDK。XCFramework 按目标选择正确 SDK，明确设置 iOS16 部署目标。不修改保存的环境设置，不安装运行时，不禁用迁移，也不授予权限。
+## PhotoKit 操作
+
+| API | 用法 |
+| --- | --- |
+| `PhotoKitAdapter.load` | 加载本地静图与配对视频。用 `resources(for:)` 读取完整资源列表。 |
+| `PhotoKitAdapter.export` | 导出选中的资源到新路径。`maxBytes` 默认为 128 MiB，I/O 失败可能留下部分文件。 |
+| `PhotoKitAdapter.importPair` | 宿主取得图库权限后，将静图和视频作为 `.photo` 与 `.pairedVideo` 复制到图库。 |
+| `NativePlayback` | 包装系统播放视图、播放状态和静音。iOS 提供公开的播放手势接口，macOS 的 `playbackGestureAccess` 报告该手势不可用。 |
+| `PhotoKitAdapter.editingInput` | 读取已授权的资产，显式指定网络、进度、取消和调整数据处理。 |
+| `NativeEditingSession` | 设置帧处理器和 `[0, 1]` 内的有限音量。附上宿主的调整数据后调用 `save`，再用已有图库权限调用 `PhotoKitAdapter.commitEdit`，将结果提交给同一个资产。 |
+| `CaptureContract` | 校验宿主拍摄会话的设置。跨平台能力接口将拍摄和 Photos 私有效果报告为不可用。 |
+
+操作期间保留会话和操作对象，每个编辑上下文一次执行一个预览或保存任务。更新界面时把回调切换到 UI actor。提交前取消会结束操作，进入不可取消的提交后，`cancel()` 返回 `false`。异步检查会在同步 Rust 操作返回后丢弃已取消的结果。
+
+另见 [Apple API 映射](../docs/APPLE_API_ARCHITECTURE.zh-CN.md)和[项目 README](../README.zh-CN.md)。
+
+## 模拟器测试
+
+在 macOS 上安装 Xcode 和兼容的 iOS 16+ 模拟器运行时，构建[静态核心](../docs/NATIVE_SDK.zh-CN.md#apple-静态核心)后从仓库根目录运行。日志与结果写到 `dist/apple/simulator-acceptance/`。
+
+```sh
+python3 scripts/test_apple_simulator.py
+```
