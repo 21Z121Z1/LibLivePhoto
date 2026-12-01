@@ -2,16 +2,13 @@
 
 [English](README.md)
 
-**LibLivePhoto** 是一个 Rust 库，也提供 `llp` 命令行工具，用于处理 Apple 实况照片、Android 动态照片和 Samsung SEF 文件。
-
-这些格式都把一张照片和一段短视频组合在一起，保存方式却各不相同。LibLivePhoto 可以查看文件内容、提取原始媒体资源，也能生成已支持的目标格式。C/JNI、Android AAR、Swift 和 WASM 绑定仍处于实验阶段。
-
-Rust 1.88+。0.1 版本正式支持 Rust 核心和 `llp`；`xdremux-compat`
-功能和各平台绑定保留实验标记。
+LibLivePhoto 提供安全的 Rust 库（`unsafe_code = "forbid"`）和 `llp` 命令行工具，
+可查看 Apple 实况照片、Android 动态照片和三星 SEF 文件的结构，提取原始媒体并生成新文件，无需转码。
+最低支持 Rust 1.88，采用 Apache-2.0 许可证。
 
 ## 快速开始
 
-克隆仓库并构建命令行工具：
+### 命令行
 
 ```sh
 git clone https://github.com/21Z121Z1/LibLivePhoto.git
@@ -20,7 +17,11 @@ cargo build --locked -p liblivephoto-cli
 ./target/debug/llp version
 ```
 
-如果你的 Rust 项目与 `LibLivePhoto` 目录并列，可以在项目的 `Cargo.toml` 中加入：
+预编译的 `llp` 随 SDK 压缩包发布，见 [GitHub Releases](https://github.com/21Z121Z1/LibLivePhoto/releases)。
+
+### Rust 库
+
+在与 `LibLivePhoto` 目录同级的 Cargo 项目中使用以下路径依赖。
 
 ```toml
 [dependencies]
@@ -29,93 +30,78 @@ liblivephoto = { path = "../LibLivePhoto/crates/liblivephoto" }
 
 ```rust,no_run
 use liblivephoto::{Input, MotionPhoto, ParseOptions};
+use std::fs::{self, File};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let bytes = std::fs::read("input.jpg")?;
-    let photo = MotionPhoto::parse(Input::SingleFile(&bytes), ParseOptions::compatible())?;
-    photo.validate()?;
-    let mut video = std::fs::File::create_new("video.mp4")?;
-    photo.extract(photo.motion_video(), &mut video)?;
+    let input = fs::read("../LibLivePhoto/web/public/demo/motion-photo.jpg")?;
+    let photo = MotionPhoto::parse(Input::SingleFile(&input), ParseOptions::compatible())?;
+    let output = File::create_new("video.mp4")?;
+    photo.extract(photo.motion_video(), output)?;
     Ok(())
 }
 ```
 
-版本化源码和 SDK 可从 [GitHub Releases](https://github.com/21Z121Z1/LibLivePhoto/releases) 获取。注册表安装命令与实际可用状态单独记录，见[发布说明](RELEASING.zh-CN.md)。上面的源码构建不依赖 LibLivePhoto 已上传注册表。
+## 命令行示例
 
-## 示例
+在 `LibLivePhoto` 仓库根目录运行这些示例。
 
-以下命令均从仓库根目录运行。[演示素材](web/public/demo/provenance.json)由脚本生成，采用 CC0 授权。
-
-### 查看文件内容
+### 查看文件信息
 
 ```sh
 ./target/debug/llp parse web/public/demo/motion-photo.jpg
 ```
 
-报告会列出文件格式、资源、照片呈现时间，以及从容器读取的 `layoutInvariants`（视频 EOF 对齐、GainMap/MPF 顺序、新旧代际混写）和 `videoSummary`（时长、尺寸、旋转、编解码、品牌与 `moov` box 顺序）。阈值策略由宿主 App 决定。
+报告以 JSON 格式写入标准输出，包含资源、照片时间及容器级 `layoutInvariants` 和 `videoSummary`。
 
 ### 提取视频
 
 ```sh
-./target/debug/llp extract web/public/demo/motion-photo.jpg --video --out llp-demo-extracted
+./target/debug/llp extract web/public/demo/motion-photo.jpg \
+    --video --out llp-demo-extracted
 ```
 
-视频保存为 `llp-demo-extracted/resource-1.mp4`。输出目录必须尚不存在，工具会自行创建。
+命令会在 `--out` 指定的路径创建目录。
 
-### 解包纯净静图与视频
+### 解包与读取 XMP
 
 ```sh
 ./target/debug/llp demux web/public/demo/motion-photo.jpg --out llp-demo-demuxed
 ./target/debug/llp strip web/public/demo/motion-photo.jpg --out llp-demo-still
-```
-
-`demux` 输出纯净静图和内嵌视频；`strip` 只输出纯净静图。静图保留已编码像素、EXIF、ICC 与 GainMap 数据；写出器移除 Motion Photo XMP、视频与厂商尾部，不重编码像素。去除实况后的静图不会再被识别为动态照片。
-
-### 读取 XMP
-
-```sh
 ./target/debug/llp xmp web/public/demo/motion-photo.jpg
 ```
 
-`xmp` 接受纯 XMP 文档，也接受受支持的容器并先从容器中提取 XMP 数据包。
+`demux` 输出静图与视频，`strip` 只输出静图，不重编码静图；`xmp` 支持容器或原始 XMP。
 
 ### 生成动态照片并检查结构
 
 ```sh
-./target/debug/llp build web/public/demo/cover.jpg --movie web/public/demo/motion.mp4 --time 13/16 --target google-jpeg --out llp-demo-built
+./target/debug/llp build web/public/demo/cover.jpg \
+    --movie web/public/demo/motion.mp4 --time 13/16 \
+    --target google-jpeg --out llp-demo-built
 ./target/debug/llp check llp-demo-built/assetMP.jpg
 ```
 
-`13/16` 是演示素材的照片呈现时间。检查命令读取刚生成的 `assetMP.jpg`。Google JPEG、HEIC 和 AVIF 构建使用这个 `MP` 后缀。这不证明 Google 相册可以播放。
-
 ## 格式支持
 
-下表仅列出已经实现、并有样本测试覆盖的操作。各格式的具体条件见[格式支持说明](FORMAT_SUPPORT.zh-CN.md)。
-
-| 格式 | 读取 | 提取 | 生成 / 转换 |
+| 格式 | 读取 | 提取 | 生成 |
 | --- | --- | --- | --- |
-| Android 动态照片 JPEG | 支持 | 支持 | `google-jpeg` |
-| Android HEIF（`mpvd`） | 支持 | 支持 | `google-heif` |
-| Android AVIF（`mpvd`） | 有限样本 | 有限样本 | `google-avif` |
-| Apple 实况照片（JPEG/HEIF + MOV） | 支持 | 支持 | `apple` 配对文件或 `apple-pvt` 目录 |
-| Samsung SEF JPEG（106/107） | 支持 | 支持¹ | `samsung-jpeg-sef`² |
-| 旧版 Google MicroVideo | 合成样本 | 合成样本 | 转为 Android 格式或保留原文件 |
-| 部分 OPlus、小米、vivo、荣耀扩展 | 有限支持 | 有限支持 | 标准格式或侧车文件；无原生写入器 |
+| Android 动态照片（JPEG、HEIF `mpvd`、AVIF `mpvd`） | 支持 | 支持 | `google-jpeg`、`google-heif`、`google-avif` |
+| Apple 实况照片（JPEG/HEIF + MOV、`.pvt`） | 支持 | 支持 | `apple`、`apple-pvt` |
+| 三星 SEF JPEG（106/107） | 支持 | 支持 | `samsung-jpeg-sef` |
+| 旧版 Google MicroVideo | 支持 | 支持 | 转为 Android 动态照片 |
+| OPlus、小米、vivo、荣耀扩展 | 部分支持 | 部分支持 | 标准目标，或通过 `experimental-vendors` 使用 OPlus、vivo 写入器 |
 
-¹ Samsung 记录有歧义时，必须明确选择。² Samsung 写入要求照片时间未知。
+输入布局和各写入目标的要求见[格式支持](docs/FORMAT_SUPPORT.zh-CN.md)。
 
-维护者已完成实机验证。此表描述已实现的布局和自动化覆盖；具体设备、系统和操作组合
-尚未逐项录入公开的[兼容性记录](COMPATIBILITY.zh-CN.md#实机验证)。
+## 使用边界
 
-## 目前的限制
+- 轨道重封装要求输入为非分片 MP4 或 MOV，且不含顶层 `sidx` 盒。
+- 解析在内存中完成。`llp` 和共享接口的输入总量上限为 128 MiB，Android 服务为 32 MiB。
+- 0.1 系列正式支持 Rust 核心库和 `llp`。
+  C/JNI、Android AAR、Swift、WASM 绑定和 `xdremux-compat` 仍处于实验阶段。
 
-提取操作可以保留原始媒体字节。`llp check` 只检查已支持的文件结构。这两项结果都不能证明系统相册能识别生成的文件。
+## 文档与许可
 
-命令行和共享接口的合计输入上限为 **128 MiB**，Android 服务为 **32 MiB**。目前不支持流式解析，也无法重封装分片影片或含 `sidx` 等顶层盒子的文件。
-
-写入器支持保留原文件、生成 Android JPEG/HEIF/AVIF、Apple 照片与 MOV 配对文件，以及 Samsung JPEG SEF。没有 OPlus、小米、vivo、荣耀的原生写入器，也不会重新编码媒体内容。
-
-更多说明：[CLI](CLI.zh-CN.md) · [兼容性](COMPATIBILITY.zh-CN.md) · [原生 SDK](NATIVE_SDK.zh-CN.md) · [Java/JNI](java/README.zh-CN.md) · [Android](android/README.zh-CN.md) · [Swift](apple/README.zh-CN.md) · [WASM](web/README.zh-CN.md)。
-
-构建与测试记录见[验证记录](docs/VERIFICATION.zh-CN.md)。0.1.x 兼容性约定和发布检查
-见[更新记录](CHANGELOG.zh-CN.md)与[发布说明](RELEASING.zh-CN.md)。项目采用 [Apache-2.0 许可证](LICENSE)。
+- [命令行](docs/CLI.zh-CN.md) · [格式支持](docs/FORMAT_SUPPORT.zh-CN.md) · [兼容性](docs/COMPATIBILITY.zh-CN.md)
+- [原生 SDK](docs/NATIVE_SDK.zh-CN.md) · [Java/JNI](java/README.zh-CN.md) · [Android](android/README.zh-CN.md) · [Swift](apple/README.zh-CN.md) · [WASM](web/README.zh-CN.md)
+- [验证记录](docs/VERIFICATION.zh-CN.md) · [更新记录](CHANGELOG.zh-CN.md) · [发布说明](docs/RELEASING.zh-CN.md) · [许可证](LICENSE)

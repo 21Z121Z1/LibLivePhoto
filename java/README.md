@@ -1,64 +1,65 @@
-# Maintained Java/JNI interface
+# Java/JNI interface
 
 [简体中文](README.zh-CN.md)
 
-Build the isolated native boundary with `cargo build -p liblivephoto-native`, then
-run `python3 scripts/test_java.py` using a full JDK 21 (compiles `--release 8`).
-Java 8-compatible sources use only public APIs; Android currently targets API 26+
-for the file/path/channel surface. Actual Android builds/execution are separate
-from the host JVM result.
+The experimental Java/JNI binding uses public Java 8 APIs. The Android file, path, and channel APIs require API 26+. Use a full JDK 21 and Rust to build from the repository root.
 
-```java
-NativeEngine engine = new NativeEngine();
-NativeResult parsed = engine.parse(Input.path(path));
-NativeResult built = engine.build(Input.bytes(still), Input.bytes(movie),
-    new ExactTime(13, 16), "google-jpeg");
+## Build and use
+
+```sh
+cargo build --locked -p liblivephoto-native
+python3 scripts/package_java.py
 ```
 
-Set `-Dliblivephoto.native.path=/absolute/path/to/the/library` or configure the
-normal platform library search path for `livephoto_native`. Methods expose actual
-parse/check/extract/build/metadata/AGTM capabilities; `extractMetadata` copies
-complete source blocks with raw/coded-content labels and a cumulative budget.
-`Request` + `execute` exposes
-provider filtering, explicit independent parts, Apple pair IDs, sidecar/drop policy,
-selected resources, track import/removal and optimization. Request JSON follows the
-shared `liblivephoto-interface` protocol. No Google Java/protobuf ABI compatibility
-is promised. There is no Moments construction method.
+Add `java/build/liblivephoto-java.jar` to the classpath. Set `-Dliblivephoto.native.path=/absolute/path/to/the/library` or put `livephoto_native` on the platform's library search path. From a source build, the native library is under `target/debug/`.
 
-`Input.range(FileChannel, offset, length)` is the descriptor/range contract: use
-the channel belonging to your public FileDescriptor/FileInputStream or Android
-ParcelFileDescriptor adapter. Reads are positional and bounded, and never close
-a caller-supplied channel. A path input opens/closes its own channel. Retain the
-original descriptor for the operation lifetime and synchronize external changes.
-No reflection into private FileDescriptor fields or guessed raw descriptor is used.
+Compile the example against the JAR and run it from the source checkout:
 
-Outputs are owned byte buffers with name/MIME/resource identity and an exact JSON
-report. `data()` is read-only; `copyBytes()` returns a new array. `writeNew` refuses
-to overwrite existing paths. Success includes a valid check result; consult
-its semantic result (`valid`, `samples`, plan blockers and resource dispositions).
-No method uploads, publishes, transcodes or implicitly deletes tracks. Original
-inputs are cloned/snapshotted and remain unchanged.
-Oversize memory inputs are rejected before retaining a clone. The wire JSON
-reader limits headers to 64 MiB, nesting to 128 levels, values to 1048576, and
-number literals to 1024 characters; duplicate keys and malformed UTF-8 fail.
-Exact BigDecimal numbers and decimal-string media times are retained. The
-inspection wrapper projects at most 100000 frame times across tracks; additional
-timing reports an explicit limit, while the original movie remains available.
+```java
+import java.nio.file.Paths;
+import org.liblivephoto.ExactTime;
+import org.liblivephoto.Input;
+import org.liblivephoto.NativeEngine;
+import org.liblivephoto.NativeResult;
 
-Async `submit` uses the caller's Executor and explicit progress/completion. Reading
-reports real bytes; native parsing is indeterminate. Cancellation is terminal and
-late native results are discarded, but synchronous native code cannot be interrupted
-inside its phase. No output is published by the native call. Completion callbacks
-run on the caller/executor thread that completes or cancels the operation.
+public final class MotionPhotoExample {
+    public static void main(String[] args) throws Exception {
+        NativeEngine engine = new NativeEngine();
+        NativeResult built = engine.build(
+            Input.path(Paths.get("web/public/demo/cover.jpg")),
+            Input.path(Paths.get("web/public/demo/motion.mp4")),
+            new ExactTime(13, 16), "google-jpeg");
+        if (!built.success) throw new IllegalStateException(built.headerJson);
 
-Core/Formats/Remux, the operation interface and WASM bridge continue to forbid
-unsafe Rust. Only `liblivephoto-native` owns the documented foreign pointer ABI
-and JNI export. C callers use `native/include/liblivephoto.h`: valid immutable spans,
-opaque Rust-owned response, matching free exactly once. The LLP1 envelope retains
-raw file payloads and decimal-string 64-bit timing/offsets. No native pointer or JNI
-local reference escapes a call. Panics are translated into explicit failures.
+        NativeResult parsed = engine.parse(Input.bytes(built.files.get(0).copyBytes()));
+        if (!parsed.success) throw new IllegalStateException(parsed.headerJson);
+        System.out.println(parsed.headerJson);
+    }
+}
+```
 
-The host smoke test actually loads the shared library, builds a motion asset,
-parses memory/path/descriptor-range inputs, checks exact time, extracts identical
-movie bytes, rejects non-exact time, tests cancellation and response lifetimes.
-Native Gallery, device codec and Android service acceptance are separate gates.
+## Inputs and operations
+
+- `Input.bytes` snapshots the byte array after checking its size. `Input.path` opens and closes its own channel. With `Input.range(FileChannel, offset, length)`, the channel is borrowed from the caller's file or Android `ParcelFileDescriptor` adapter. Reads are bounded and positional. Keep the channel open throughout the operation and coordinate external writes.
+- `NativeEngine` exposes parse, check, extract, build, metadata, and AGTM methods. `extractMetadata` copies full source blocks with a cumulative output limit and labels raw or coded content. `classifyMetadata` classifies a serialized collection.
+- Use `Request` with `execute` for provider filters, independent parts, Apple pair identifiers, sidecar/drop policy, resource selection, track import/removal, and optimization. Requests follow the [shared JSON contract](../docs/NATIVE_SDK.md#requests-and-results).
+
+## Output and limits
+
+| Limit | Value |
+| --- | --- |
+| Combined input bytes | 128 MiB |
+| Request JSON | Up to 1,048,576 UTF-16 code units in Java and 1 MiB encoded UTF-8 in JNI |
+| LLP1 response | 320 MiB, with up to 4,096 files, 4,096 bytes per MIME/name field, and 256 MiB per file |
+| JSON header | 64 MiB, with nesting depth 128, 1,048,576 values, and 1,024 characters per number |
+| Inspection frame times | Up to 100,000 across tracks. Over-budget timing is reported as unavailable, with the original movie still extractable. |
+
+`NativeResult` provides `success`, parsed `metadata`, and exact `headerJson`. Check operation fields such as `valid`, AGTM `samples`, blockers, and resource dispositions. The decoder rejects duplicate keys and malformed UTF-8. JSON numbers use `BigDecimal` and exact media times retain decimal strings.
+
+Output files own raw bytes, MIME, name, and resource ID. `data()` gives a read-only buffer, `copyBytes()` makes a new array, and `writeNew` exclusively creates a new path. The caller controls file output. The JNI call returns managed data, with native panics reported as failures. Ownership rules for C callers are in the [C ABI reference](../docs/NATIVE_SDK.md#c-abi-and-llp1).
+
+## Async calls and tests
+
+`submit` runs on the caller's `Executor`. Progress reports actual bytes during reads and an indeterminate native phase. Cancellation stops queued work or reads, then discards late results when synchronous native work finishes. The completion or cancellation thread runs the callback.
+
+Run `python3 scripts/test_java.py` with JDK 21 to compile with `--release 8` and exercise JNI on the host. The smoke test builds and checks an asset, reads bytes, paths, and descriptor ranges, compares extracted video bytes, and checks exact time, cancellation, and response lifetimes. See [Android service tests](../android/README.md#test-the-installed-apk) and the [project README](../README.md).
