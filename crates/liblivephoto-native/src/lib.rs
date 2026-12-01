@@ -107,14 +107,19 @@ pub unsafe extern "C" fn llp_response_free(response: *mut c_void) {
     }
 }
 
+#[cfg(unix)]
+use jni::sys::{jint, jlong};
 use jni::{
     objects::{JByteArray, JClass, JString},
-    sys::{jbyteArray, jint, jlong},
+    sys::jbyteArray,
     JNIEnv,
 };
+#[cfg(unix)]
 use std::io::{Read, Seek, SeekFrom, Write};
 #[cfg(unix)]
 use std::os::fd::{FromRawFd, RawFd};
+#[cfg(unix)]
+use std::os::unix::fs::FileExt;
 #[no_mangle]
 pub extern "system" fn Java_org_liblivephoto_NativeEngine_nativeProcess(
     mut env: JNIEnv<'_>,
@@ -247,9 +252,9 @@ impl Read for RangeReader {
         }
         let remaining = self.length - self.position;
         let wanted = usize::try_from(remaining.min(buffer.len() as u64)).unwrap_or(buffer.len());
-        self.file
-            .seek(SeekFrom::Start(self.start + self.position))?;
-        let read = self.file.read(&mut buffer[..wanted])?;
+        let read = self
+            .file
+            .read_at(&mut buffer[..wanted], self.start + self.position)?;
         self.position += read as u64;
         Ok(read)
     }
@@ -387,7 +392,8 @@ mod streaming_tests {
                 .as_nanos()
         ));
         std::fs::write(&path, b"0123456789abcdef").unwrap();
-        let file = std::fs::File::open(&path).unwrap();
+        let mut file = std::fs::File::open(&path).unwrap();
+        file.seek(SeekFrom::Start(2)).unwrap();
         let fd = std::os::fd::AsRawFd::as_raw_fd(&file);
         let mut reader = RangeReader::new(fd, 4, 6).unwrap();
         let mut bytes = Vec::new();
@@ -398,6 +404,7 @@ mod streaming_tests {
         reader.read_exact(&mut one).unwrap();
         assert_eq!(&one, b"456");
         assert!(reader.seek(SeekFrom::Start(7)).is_err());
+        assert_eq!(file.stream_position().unwrap(), 2);
         drop(file);
         std::fs::remove_file(path).unwrap();
     }

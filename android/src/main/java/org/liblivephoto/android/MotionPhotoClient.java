@@ -96,7 +96,7 @@ public final class MotionPhotoClient implements AutoCloseable {
     public Operation execute(Request request, Source primary, Source movie, NativeEngine.Progress progress) throws IOException, RemoteException {
         IMotionPhotoService remote = service;
         if (remote == null || closed.get()) throw new IllegalStateException("client is not connected");
-        boolean streaming = MotionPhotoService.STREAMING_ACTIONS.contains(request.action());
+        boolean streaming = MotionPhotoService.useStreaming(request.action(), primary == null ? 0 : primary.length, movie != null);
         long limit = streaming ? MotionPhotoService.MAX_STREAM_INPUT_BYTES : MotionPhotoService.MAX_INPUT_BYTES;
         if (streaming && (primary == null || movie != null))
             throw new IOException("streaming actions require one primary source");
@@ -132,7 +132,7 @@ public final class MotionPhotoClient implements AutoCloseable {
     }
     /** Streaming movie extraction of one source. */
     public Operation extractVideo(Source primary, NativeEngine.Progress progress) throws IOException, RemoteException {
-        return execute(new Request("extract").option("video", true).option("still", false), primary, null, progress);
+        return execute(new Request("extract").option("video", true).option("still", false).option("xmp", false), primary, null, progress);
     }
     public final class Operation {
         private final IMotionPhotoService remote;

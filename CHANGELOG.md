@@ -21,34 +21,18 @@
 - Enable the experimental OPlus JPEG and vivo single-file and minimal
   dual-file writers with `experimental-vendors`.
 
-- Write Android Motion Photo and still-only XMP with the `GCamera:` prefix.
-  Readers resolve the camera namespace by URI, so `Camera:`, `GCamera:` and
-  custom document prefixes still parse; tests cover each form.
-- `llp xmp` extracts and parses the XMP packet from JPEG, HEIF, AVIF and SEF
-  containers and keeps accepting a raw XMP document.
-- Add `LayoutInvariantReport` and the `llp check` `layoutInvariants` object:
-  video EOF alignment, trailing undeclared bytes, GainMap and MPF ordering, and
-  Motion Photo / legacy MicroVideo mixing.
-- Add `MotionPhoto::demux` and `MotionPhoto::strip_to_still`, plus `llp demux`
-  and `llp strip`, to produce a clean still and the embedded movie without
-  re-encoding the still.
-- Add a pure-container `EmbeddedVideoSummary` (duration, coded and display
-  dimensions, rotation, video/audio codec, brands, `moov` order, size) to
-  `llp parse` and `llp check`. Host apps keep the threshold policy.
+- Default Android write-side XMP to `GCamera:`; readers accept other prefixes bound to the same URI.
+- Extract XMP from JPEG, HEIF, AVIF and SEF with `llp xmp`.
+- Add `LayoutInvariantReport`, `layoutInvariants` in `llp check`, and container-only `EmbeddedVideoSummary`.
+- Add `MotionPhoto::demux`, `MotionPhoto::strip_to_still`, `llp demux` and `llp strip` without re-encoding the still.
 
-- Add a bounded `Read + Seek` probe (`llp probe`, protocol
-  `{"action":"probe"}`) that reports the format, dialect, ranges and exact bytes
-  read without snapshotting the whole file. Add streaming `extract_video_to`,
-  `demux_to` and `strip_to_still_to` exports and `parse_movie_info_reader`.
-- Decouple Android file size from metadata memory budgets: a 2 GiB streaming
-  descriptor path serves `probe`, `extract`, `demux` and `strip`, while the
-  legacy byte-snapshot path keeps its 32 MiB service and 128 MiB JNI limits and
-  XMP/moov/box/XML budgets stay independent.
+- Add bounded `probe_reader` / `probe_path` and `llp probe`, reporting file ranges and bytes read; add `MotionPhotoStream` exports and `parse_movie_info_reader`.
+- Support single-file streaming CLI operations above 32 MiB and Android descriptor streaming (2 GiB input budget), retaining legacy snapshot interfaces and independent metadata budgets.
 
 ## 0.1.0 — 2026-11-06
 
 First ordinary release of the Rust core and `llp` CLI.
-GitHub SDK/source releases and crates.io uploads have separate availability.
+GitHub Releases provides source and SDK archives and records the crates.io publication status.
 
 - Inspect, extract, structurally check and convert supported Apple Live Photo,
   Android Motion Photo and Samsung SEF layouts without transcoding media.
@@ -61,9 +45,7 @@ GitHub SDK/source releases and crates.io uploads have separate availability.
 - Provide host SDK archives with dependency notices, source identity and hashes.
 - Keep C/JNI, Android AAR, Swift, WASM and `xdremux-compat` experimental.
 
-The maintainer reports device verification complete. The public record does not
-yet itemize device/OS/operation combinations; see [Compatibility](COMPATIBILITY.md#device-verification).
-Automated build receipts describe their own scope.
+The 0.1.0 record summarizes completed device testing. [Compatibility](docs/COMPATIBILITY.md#device-verification).
 
 ## Compatibility policy
 

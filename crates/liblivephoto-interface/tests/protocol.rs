@@ -370,7 +370,9 @@ fn probe_action_reports_bounded_recognition_and_ranges() {
     assert_eq!(result.metadata["probe"]["isMotionPhoto"], false);
 }
 
-fn read_streaming_envelope(bytes: &[u8]) -> (serde_json::Value, Vec<(String, String, Vec<u8>)>) {
+type StreamingFile = (String, String, Vec<u8>);
+
+fn read_streaming_envelope(bytes: &[u8]) -> (serde_json::Value, Vec<StreamingFile>) {
     assert!(bytes.starts_with(b"LLP1"), "envelope magic");
     let mut position = 4usize;
     let field = |position: &mut usize| -> Vec<u8> {

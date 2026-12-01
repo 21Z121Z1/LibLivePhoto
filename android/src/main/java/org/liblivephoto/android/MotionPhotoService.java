@@ -18,6 +18,12 @@ public abstract class MotionPhotoService extends Service {
     public static final int MAX_INPUT_BYTES = 32 * 1024 * 1024;
     public static final long MAX_STREAM_INPUT_BYTES = 2L * 1024 * 1024 * 1024;
     public static final Set<String> STREAMING_ACTIONS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList("probe", "extract", "demux", "strip")));
+    // Preserve the existing snapshot protocol (including resource IDs, vendor
+    // selection and paired inputs) for small legacy extract requests.
+    static boolean useStreaming(String action, long primaryLength, boolean hasMovie) {
+        if ("probe".equals(action)) return true;
+        return STREAMING_ACTIONS.contains(action) && !hasMovie && primaryLength > MAX_INPUT_BYTES;
+    }
     private final AtomicLong nextId = new AtomicLong(1);
     private final ConcurrentHashMap<Long, Work> active = new ConcurrentHashMap<>();
     private final ThreadPoolExecutor executor = new ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS,
@@ -64,7 +70,7 @@ public abstract class MotionPhotoService extends Service {
                     throw new IllegalArgumentException("request, callback and pipe are required (64 KiB request limit)");
                 String action = new JSONObject(request).getString("action");
                 if (!allows(action)) throw new IllegalArgumentException("operation is unavailable in this service: " + action);
-                boolean streaming = STREAMING_ACTIONS.contains(action);
+                boolean streaming = useStreaming(action, pl, m != null);
                 long limit = streaming ? MAX_STREAM_INPUT_BYTES : MAX_INPUT_BYTES;
                 if (streaming && (p == null || m != null)) throw new IllegalArgumentException("streaming actions require one primary input");
                 range(p, po, pl, limit); range(m, mo, ml, limit);

@@ -2,26 +2,19 @@
 
 [English](research.md)
 
-这些笔记不在当前树里。原先的整个 `evidence/` 目录在分支 [`archive/evidence-20261030`](https://github.com/21Z121Z1/LibLivePhoto/tree/archive/evidence-20261030/evidence)，提交 `2fb54887aba91c0fbb607120038b93afc7dca8f0`。如何重新生成收据见[验证](VERIFICATION.zh-CN.md)。
+支持的布局见[格式支持](FORMAT_SUPPORT.zh-CN.md)，实机和 CI 覆盖见[兼容性](COMPATIBILITY.zh-CN.md)。[厂商契约](../evidence/contracts/vendors/)记录字节级要求、样本来源和从厂商组件中观察到的行为。[契约 schema](../evidence/contracts/schema.json)定义记录字段，[样本清单](../fixtures/manifest.json)用哈希标识原件。
 
-拉取请求 #3 加入的索引曾指向树内的 `evidence/`。那些路径就是下面归档的文件。
+## 参考实现比对
 
-链接的笔记是英文。
+- [Google 差分脚本](../scripts/google_differential.py)用固定版本的 Google 参考代码与 LibLivePhoto 处理同一输入。[Google 覆盖笔记](https://github.com/21Z121Z1/LibLivePhoto/blob/2fb54887aba91c0fbb607120038b93afc7dca8f0/evidence/GOOGLE_CORE_COVERAGE.md)列出比对的操作。
+- [MP4 差分脚本](../scripts/mp4_differential.py)比较样本和容器处理结果。[重封装记录](https://github.com/21Z121Z1/LibLivePhoto/blob/2fb54887aba91c0fbb607120038b93afc7dca8f0/evidence/mp4-remux-d5729c7.json)标明比对的版本和结果。
+- [语法样本](../fixtures/syntax/README.zh-CN.md)说明如何重建自有的 ICC、AAC、紧凑索引和定时元数据输入。语法测试用独立解封装器比对包哈希、精确时间和字节偏移。
 
-- [厂商与平台证据](https://github.com/21Z121Z1/LibLivePhoto/blob/archive/evidence-20261030/evidence/VENDORS.md)
-- [五家厂商研究矩阵，2026-10-19](https://github.com/21Z121Z1/LibLivePhoto/blob/archive/evidence-20261030/evidence/VENDOR_RESEARCH_20261019.md)
-- [厂商研究第 2 轮](https://github.com/21Z121Z1/LibLivePhoto/blob/archive/evidence-20261030/evidence/VENDOR_RESEARCH_ROUND2.md)
-- [厂商保留第 5 轮](https://github.com/21Z121Z1/LibLivePhoto/blob/archive/evidence-20261030/evidence/VENDOR_PRESERVATION_ROUND5.md)
-- [尚未完成的实现与验收](https://github.com/21Z121Z1/LibLivePhoto/blob/archive/evidence-20261030/evidence/REMAINING_WORK.md)
-- [验收清单](https://github.com/21Z121Z1/LibLivePhoto/blob/archive/evidence-20261030/evidence/ACCEPTANCE_CHECKLIST.md)
-- [稳定性门槛](https://github.com/21Z121Z1/LibLivePhoto/blob/archive/evidence-20261030/evidence/STABILITY_GATES.md)
-- [源码与测试对照](https://github.com/21Z121Z1/LibLivePhoto/blob/archive/evidence-20261030/evidence/SOURCE_TEST_MAP.md)
-- [Google 核心覆盖](https://github.com/21Z121Z1/LibLivePhoto/blob/archive/evidence-20261030/evidence/GOOGLE_CORE_COVERAGE.md)
-- [Google 核心运行记录](https://github.com/21Z121Z1/LibLivePhoto/blob/archive/evidence-20261030/evidence/GOOGLE_CORE_RUN.md)
-- [Google 接口清单](https://github.com/21Z121Z1/LibLivePhoto/blob/archive/evidence-20261030/evidence/GOOGLE_COMPLETE_INVENTORY.md)
-- [交接，2026-10-19](https://github.com/21Z121Z1/LibLivePhoto/blob/archive/evidence-20261030/evidence/HANDOFF_20261019.md)
-- [交接第 2 轮](https://github.com/21Z121Z1/LibLivePhoto/blob/archive/evidence-20261030/evidence/HANDOFF_ROUND2_20261019.md)
-- [交接第 3 轮](https://github.com/21Z121Z1/LibLivePhoto/blob/archive/evidence-20261030/evidence/HANDOFF_ROUND3_20261019.md)
-- [交接第 4 轮](https://github.com/21Z121Z1/LibLivePhoto/blob/archive/evidence-20261030/evidence/HANDOFF_ROUND4_20261019.md)
-- [交接第 5 轮](https://github.com/21Z121Z1/LibLivePhoto/blob/archive/evidence-20261030/evidence/HANDOFF_ROUND5_20261019.md)
-- [交接第 6 轮](https://github.com/21Z121Z1/LibLivePhoto/blob/archive/evidence-20261030/evidence/HANDOFF_ROUND6_20261019.md)
+## 已记录的观察
+
+- [厂商与平台笔记](https://github.com/21Z121Z1/LibLivePhoto/blob/2fb54887aba91c0fbb607120038b93afc7dca8f0/evidence/VENDORS.md)按格式组织研究资料。[厂商拍摄样本清单](https://github.com/21Z121Z1/LibLivePhoto/blob/2fb54887aba91c0fbb607120038b93afc7dca8f0/evidence/VENDOR_RESEARCH_20261019.md)记录素材来源和观察到的布局。
+- [三星 SEF 笔记](https://github.com/21Z121Z1/LibLivePhoto/blob/2fb54887aba91c0fbb607120038b93afc7dca8f0/evidence/SAMSUNG_SEF_SPEC.md)说明尾部与目录语法。[组件观察记录](https://github.com/21Z121Z1/LibLivePhoto/blob/2fb54887aba91c0fbb607120038b93afc7dca8f0/evidence/SAMSUNG_APK_ROUND7.md)标明软件包版本和静态选择规则。
+- [标准检查记录](https://github.com/21Z121Z1/LibLivePhoto/blob/2fb54887aba91c0fbb607120038b93afc7dca8f0/evidence/NORMATIVE_CONFORMANCE.md)列出依据的版本和所实现的检查。调用方式见[核心集成](CORE_INTEGRATION.zh-CN.md#一致性检查)。
+- [跨平台检查](https://github.com/21Z121Z1/LibLivePhoto/blob/2fb54887aba91c0fbb607120038b93afc7dca8f0/evidence/stable-baseline-4848e5f.json)和[移动端与 SDK 检查](https://github.com/21Z121Z1/LibLivePhoto/blob/2fb54887aba91c0fbb607120038b93afc7dca8f0/evidence/mobile-and-sdk-d5729c7.json)记录检出提交、作业和报告。
+
+[提交 `2fb5488` 中的证据目录](https://github.com/21Z121Z1/LibLivePhoto/tree/2fb54887aba91c0fbb607120038b93afc7dca8f0/evidence)保留完整的历史笔记、来源清单和回执。按[验证说明](VERIFICATION.zh-CN.md)生成当前检出的回执。
