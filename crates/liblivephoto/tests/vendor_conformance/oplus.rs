@@ -635,9 +635,10 @@ mod experimental {
             assert!(xmp_end <= mpf_start);
             assert!(mpf_start < mpf_end);
 
-            // Absolute MPF relations against the source layout. Entry 0 keeps
-            // the primary image size; every absolute offset after the XMP
-            // packet moves by exactly the still-length delta.
+            // Absolute MPF relations against the source layout. ColorOS 16
+            // can record a stale primary size; the rewritten entry must
+            // describe the actual JPEG through EOI, not perpetuate that value.
+            // Absolute offsets after XMP move by the still-length delta.
             let source_still = source.still_bytes().unwrap();
             let (source_base, _, _, source_entries) = mpf_table(source_still).unwrap();
             let delta = still.len() as i64 - source_still.len() as i64;
@@ -647,11 +648,14 @@ mod experimental {
             assert_eq!(entries[0].2, 0, "MPF entry 0 offset");
             assert_eq!(entries[1].0, 0);
             assert_eq!(base as i64, source_base as i64 + delta, "MPF TIFF base");
-            assert_eq!(
-                entries[0].1 as i64,
-                source_entries[0].1 as i64 + delta,
-                "MPF entry 0 size"
+            let source_eoi = liblivephoto_format::jpeg_image_end(source_still, 0).unwrap();
+            let eoi = liblivephoto_format::jpeg_image_end(still, 0).unwrap();
+            assert!(
+                source_entries[0].1 as usize <= source_eoi,
+                "source MPF entry 0 must not extend beyond the primary JPEG"
             );
+            assert_eq!(eoi as i64, source_eoi as i64 + delta, "primary JPEG end");
+            assert_eq!(entries[0].1 as usize, eoi, "MPF entry 0 size");
             let gain_abs = base + entries[1].2 as usize;
             let source_gain = source_base + source_entries[1].2 as usize;
             assert_eq!(gain_abs as i64, source_gain as i64 + delta, "GainMap start");
