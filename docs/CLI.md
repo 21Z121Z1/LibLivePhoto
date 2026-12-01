@@ -59,7 +59,7 @@ llp agtm movie.mp4 --video-input --time 13/16 --out new-agtm-from-video
 ```
 
 - `extract` defaults to still, video, and XMP. Use `--still`, `--video`, and `--xmp` to narrow the selection or `--resources IDS` for a comma-separated list of resource IDs in output order. Missing optional XMP is listed under `unavailable`.
-- `samsungRecordIndex` selects one original video by its zero-based SEF directory index, a nonnegative decimal string. Use it with one input and the original video output. It conflicts with `--parts`, `--resources`, still/XMP output, `--time`, and `--strict`. Enable a Samsung provider. Default SEF parsing and extraction require an unambiguous primary. See [selection fixtures](fixtures/vendor-selection/).
+- `samsungRecordIndex` selects one original video by its zero-based SEF directory index, a nonnegative decimal string. Use it with one input and the original video output. It conflicts with `--parts`, `--resources`, still/XMP output, `--time`, and `--strict`. Enable a Samsung provider. Default SEF parsing and extraction require an unambiguous primary. See [selection fixtures](../fixtures/vendor-selection/).
 - `metadata` inspects source blocks. `extract-metadata --blocks IDS` copies full blocks selected by comma-separated indices. `classify-metadata` classifies a serialized collection and returns `verifiedMotion: false`. The same request schema is used by [Java/JNI and other bindings](NATIVE_SDK.md).
 - `agtm` extracts binary sample metadata at the source photo time or explicit `--time`. With `--video-input`, `--time` is required.
 

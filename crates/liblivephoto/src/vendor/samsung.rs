@@ -1,4 +1,5 @@
-//! Independent Samsung SEF reader and direct JPEG writer. The research note is on branch archive/evidence-20261030 at evidence/SAMSUNG_SEF_SPEC.md.
+//! Independent Samsung SEF reader and direct JPEG writer.
+//! [Samsung SEF research notes](https://github.com/21Z121Z1/LibLivePhoto/blob/2fb54887aba91c0fbb607120038b93afc7dca8f0/evidence/SAMSUNG_SEF_SPEC.md).
 use crate::{ByteRange, MotionPhotoReadError as Error};
 type Result<T> = std::result::Result<T, Error>;
 #[derive(Debug, Clone, PartialEq, Eq)]

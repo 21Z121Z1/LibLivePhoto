@@ -1,25 +1,20 @@
 # Research notes
 
-[中文](research.zh-CN.md)
+[简体中文](research.zh-CN.md)
 
-These notes are not in this tree. The full former `evidence/` directory is on branch [`archive/evidence-20261030`](https://github.com/21Z121Z1/LibLivePhoto/tree/archive/evidence-20261030/evidence) at `2fb54887aba91c0fbb607120038b93afc7dca8f0`. How to regenerate a receipt is in [Verification](VERIFICATION.md).
+Use the [format guide](FORMAT_SUPPORT.md) for the supported layouts and the [compatibility results](COMPATIBILITY.md) for device and CI coverage. The [vendor contracts](../evidence/contracts/vendors/) record byte-level requirements, sample origins, and observations from vendor components. Their [schema](../evidence/contracts/schema.json) defines the recorded fields. The [fixture manifest](../fixtures/manifest.json) identifies the originals by hash.
 
-Pull request #3 added this index with links into `evidence/`. Those paths are the files archived below.
+## Reference comparisons
 
-- [Vendor and platform evidence](https://github.com/21Z121Z1/LibLivePhoto/blob/archive/evidence-20261030/evidence/VENDORS.md)
-- [Five-vendor research matrix, 2026-10-19](https://github.com/21Z121Z1/LibLivePhoto/blob/archive/evidence-20261030/evidence/VENDOR_RESEARCH_20261019.md)
-- [Vendor research round 2](https://github.com/21Z121Z1/LibLivePhoto/blob/archive/evidence-20261030/evidence/VENDOR_RESEARCH_ROUND2.md)
-- [Vendor preservation round 5](https://github.com/21Z121Z1/LibLivePhoto/blob/archive/evidence-20261030/evidence/VENDOR_PRESERVATION_ROUND5.md)
-- [Remaining implementation and acceptance](https://github.com/21Z121Z1/LibLivePhoto/blob/archive/evidence-20261030/evidence/REMAINING_WORK.md)
-- [Acceptance checklist](https://github.com/21Z121Z1/LibLivePhoto/blob/archive/evidence-20261030/evidence/ACCEPTANCE_CHECKLIST.md)
-- [Stability gates](https://github.com/21Z121Z1/LibLivePhoto/blob/archive/evidence-20261030/evidence/STABILITY_GATES.md)
-- [Source and test map](https://github.com/21Z121Z1/LibLivePhoto/blob/archive/evidence-20261030/evidence/SOURCE_TEST_MAP.md)
-- [Google core coverage](https://github.com/21Z121Z1/LibLivePhoto/blob/archive/evidence-20261030/evidence/GOOGLE_CORE_COVERAGE.md)
-- [Google core run](https://github.com/21Z121Z1/LibLivePhoto/blob/archive/evidence-20261030/evidence/GOOGLE_CORE_RUN.md)
-- [Google interface inventory](https://github.com/21Z121Z1/LibLivePhoto/blob/archive/evidence-20261030/evidence/GOOGLE_COMPLETE_INVENTORY.md)
-- [Handoff, 2026-10-19](https://github.com/21Z121Z1/LibLivePhoto/blob/archive/evidence-20261030/evidence/HANDOFF_20261019.md)
-- [Handoff round 2](https://github.com/21Z121Z1/LibLivePhoto/blob/archive/evidence-20261030/evidence/HANDOFF_ROUND2_20261019.md)
-- [Handoff round 3](https://github.com/21Z121Z1/LibLivePhoto/blob/archive/evidence-20261030/evidence/HANDOFF_ROUND3_20261019.md)
-- [Handoff round 4](https://github.com/21Z121Z1/LibLivePhoto/blob/archive/evidence-20261030/evidence/HANDOFF_ROUND4_20261019.md)
-- [Handoff round 5](https://github.com/21Z121Z1/LibLivePhoto/blob/archive/evidence-20261030/evidence/HANDOFF_ROUND5_20261019.md)
-- [Handoff round 6](https://github.com/21Z121Z1/LibLivePhoto/blob/archive/evidence-20261030/evidence/HANDOFF_ROUND6_20261019.md)
+- [Google comparison](../scripts/google_differential.py) runs the same inputs through pinned Google reference code and LibLivePhoto. The [Google coverage notes](https://github.com/21Z121Z1/LibLivePhoto/blob/2fb54887aba91c0fbb607120038b93afc7dca8f0/evidence/GOOGLE_CORE_COVERAGE.md) map the compared operations.
+- [MP4 remux comparison](../scripts/mp4_differential.py) compares sample and container behavior. The [remux record](https://github.com/21Z121Z1/LibLivePhoto/blob/2fb54887aba91c0fbb607120038b93afc7dca8f0/evidence/mp4-remux-d5729c7.json) identifies the compared revisions and results.
+- [Syntax fixtures](../fixtures/syntax/README.md) record how to regenerate the owned ICC, AAC, compact-index, and timed metadata inputs. The syntax suite compares packet hashes, exact times, and byte offsets with an independent demuxer.
+
+## Recorded observations
+
+- [Vendor and platform notes](https://github.com/21Z121Z1/LibLivePhoto/blob/2fb54887aba91c0fbb607120038b93afc7dca8f0/evidence/VENDORS.md) index the research by format. The [vendor capture inventory](https://github.com/21Z121Z1/LibLivePhoto/blob/2fb54887aba91c0fbb607120038b93afc7dca8f0/evidence/VENDOR_RESEARCH_20261019.md) records sample origins and observed layouts.
+- [Samsung SEF notes](https://github.com/21Z121Z1/LibLivePhoto/blob/2fb54887aba91c0fbb607120038b93afc7dca8f0/evidence/SAMSUNG_SEF_SPEC.md) cover trailer and directory syntax. [Component observations](https://github.com/21Z121Z1/LibLivePhoto/blob/2fb54887aba91c0fbb607120038b93afc7dca8f0/evidence/SAMSUNG_APK_ROUND7.md) identify the package versions and static selection rules.
+- [Standards checks](https://github.com/21Z121Z1/LibLivePhoto/blob/2fb54887aba91c0fbb607120038b93afc7dca8f0/evidence/NORMATIVE_CONFORMANCE.md) record the source editions and the implemented checks. [Core integration](CORE_INTEGRATION.md#conformance-profiles) describes the caller-facing profiles.
+- [Portable checks](https://github.com/21Z121Z1/LibLivePhoto/blob/2fb54887aba91c0fbb607120038b93afc7dca8f0/evidence/stable-baseline-4848e5f.json) and [mobile and SDK checks](https://github.com/21Z121Z1/LibLivePhoto/blob/2fb54887aba91c0fbb607120038b93afc7dca8f0/evidence/mobile-and-sdk-d5729c7.json) identify the checked revisions, jobs, and reports.
+
+The [evidence tree at `2fb5488`](https://github.com/21Z121Z1/LibLivePhoto/tree/2fb54887aba91c0fbb607120038b93afc7dca8f0/evidence) retains the complete historical notes, source inventories, and receipts. Follow [Verification](VERIFICATION.md) to produce a receipt for the current checkout.

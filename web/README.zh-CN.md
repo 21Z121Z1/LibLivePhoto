@@ -40,7 +40,7 @@ console.log(report.metadata.photoTime);
 NODE
 ```
 
-接口返回独立持有的 LLP1 字节，包含 JSON 报告和原始文件载荷，请求 JSON 最多 1 MiB。见 [LLP1 布局](../NATIVE_SDK.zh-CN.md#c-abi-和-llp1)。
+接口返回独立持有的 LLP1 字节，包含 JSON 报告和原始文件载荷，请求 JSON 最多 1 MiB。见 [LLP1 布局](../docs/NATIVE_SDK.zh-CN.md#c-abi-和-llp1)。
 
 ## 样本和测试
 
@@ -56,4 +56,4 @@ BROWSER_EXECUTABLE=/usr/bin/google-chrome npm run test:browser
 - `public/acceptance` 存放 CC0-1.0 测试媒体，包括在同一 H.264 画面上叠加双声道 440 Hz AAC 的样本、x265 HEVC/HEIC 及用于测试浏览器解码错误的 JPEG2000 MOV。生成器创建新文件。见[测试媒体记录](public/acceptance/provenance.json)。
 - 七项页面测试检查合成器 `requestVideoFrameCallback` 报告的准确照片帧时间、AAC 解码、静图和视频解码错误、原样下载、URL 释放，以及取消和替换输入。
 
-另见[项目 README](../README.zh-CN.md)和 [Apple API 映射](../APPLE_API_ARCHITECTURE.zh-CN.md)。
+另见[项目 README](../README.zh-CN.md)和 [Apple API 映射](../docs/APPLE_API_ARCHITECTURE.zh-CN.md)。

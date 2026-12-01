@@ -59,7 +59,7 @@ llp agtm movie.mp4 --video-input --time 13/16 --out new-agtm-from-video
 ```
 
 - `extract` 默认提取静图、视频和 XMP。用 `--still`、`--video`、`--xmp` 缩小范围，或用 `--resources IDS` 按逗号分隔的资源 ID 顺序提取。缺少的可选 XMP 会列在 `unavailable` 中。
-- `samsungRecordIndex` 按从零开始的 SEF 目录索引提取一个原始视频，索引使用非负十进制字符串。该选项只接受单文件输入和原视频输出，与 `--parts`、`--resources`、静图/XMP 输出、`--time` 和 `--strict` 互斥。须启用三星处理器。默认 SEF 解析和提取要求主视频记录唯一。见[记录选择样本](fixtures/vendor-selection/)。
+- `samsungRecordIndex` 按从零开始的 SEF 目录索引提取一个原始视频，索引使用非负十进制字符串。该选项只接受单文件输入和原视频输出，与 `--parts`、`--resources`、静图/XMP 输出、`--time` 和 `--strict` 互斥。须启用三星处理器。默认 SEF 解析和提取要求主视频记录唯一。见[记录选择样本](../fixtures/vendor-selection/)。
 - `metadata` 查看源数据块。`extract-metadata --blocks IDS` 按逗号分隔的索引复制完整数据块。`classify-metadata` 对序列化集合进行分类，并返回 `verifiedMotion: false`。请求结构与 [Java/JNI 等绑定](NATIVE_SDK.zh-CN.md) 共用。
 - `agtm` 以源文件的照片时间或显式 `--time` 提取二进制样本元数据。指定 `--video-input` 时必须同时给出 `--time`。
 

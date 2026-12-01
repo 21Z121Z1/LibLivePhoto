@@ -60,9 +60,9 @@ def main():
         status = 'crates.io: all six crates published; registry-only Rust consumer and CLI installation passed.\n\ncrates.io：六个 crate 已发布；纯注册表 Rust 消费程序与 CLI 安装验证通过。'
     else:
         status = ('crates.io upload was not attempted because the repository has no registry credential. '
-                  'Use the GitHub source/SDK assets or the Git tag installation in RELEASING.md.\n\n'
+                  'Use the GitHub source/SDK assets or the Git tag installation in docs/RELEASING.md.\n\n'
                   '仓库未配置注册表凭证，本次未尝试 crates.io 上传。可使用 GitHub 源码/SDK，'
-                  '或按 RELEASING.zh-CN.md 从 Git 标签安装。')
+                  '或按 docs/RELEASING.zh-CN.md 从 Git 标签安装。')
     notes = out / 'notes.md'
     notes.write_text(notes.read_text() + '\n\n## Distribution status / 分发状态\n\n' + status + '\n')
 

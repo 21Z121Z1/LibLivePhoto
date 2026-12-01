@@ -83,7 +83,7 @@ Reports are JSON on stdout.
 | Legacy Google MicroVideo | Yes | Yes | Convert to Android Motion Photo |
 | OPlus, Xiaomi, vivo, and Honor extensions | Partial | Partial | Standard targets, or OPlus and vivo writers with `experimental-vendors` |
 
-For input layouts and target requirements, see [Format support](FORMAT_SUPPORT.md).
+For input layouts and target requirements, see [Format support](docs/FORMAT_SUPPORT.md).
 
 ## Notes and boundaries
 
@@ -96,6 +96,6 @@ For input layouts and target requirements, see [Format support](FORMAT_SUPPORT.m
 
 ## Documentation and license
 
-- [CLI](CLI.md) · [Format support](FORMAT_SUPPORT.md) · [Compatibility](COMPATIBILITY.md)
-- [Native SDK](NATIVE_SDK.md) · [Java/JNI](java/README.md) · [Android](android/README.md) · [Swift](apple/README.md) · [WASM](web/README.md)
-- [Verification](docs/VERIFICATION.md) · [Changelog](CHANGELOG.md) · [Releasing](RELEASING.md) · [License](LICENSE)
+- [CLI](docs/CLI.md) · [Format support](docs/FORMAT_SUPPORT.md) · [Compatibility](docs/COMPATIBILITY.md)
+- [Native SDK](docs/NATIVE_SDK.md) · [Java/JNI](java/README.md) · [Android](android/README.md) · [Swift](apple/README.md) · [WASM](web/README.md)
+- [Verification](docs/VERIFICATION.md) · [Changelog](CHANGELOG.md) · [Releasing](docs/RELEASING.md) · [License](LICENSE)

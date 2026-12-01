@@ -42,7 +42,7 @@ public final class MotionPhotoExample {
 
 - `Input.bytes` snapshots the byte array after checking its size. `Input.path` opens and closes its own channel. With `Input.range(FileChannel, offset, length)`, the channel is borrowed from the caller's file or Android `ParcelFileDescriptor` adapter. Reads are bounded and positional. Keep the channel open throughout the operation and coordinate external writes.
 - `NativeEngine` exposes parse, check, extract, build, metadata, and AGTM methods. `extractMetadata` copies full source blocks with a cumulative output limit and labels raw or coded content. `classifyMetadata` classifies a serialized collection.
-- Use `Request` with `execute` for provider filters, independent parts, Apple pair identifiers, sidecar/drop policy, resource selection, track import/removal, and optimization. Requests follow the [shared JSON contract](../NATIVE_SDK.md#requests-and-results).
+- Use `Request` with `execute` for provider filters, independent parts, Apple pair identifiers, sidecar/drop policy, resource selection, track import/removal, and optimization. Requests follow the [shared JSON contract](../docs/NATIVE_SDK.md#requests-and-results).
 
 ## Output and limits
 
@@ -56,7 +56,7 @@ public final class MotionPhotoExample {
 
 `NativeResult` provides `success`, parsed `metadata`, and exact `headerJson`. Check operation fields such as `valid`, AGTM `samples`, blockers, and resource dispositions. The decoder rejects duplicate keys and malformed UTF-8. JSON numbers use `BigDecimal` and exact media times retain decimal strings.
 
-Output files own raw bytes, MIME, name, and resource ID. `data()` gives a read-only buffer, `copyBytes()` makes a new array, and `writeNew` exclusively creates a new path. The caller controls file output. The JNI call returns managed data, with native panics reported as failures. Ownership rules for C callers are in the [C ABI reference](../NATIVE_SDK.md#c-abi-and-llp1).
+Output files own raw bytes, MIME, name, and resource ID. `data()` gives a read-only buffer, `copyBytes()` makes a new array, and `writeNew` exclusively creates a new path. The caller controls file output. The JNI call returns managed data, with native panics reported as failures. Ownership rules for C callers are in the [C ABI reference](../docs/NATIVE_SDK.md#c-abi-and-llp1).
 
 ## Async calls and tests
 

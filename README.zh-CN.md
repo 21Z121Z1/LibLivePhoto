@@ -81,7 +81,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 | 旧版 Google MicroVideo | 支持 | 支持 | 转为 Android 动态照片 |
 | OPlus、小米、vivo、荣耀扩展 | 部分支持 | 部分支持 | 标准目标，或通过 `experimental-vendors` 使用 OPlus、vivo 写入器 |
 
-输入布局和各写入目标的要求见[格式支持](FORMAT_SUPPORT.zh-CN.md)。
+输入布局和各写入目标的要求见[格式支持](docs/FORMAT_SUPPORT.zh-CN.md)。
 
 ## 使用边界
 
@@ -92,6 +92,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 ## 文档与许可
 
-- [命令行](CLI.zh-CN.md) · [格式支持](FORMAT_SUPPORT.zh-CN.md) · [兼容性](COMPATIBILITY.zh-CN.md)
-- [原生 SDK](NATIVE_SDK.zh-CN.md) · [Java/JNI](java/README.zh-CN.md) · [Android](android/README.zh-CN.md) · [Swift](apple/README.zh-CN.md) · [WASM](web/README.zh-CN.md)
-- [验证记录](docs/VERIFICATION.zh-CN.md) · [更新记录](CHANGELOG.zh-CN.md) · [发布说明](RELEASING.zh-CN.md) · [许可证](LICENSE)
+- [命令行](docs/CLI.zh-CN.md) · [格式支持](docs/FORMAT_SUPPORT.zh-CN.md) · [兼容性](docs/COMPATIBILITY.zh-CN.md)
+- [原生 SDK](docs/NATIVE_SDK.zh-CN.md) · [Java/JNI](java/README.zh-CN.md) · [Android](android/README.zh-CN.md) · [Swift](apple/README.zh-CN.md) · [WASM](web/README.zh-CN.md)
+- [验证记录](docs/VERIFICATION.zh-CN.md) · [更新记录](CHANGELOG.zh-CN.md) · [发布说明](docs/RELEASING.zh-CN.md) · [许可证](LICENSE)

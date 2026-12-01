@@ -50,7 +50,7 @@ Use `MotionPhotoClient.Source.range(fd, offset, length)` for a slice of the inpu
 | `MotionPhotoCheckerService` | `check` |
 | `MotionPhotoExtractorService` | `extract`, `extract-metadata`, `agtm` |
 
-Build from two independent inputs with `new Request("build").inputKind("parts").target("google-jpeg").time(new ExactTime(13, 16))`. Use `new Request("extract").option("video", true).option("still", false).option("xmp", false)` for just the video. Request options, including provider filters, follow the [shared interface](../NATIVE_SDK.md).
+Build from two independent inputs with `new Request("build").inputKind("parts").target("google-jpeg").time(new ExactTime(13, 16))`. Use `new Request("extract").option("video", true).option("still", false).option("xmp", false)` for just the video. Request options, including provider filters, follow the [shared interface](../docs/NATIVE_SDK.md).
 
 ## Limits and lifetime
 
@@ -58,12 +58,12 @@ Build from two independent inputs with `new Request("build").inputKind("parts").
 - Read `NativeResult.success` and `metadata` before writing output. The service accepts a pipe for output and the host writes files from the decoded result. Connection, IPC, and truncated responses complete the future exceptionally.
 - Cancel to stop queued work or reads and discard late results. A synchronous Rust operation can finish after cancellation. Closing the client cancels its active operations, and callback-process death cancels service work. Dispatch progress and results to your UI thread if needed.
 
+See the [project README](../README.md), [AIDL guide](https://developer.android.com/develop/background-work/services/aidl), and [ParcelFileDescriptor reference](https://developer.android.com/reference/android/os/ParcelFileDescriptor).
+
 ## Test the installed APK
 
-On an authorized emulator or device, run `python3 scripts/test_android.py`. The build signs a test APK using synthetic media and a local ignored test key. The harness waits up to 120 seconds and 40 readiness attempts for package/activity services and a clean `pm list packages` response. It treats exit 224, timeouts and invalid output as errors.
+Build the test APK as above and connect an authorized device or emulator through ADB. Run from the repository root. Results are written under `android/build/acceptance-*/`.
 
-The six scopes (`core`, `metadata`, `lifecycle`, `concurrency`, `syntax`, `vendor`) must pass all 156 assertions and remove the confirmed test APK. Each scope has 240 seconds and each operation 40 seconds. The receipt's `bind_deadline_seconds` is the 20-second `ready()` future wait after synchronous `bindService` returns. The scope timer includes the bind call. Connections are sequential. Lifecycle runs eight parses and concurrency exercises three pipe readers and a two-caller cancellation race.
-
-Results are written under `android/build/acceptance-*/`, including command output and exit codes, scope logs, crash-buffer and package `exit-info` snapshots, and a runtime receipt. Instrumentation reports its phases in status bundles. The harness records bind events, service PID and future-wait time, plus service lifecycle and work traces from debuggable apps. CI stdout includes failed ADB results and the final receipt. Treat exit descriptions as diagnostic text. Run `python3 scripts/test_android_harness.py` for host-side fault injection.
-
-See the [project README](../README.md), [AIDL guide](https://developer.android.com/develop/background-work/services/aidl), and [ParcelFileDescriptor reference](https://developer.android.com/reference/android/os/ParcelFileDescriptor).
+```sh
+python3 scripts/test_android.py
+```

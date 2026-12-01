@@ -4,7 +4,7 @@
 
 ## 实机验证
 
-维护者于 2026-11-06 记录了已完成的实机验证。下方转换表分别列出样本检查和已公开的实机结果。运行报告中的 `consumerAcceptance` 为 `Unverified`。
+下方转换表分别列出样本检查和已公开的实机结果。运行报告中的 `consumerAcceptance` 为 `Unverified`。
 
 记录实机结果时，注明源文件和输出的 SHA-256、写入目标和策略、设备、系统、相机与相册版本。分别检查识别、播放、视频选择、封面显示和选择、辅助资源、编辑、保存和导出。对导出的文件复查资源、时间与 HDR。
 
@@ -19,7 +19,7 @@
 | 中兴 SDK | `xme.c.c` 将负时间写成零。标准 Android 读取器和写入器用 `-1` 表示未知时间。 |
 | 荣耀、华为、魅族和中兴相册 | 实机接收待验证。转换使用标准 Android JPEG 写入器。 |
 
-源码观察和对应测试见[厂商契约](evidence/contracts/vendors/)。
+源码观察和对应测试见[厂商契约](../evidence/contracts/vendors/)。
 
 用 `VivoPairProfile::from_reference` 读取参考 JPEG 和 MP4，再把配置与调用方选定的帧号传给 `write_vivo_pair`。写入器以参考尾部为默认值，保留源文件的未知字段。将 `stream_box` 设为 `None` 可省略参考数据流盒。报告记录编码样本的比较结果。小米 `depthMotionPhoto`、深度载荷和子视频之间的关系待对应人像样本确认，目前按不透明数据保留。
 

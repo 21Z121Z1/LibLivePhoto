@@ -13,7 +13,7 @@ python3 scripts/package_native.py
 python3 scripts/test_packaged_sdk.py dist/liblivephoto-linux-x86_64-sdk.zip
 ```
 
-压缩包含 `bin/` 下的 CLI、`lib/` 下的动态库与静态库、`include/liblivephoto.h`、使用 Java 8 字节码的 `java/liblivephoto-java.jar`，以及文档、源码版本、文件哈希和锁定依赖的声明。CI 在 Linux x86_64、macOS arm64 和 Windows x86_64 上验证解包后的 SDK。Java 示例通过包内 JAR 编译，运行时加载解包后的 release 库。正式版压缩包见 [Releases](https://github.com/21Z121Z1/LibLivePhoto/releases)。
+压缩包含 `bin/` 下的 CLI、`lib/` 下的动态库与静态库、`include/liblivephoto.h`、使用 Java 8 字节码的 `java/liblivephoto-java.jar`，以及 `docs/` 下的 CLI 和 C ABI 指南、源码版本、文件哈希和锁定依赖的声明。CI 在 Linux x86_64、macOS arm64 和 Windows x86_64 上验证解包后的 SDK。Java 示例通过包内 JAR 编译，运行时加载解包后的 release 库。正式版压缩包见 [Releases](https://github.com/21Z121Z1/LibLivePhoto/releases)。
 
 ## C ABI 和 LLP1
 
@@ -49,9 +49,9 @@ int main(void) {
 
 ## Java、Android 与 WASM
 
-- Java 应用引入 JAR，并设置 `-Dliblivephoto.native.path=/absolute/library`。Java 入口支持字节、路径和借用的 `FileChannel` 区间，按位置读取。取消后会停止排队或读取，并丢弃同步 Rust 操作迟到的结果。见 [Java/JNI](java/README.zh-CN.md)。
-- Android AAR 提供四个绑定服务，元数据解析服务运行在隔离进程中。Binder 传递控制消息和文件描述符区间，响应通过管道返回。`conformance` 与轨道重封装使用应用内 JNI。构建、服务上限和安装 APK 后的测试见 [Android](android/README.zh-CN.md)。
-- 浏览器的 `web/dist/operation-pkg` 和 Node 的 `web/dist/operation-node` 都导出 `process_operation(requestJSON, primaryBytes, movieBytes)`，返回 LLP1 字节。网页检查器使用独立模块。见 [Web](web/README.zh-CN.md)。
+- Java 应用引入 JAR，并设置 `-Dliblivephoto.native.path=/absolute/library`。Java 入口支持字节、路径和借用的 `FileChannel` 区间，按位置读取。取消后会停止排队或读取，并丢弃同步 Rust 操作迟到的结果。见 [Java/JNI](../java/README.zh-CN.md)。
+- Android AAR 提供四个绑定服务，元数据解析服务运行在隔离进程中。Binder 传递控制消息和文件描述符区间，响应通过管道返回。`conformance` 与轨道重封装使用应用内 JNI。构建、服务上限和安装 APK 后的测试见 [Android](../android/README.zh-CN.md)。
+- 浏览器的 `web/dist/operation-pkg` 和 Node 的 `web/dist/operation-node` 都导出 `process_operation(requestJSON, primaryBytes, movieBytes)`，返回 LLP1 字节。网页检查器使用独立模块。见 [Web](../web/README.zh-CN.md)。
 
 ## Apple 静态核心
 
@@ -64,4 +64,4 @@ python3 scripts/test_apple_simulator.py
 
 `dist/apple/LibLivePhotoCore.xcframework` 包含 iOS arm64 与模拟器 arm64/x86_64 静态库、头文件和依赖声明。宿主链接对应版本，保留并导出 `llp_*` 符号，再用 `RustCoreBridge(linkedCore: true)`。模拟器测试使用 `-force_load` 和 `-export_dynamic`。最终应用由宿主签名。macOS 也可以用 `RustCoreBridge(libraryURL:)` 加载本地 dylib。
 
-测试工具用 iOS SDK 编译 Swift、链接 Rust，在自行创建的模拟器上执行解析、提取、AGTM 与错误用例，完成后删除该模拟器。共享语法套件的 42 项用例覆盖原始 ICC、AAC 声明、紧凑样本表、字节保留和精确时间，运行于 CLI、C、JNI、Swift、浏览器与 Node WASM。Android 通过应用内 JNI 跑配置和重封装用例，通过 Binder 测试解析、构建、提取和 AGTM。见 [Apple](apple/README.zh-CN.md)、[语法样本](fixtures/syntax/README.zh-CN.md)与[实机记录](COMPATIBILITY.zh-CN.md#实机验证)。
+测试工具用 iOS SDK 编译 Swift、链接 Rust，在自行创建的模拟器上执行解析、提取、AGTM 与错误用例，完成后删除该模拟器。共享语法套件的 42 项用例覆盖原始 ICC、AAC 声明、紧凑样本表、字节保留和精确时间，运行于 CLI、C、JNI、Swift、浏览器与 Node WASM。Android 通过应用内 JNI 跑配置和重封装用例，通过 Binder 测试解析、构建、提取和 AGTM。见 [Apple](../apple/README.zh-CN.md)、[语法样本](../fixtures/syntax/README.zh-CN.md)与[实机记录](COMPATIBILITY.zh-CN.md#实机验证)。

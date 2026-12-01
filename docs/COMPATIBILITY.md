@@ -4,7 +4,7 @@
 
 ## Device verification
 
-The maintainer's 2026-11-06 record reports completed device testing. The conversion table lists published device results alongside fixture checks. Runtime reports use `Unverified` for `consumerAcceptance`.
+The conversion table lists published device results alongside fixture checks. Runtime reports use `Unverified` for `consumerAcceptance`.
 
 For a device run, record the source and output SHA-256, write target and policy, device, OS, and Camera and Gallery versions. Check recognition, playback, video selection, cover display and selection, auxiliary use, edit, save, and export separately. Recheck resources, time, and HDR on the exported files.
 
@@ -19,7 +19,7 @@ For a device run, record the source and output SHA-256, write target and policy,
 | ZTE SDK | `xme.c.c` writes zero for a negative requested time. The standard Android reader and writer use `-1` for unknown time. |
 | Honor, Huawei, Meizu, and ZTE Gallery | Device acceptance is unverified. Conversion uses the standard Android JPEG writer. |
 
-Source observations and tests are recorded in the [vendor contracts](evidence/contracts/vendors/).
+Source observations and tests are recorded in the [vendor contracts](../evidence/contracts/vendors/).
 
 For a vivo reference pair, use `VivoPairProfile::from_reference` with a JPEG and MP4, then pass the profile and the caller's frame index to `write_vivo_pair`. The writer uses the reference footers as defaults and keeps source values for unknown fields. Set `stream_box` to `None` to omit the reference stream box. The output report records the encoded sample comparison. Xiaomi `depthMotionPhoto`, depth payloads, and subvideo associations remain opaque pending matching portrait samples.
 

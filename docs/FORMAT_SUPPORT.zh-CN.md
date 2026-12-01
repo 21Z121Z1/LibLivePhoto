@@ -16,7 +16,7 @@
 | 旧版 Google MicroVideo | 通过 XMP 的 `MicroVideoOffset` 定位追加的视频 | 转为 Android 动态照片或复制原文件 | 合成目录、偏移与区间用例 |
 | 三星 SEF 106/107 | 直接记录和指针记录，包括无版本 HEIF 样本 | `samsung-jpeg-sef` 写入 JPEG 直接记录 | 原始记录、目录边界、异常指针与显式视频选择 |
 
-Android JPEG 在 XMP 中写入 `Camera:MotionPhoto=1`、`Camera:MotionPhotoVersion=1` 和 `Container:Directory`。HEIF、AVIF 追加更新后的元数据和顶层 `mpvd` 视频盒，编码图像项留在原处。原 `meta` 盒改为同样大小的 `free` 盒。`Primary` 的填充长度为 `mpvd` 的头部长度，即 8 或 16 字节。见 [Google Motion Photo 测试](crates/liblivephoto/tests/google_motion_photo.rs)。
+Android JPEG 在 XMP 中写入 `Camera:MotionPhoto=1`、`Camera:MotionPhotoVersion=1` 和 `Container:Directory`。HEIF、AVIF 追加更新后的元数据和顶层 `mpvd` 视频盒，编码图像项留在原处。原 `meta` 盒改为同样大小的 `free` 盒。`Primary` 的填充长度为 `mpvd` 的头部长度，即 8 或 16 字节。见 [Google Motion Photo 测试](../crates/liblivephoto/tests/google_motion_photo.rs)。
 
 Apple 读取 `mebx` 的 still-image-time 标记，并用支持的单位速率媒体编辑和空编辑换算时间。影片没有编辑列表时返回媒体时间。`.pvt` 封装经过校验的配对文件，其中 `PFVideoComplementMetadataVersionKey` 为字符串 `"1"`。
 
@@ -24,7 +24,7 @@ Apple 读取 `mebx` 的 still-image-time 标记，并用支持的单位速率媒
 
 ## 厂商扩展
 
-标准写入器使用 `TargetProfile`。OPlus JPEG 写入器及下表中的 vivo 配对和写入 API 通过 Cargo 特性 `experimental-vendors` 启用。各字节字段的来源和对应测试见[厂商契约](evidence/contracts/vendors/)。
+标准写入器使用 `TargetProfile`。OPlus JPEG 写入器及下表中的 vivo 配对和写入 API 通过 Cargo 特性 `experimental-vendors` 启用。各字节字段的来源和对应测试见[厂商契约](../evidence/contracts/vendors/)。
 
 | 布局 | 读取与提取 | 写入 | 自动化检查 |
 | --- | --- | --- | --- |
@@ -45,6 +45,6 @@ Apple 读取 `mebx` 的 still-image-time 标记，并用支持的单位速率媒
 
 - 严格模式要求标准布局或显式 Apple 配对。Android 目录不可用时，兼容模式可使用合法的 SEF 目录。取证模式报告恢复依据，缺失的时间保持未知。
 - Rust 解析器在内存中处理输入字节。处理更大的输入时可提高 `ParseOptions::max_input_bytes`。轨道重封装处理支持的自包含、非分片布局。见 [CLI 轨道操作](CLI.zh-CN.md#轨道操作)。
-- 语法用例涵盖 ICC 4.4 外层结构、AAC-LC PCE 声道声明、条目版本 0/1 的 `wave`/`esds`，以及位宽为 4、8、16 的非分片 `stz2` 索引。测试检查字节保留、精确时间和异常输入。见[语法样本](fixtures/syntax/README.zh-CN.md)。
+- 语法用例涵盖 ICC 4.4 外层结构、AAC-LC PCE 声道声明、条目版本 0/1 的 `wave`/`esds`，以及位宽为 4、8、16 的非分片 `stz2` 索引。测试检查字节保留、精确时间和异常输入。见[语法样本](../fixtures/syntax/README.zh-CN.md)。
 
 仓库提供合成测试样本及外部原件的哈希。特定版本的 Google 相册扫描规则见[兼容性](COMPATIBILITY.zh-CN.md#android-输出与-google-相册扫描)。

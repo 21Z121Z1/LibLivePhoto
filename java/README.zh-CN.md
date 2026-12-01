@@ -42,7 +42,7 @@ public final class MotionPhotoExample {
 
 - `Input.bytes` 检查大小后复制输入数组。`Input.path` 自行打开和关闭通道。`Input.range(FileChannel, offset, length)` 借用宿主文件或 Android `ParcelFileDescriptor` 适配器提供的通道，按位置读取指定区间。操作期间请保持通道打开，并协调对文件的外部写入。
 - `NativeEngine` 提供解析、检查、提取、构建、元数据和 AGTM 方法。`extractMetadata` 在合计输出上限内复制完整数据块，并标记原始或编码内容。`classifyMetadata` 对已序列化的元数据集合做分类。
-- 将 `Request` 交给 `execute` 可指定提供者筛选、独立素材关联、Apple 配对标识、侧车或丢弃策略、资源选择、轨道导入及删除和优化。请求遵循[共享 JSON 约定](../NATIVE_SDK.zh-CN.md#请求与结果)。
+- 将 `Request` 交给 `execute` 可指定提供者筛选、独立素材关联、Apple 配对标识、侧车或丢弃策略、资源选择、轨道导入及删除和优化。请求遵循[共享 JSON 约定](../docs/NATIVE_SDK.zh-CN.md#请求与结果)。
 
 ## 输出和上限
 
@@ -56,7 +56,7 @@ public final class MotionPhotoExample {
 
 `NativeResult` 提供 `success`、解析后的 `metadata` 和原始 `headerJson`。根据操作读取 `valid`、AGTM 的 `samples`、计划阻断原因和资源处理结果。解码器拒绝重复键与无效 UTF-8，JSON 数字使用 `BigDecimal`，媒体时间保持十进制字符串。
 
-输出文件持有原始字节、MIME、文件名和资源 ID。`data()` 返回只读缓冲区，`copyBytes()` 返回新数组，`writeNew` 独占创建新路径。文件由调用方写出。JNI 返回托管数据，Rust panic 会转换为失败结果。C 调用方的所有权规则见 [C ABI 说明](../NATIVE_SDK.zh-CN.md#c-abi-和-llp1)。
+输出文件持有原始字节、MIME、文件名和资源 ID。`data()` 返回只读缓冲区，`copyBytes()` 返回新数组，`writeNew` 独占创建新路径。文件由调用方写出。JNI 返回托管数据，Rust panic 会转换为失败结果。C 调用方的所有权规则见 [C ABI 说明](../docs/NATIVE_SDK.zh-CN.md#c-abi-和-llp1)。
 
 ## 异步调用和测试
 

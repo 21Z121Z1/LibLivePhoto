@@ -40,7 +40,7 @@ console.log(report.metadata.photoTime);
 NODE
 ```
 
-The operation returns owned LLP1 bytes with a JSON report and raw file payloads. It reads up to 1 MiB of request JSON. See the [LLP1 layout](../NATIVE_SDK.md#c-abi-and-llp1).
+The operation returns owned LLP1 bytes with a JSON report and raw file payloads. It reads up to 1 MiB of request JSON. See the [LLP1 layout](../docs/NATIVE_SDK.md#c-abi-and-llp1).
 
 ## Samples and tests
 
@@ -56,4 +56,4 @@ Playback tests require H.264 and AAC decoding. Use Chrome as above, or set `BROW
 - `public/acceptance` contains CC0-1.0 media with stereo 440 Hz AAC over the same H.264 scene, x265 HEVC/HEIC cases, and a JPEG2000 MOV for the browser codec error test. The generator creates new files. See [acceptance media provenance](public/acceptance/provenance.json).
 - Seven UI tests check compositor `requestVideoFrameCallback` media time at the exact photo frame, AAC decoding, still/video decoder errors, original-byte downloads, URL disposal, and cancellation and replacement.
 
-See the [project README](../README.md) and [Apple API mapping](../APPLE_API_ARCHITECTURE.md).
+See the [project README](../README.md) and [Apple API mapping](../docs/APPLE_API_ARCHITECTURE.md).

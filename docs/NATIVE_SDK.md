@@ -13,7 +13,7 @@ python3 scripts/package_native.py
 python3 scripts/test_packaged_sdk.py dist/liblivephoto-linux-x86_64-sdk.zip
 ```
 
-Archives include the CLI under `bin/`, shared and static libraries under `lib/`, `include/liblivephoto.h`, `java/liblivephoto-java.jar` (Java 8 bytecode), docs, source identity, file hashes, and notices for locked dependencies. CI tests extracted SDKs on Linux x86_64, macOS arm64, and Windows x86_64. The Java consumer compiles against the packaged JAR and loads the extracted release library. For versioned assets, see [Releases](https://github.com/21Z121Z1/LibLivePhoto/releases).
+Archives include the CLI under `bin/`, shared and static libraries under `lib/`, `include/liblivephoto.h`, `java/liblivephoto-java.jar` (Java 8 bytecode), CLI and C ABI guides under `docs/`, source identity, file hashes, and notices for locked dependencies. CI tests extracted SDKs on Linux x86_64, macOS arm64, and Windows x86_64. The Java consumer compiles against the packaged JAR and loads the extracted release library. For versioned assets, see [Releases](https://github.com/21Z121Z1/LibLivePhoto/releases).
 
 ## C ABI and LLP1
 
@@ -49,9 +49,9 @@ int main(void) {
 
 ## Java, Android, and WASM
 
-- For Java, add the JAR and set `-Dliblivephoto.native.path=/absolute/library`. The Java API accepts bytes, paths, and borrowed `FileChannel` ranges with positional reads. Cancellation stops queued work or reading and discards late results from synchronous Rust work. See [Java/JNI](java/README.md).
-- The Android AAR exposes four bound services, including an isolated metadata process. Binder carries small control messages and FD ranges, and the response travels through a pipe. Use in-app JNI for `conformance` and track remuxing. Build requirements, service limits and installed-APK tests are in [Android](android/README.md).
-- WASM exports `process_operation(requestJSON, primaryBytes, movieBytes)` from `web/dist/operation-pkg` for the browser and `web/dist/operation-node` for Node. It returns LLP1 bytes. The inspection UI uses a separate module. See [Web](web/README.md).
+- For Java, add the JAR and set `-Dliblivephoto.native.path=/absolute/library`. The Java API accepts bytes, paths, and borrowed `FileChannel` ranges with positional reads. Cancellation stops queued work or reading and discards late results from synchronous Rust work. See [Java/JNI](../java/README.md).
+- The Android AAR exposes four bound services, including an isolated metadata process. Binder carries small control messages and FD ranges, and the response travels through a pipe. Use in-app JNI for `conformance` and track remuxing. Build requirements, service limits and installed-APK tests are in [Android](../android/README.md).
+- WASM exports `process_operation(requestJSON, primaryBytes, movieBytes)` from `web/dist/operation-pkg` for the browser and `web/dist/operation-node` for Node. It returns LLP1 bytes. The inspection UI uses a separate module. See [Web](../web/README.md).
 
 ## Apple static core
 
@@ -64,4 +64,4 @@ python3 scripts/test_apple_simulator.py
 
 `dist/apple/LibLivePhotoCore.xcframework` contains the iOS arm64 and arm64/x86_64 Simulator slices, headers, and notices. Link the host's slice, retain and export `llp_*` symbols, and use `RustCoreBridge(linkedCore: true)`. The Simulator harness links with `-force_load` and `-export_dynamic`. Hosts sign the final app. On macOS you can also load a local dylib with `RustCoreBridge(libraryURL:)`.
 
-The harness compiles against the iOS SDK, links Rust, and runs parse, extract, AGTM, and error cases in a simulator it creates and removes. The shared 42-case syntax suite covers raw ICC, AAC declarations, compact sample tables, byte preservation, and exact time across the CLI, C, JNI, Swift and browser/Node WASM test entry points. Android runs those profile and remux cases through in-app JNI and exercises parse, build, extract, and AGTM over Binder. See [Apple](apple/README.md), [syntax fixtures](fixtures/syntax/README.md), and [device results](COMPATIBILITY.md#device-verification).
+The harness compiles against the iOS SDK, links Rust, and runs parse, extract, AGTM, and error cases in a simulator it creates and removes. The shared 42-case syntax suite covers raw ICC, AAC declarations, compact sample tables, byte preservation, and exact time across the CLI, C, JNI, Swift and browser/Node WASM test entry points. Android runs those profile and remux cases through in-app JNI and exercises parse, build, extract, and AGTM over Binder. See [Apple](../apple/README.md), [syntax fixtures](../fixtures/syntax/README.md), and [device results](COMPATIBILITY.md#device-verification).
