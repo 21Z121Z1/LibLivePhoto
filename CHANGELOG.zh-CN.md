@@ -12,6 +12,12 @@
 - 验证 Apple 封面样本并计算精确的编辑后时间。相同参数重复封装保留文件字节。保留描述辅助图像的 HEIF XMP。
 - 通过 `experimental-vendors` 启用 OPlus JPEG、vivo 单文件和 vivo 最小双文件写入。
 
+- Android 动态照片与纯静图写出默认改用 `GCamera:` 前缀。读取端按命名空间 URI 解析，`Camera:`、`GCamera:` 与自定义文档前缀仍可解析；测试覆盖三种写法。
+- `llp xmp` 支持从 JPEG、HEIF、AVIF、SEF 容器提取并解析 XMP 数据包，同时继续接受纯 XMP 文档输入。
+- 增加 `LayoutInvariantReport` 与 `llp check` 的 `layoutInvariants` 对象：视频 EOF 对齐、未声明尾随字节、GainMap 与 MPF 顺序、Motion Photo 与旧版 MicroVideo 混写。
+- 增加 `MotionPhoto::demux` 与 `MotionPhoto::strip_to_still`，以及 `llp demux` / `llp strip`，在不重编码静图的前提下输出纯净静图与内嵌视频。
+- 增加纯容器级 `EmbeddedVideoSummary`（时长、编码/显示尺寸、旋转、视频/音频编码、品牌、`moov` 顺序、大小），接入 `llp parse` 与 `llp check`；阈值策略仍由宿主 App 决定。
+
 ## 0.1.0 — 2026-11-06
 
 Rust 核心和 `llp` CLI 的首个普通版本。GitHub SDK/源码发布与 crates.io 上传分别记录可用状态。

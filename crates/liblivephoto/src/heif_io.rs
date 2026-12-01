@@ -192,7 +192,7 @@ pub(crate) fn apple_still(data: &[u8], identifier: &str) -> Result<Vec<u8>> {
         &maker,
     ))?;
     let output = replace_metadata(data, &[vec![0; 4], tiff].concat(), true)?;
-    let description="<rdf:Description xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\" xmlns:Camera=\"http://ns.google.com/photos/1.0/camera/\" Camera:MotionPhoto=\"0\"/>";
+    let description="<rdf:Description xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\" xmlns:GCamera=\"http://ns.google.com/photos/1.0/camera/\" GCamera:MotionPhoto=\"0\"/>";
     replace_xmp(&output, description)
 }
 

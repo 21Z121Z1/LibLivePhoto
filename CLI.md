@@ -24,13 +24,25 @@ llp build still.heic --movie video.mp4 --time 13/16 --target google-heif --relab
 llp extract motion.jpg --still --video --xmp --out new-extracted
 llp agtm motion.jpg --time 13/16 --out new-agtm
 llp agtm movie.mp4 --video-input --time 13/16 --out new-agtm-from-video
-llp xmp metadata.xmp
+llp xmp motion.jpg
+llp demux motion.jpg --out new-demuxed
+llp strip motion.jpg --out new-still
 llp optimize movie.mp4 --out new-optimized
 llp import-tracks destination.mp4 --movie source.mp4 --tracks 1 --out new-imported
 llp remove-tracks movie.mp4 --tracks 3 --out new-removed
 llp conformance still.avif --options-json '{"profile":"heif-color-2025"}'
 llp conformance movie.mp4 --tracks 1,2 --options-json '{"profile":"google-video-container-1.0"}'
 ```
+
+`xmp` accepts a raw XMP document or extracts the XMP packet from a supported
+container (JPEG APP1, HEIF/AVIF XMP item, or SEF) before parsing. `demux` writes
+a clean still and the embedded movie; `strip` writes only the clean still. Both
+keep encoded still pixels, EXIF, ICC and GainMap data, remove Motion Photo XMP,
+the movie and vendor trailers, and remap MPF offsets; the resulting still is not
+recognized as a Motion Photo. `parse` and `check` report a container-only
+`videoSummary` (duration, coded and display dimensions, rotation, video/audio
+codec, brands, `moov` order and size). `check` also reports `layoutInvariants`
+for single-file Android targets. Host apps keep the threshold policy.
 
 Google JPEG, HEIC, and AVIF builds publish one container named `assetMP.jpg`,
 `assetMP.heic`, or `assetMP.avif`. The `MP` suffix matches the Motion Photo 1.0

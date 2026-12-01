@@ -52,7 +52,10 @@ Run these commands from the repository root. The [demo files](web/public/demo/pr
 ./target/debug/llp parse web/public/demo/motion-photo.jpg
 ```
 
-The report shows the format, resources, and photo time.
+The report shows the format, resources, photo time, `layoutInvariants`
+(video EOF alignment, GainMap/MPF ordering, generation mixing) and
+`videoSummary` (duration, dimensions, rotation, codecs, brands and `moov` box
+order) read from the containers. Host apps keep their own thresholds.
 
 ### Extract the video
 
@@ -61,6 +64,27 @@ The report shows the format, resources, and photo time.
 ```
 
 This creates `llp-demo-extracted/resource-1.mp4`. The output directory must not already exist.
+
+### Demux a clean still and movie
+
+```sh
+./target/debug/llp demux web/public/demo/motion-photo.jpg --out llp-demo-demuxed
+./target/debug/llp strip web/public/demo/motion-photo.jpg --out llp-demo-still
+```
+
+`demux` writes a clean still and the embedded movie. `strip` writes only the
+clean still. The still keeps its encoded pixels, EXIF, ICC profile and GainMap
+data. The writers remove Motion Photo XMP, the movie and vendor trailers without
+re-encoding pixels. A stripped still is not recognized as a Motion Photo.
+
+### Read XMP
+
+```sh
+./target/debug/llp xmp web/public/demo/motion-photo.jpg
+```
+
+`xmp` accepts a raw XMP document or extracts the XMP packet from a supported
+container before parsing.
 
 ### Build and check a Motion Photo
 

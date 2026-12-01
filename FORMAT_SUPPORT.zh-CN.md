@@ -36,6 +36,8 @@ Google 的 Oplus JXRS 校验和/JSON 目录用例及纯 OpCamera XMP 有独立�
 
 [厂商契约](evidence/contracts/vendors/)记录各字节规则的证据及测试。通过 `experimental-vendors` 启用 OPlus JPEG 和 vivo 写入器。标准写入器使用公开的 `TargetProfile`。
 
+Android JPEG、HEIF 与 AVIF 写入器使用 `GCamera:` 前缀发布 Google camera 命名空间；纯静图 XMP 使用 `GCamera:MotionPhoto="0"`。读取端按 URI 解析 camera 命名空间，因此 `Camera:`、`GCamera:` 与自定义文档前缀仍可读取。`llp check` 对单文件 Android 目标报告 `layoutInvariants` 对象：视频 EOF 对齐、未声明尾随字节、GainMap 与 MPF 顺序、Motion Photo 与旧版 MicroVideo 混写。
+
 仓库包含合成测试向量及外部原件哈希，不再分发外部照片或专有组件。
 
 第 3 轮加入可选 ICC4.4 外层检查、AAC-LC PCE 声道声明和 entry-version0/1 wave/esds 检查，以及非分片索引替代 `stz2` 的 4/8/16 位形式。这些是有边界的语法/保留约定，不是完整 ICC/AAC 语义、色彩/音频渲染或原生相册支持。见[范围及执行](https://github.com/21Z121Z1/LibLivePhoto/blob/archive/evidence-20261030/evidence/HANDOFF_ROUND3_20261019.md)。

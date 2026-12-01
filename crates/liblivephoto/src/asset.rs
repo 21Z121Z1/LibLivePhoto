@@ -286,6 +286,7 @@ pub enum ValidationCheck {
     Tracks,
     ApplePairing,
     AppleMovieMetadata,
+    LayoutInvariants,
 }
 
 /// Structural evidence. This report does not establish device acceptance.

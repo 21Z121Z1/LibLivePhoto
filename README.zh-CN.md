@@ -52,7 +52,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 ./target/debug/llp parse web/public/demo/motion-photo.jpg
 ```
 
-报告会列出文件格式、资源和照片呈现时间。
+报告会列出文件格式、资源、照片呈现时间，以及从容器读取的 `layoutInvariants`（视频 EOF 对齐、GainMap/MPF 顺序、新旧代际混写）和 `videoSummary`（时长、尺寸、旋转、编解码、品牌与 `moov` box 顺序）。阈值策略由宿主 App 决定。
 
 ### 提取视频
 
@@ -61,6 +61,23 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 ```
 
 视频保存为 `llp-demo-extracted/resource-1.mp4`。输出目录必须尚不存在，工具会自行创建。
+
+### 解包纯净静图与视频
+
+```sh
+./target/debug/llp demux web/public/demo/motion-photo.jpg --out llp-demo-demuxed
+./target/debug/llp strip web/public/demo/motion-photo.jpg --out llp-demo-still
+```
+
+`demux` 输出纯净静图和内嵌视频；`strip` 只输出纯净静图。静图保留已编码像素、EXIF、ICC 与 GainMap 数据；写出器移除 Motion Photo XMP、视频与厂商尾部，不重编码像素。去除实况后的静图不会再被识别为动态照片。
+
+### 读取 XMP
+
+```sh
+./target/debug/llp xmp web/public/demo/motion-photo.jpg
+```
+
+`xmp` 接受纯 XMP 文档，也接受受支持的容器并先从容器中提取 XMP 数据包。
 
 ### 生成动态照片并检查结构
 

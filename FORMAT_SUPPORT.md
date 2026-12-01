@@ -54,6 +54,13 @@ test for each implemented byte rule. Enable `experimental-vendors` to use the
 OPlus JPEG and vivo writers. The standard writers use the public
 `TargetProfile` values.
 
+Android JPEG, HEIF and AVIF writers publish the Google camera namespace with
+the `GCamera:` prefix. Still-only XMP uses `GCamera:MotionPhoto="0"`. Readers
+resolve the camera namespace by URI, so `Camera:`, `GCamera:` and custom document
+prefixes remain readable. `llp check` reports a `layoutInvariants` object for
+single-file Android targets: movie EOF alignment, trailing undeclared bytes,
+GainMap and MPF ordering, and Motion Photo / legacy MicroVideo mixing.
+
 The repository contains synthetic test vectors and hashes of external originals.
 It does not redistribute the external photos or proprietary components.
 

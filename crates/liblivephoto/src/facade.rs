@@ -1348,6 +1348,13 @@ impl<'a> MotionPhoto<'a> {
                 return Err(MotionPhotoReadError::InvalidPresentation);
             }
         }
+        if self.asset.format == AssetFormat::AndroidMotionPhoto
+            && self
+                .layout_invariants()
+                .is_ok_and(|layout| layout.is_canonical_single_file())
+        {
+            checks.push(ValidationCheck::LayoutInvariants);
+        }
         if self.asset.format == AssetFormat::AppleLivePhoto {
             let identifier = self
                 .asset

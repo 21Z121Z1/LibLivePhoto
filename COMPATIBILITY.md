@@ -56,6 +56,14 @@ writer does not establish Camera, Gallery, Photos, editing or device acceptance.
 `TargetProfile` selects source preservation, Android JPEG, Android HEIF/AVIF, Apple
 pairing, or the limited Samsung JPEG SEF contract. `WritePolicy` selects pairing
 identity and the treatment of unmapped resources. No writer transcodes media.
+
+Android writers publish the Google camera namespace with the `GCamera:` prefix.
+Readers resolve the namespace by URI, so `Camera:`, `GCamera:` and custom
+document prefixes remain readable; tests cover each form. A written single-file
+movie stays at end of file, and written GainMap and MPF data precede it.
+`llp check` reports these facts as `layoutInvariants`. A vendor source that
+declares extra resources after the movie keeps `videoAtEndOfFile=false` and
+remains an accepted source rather than a rewritten output.
 A JPEG/HEIF container change reports `TranscodeRequired` and blocks execution.
 
 The default policy rejects resources without an evidenced native mapping.

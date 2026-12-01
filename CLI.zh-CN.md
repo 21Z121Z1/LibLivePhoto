@@ -16,13 +16,17 @@ llp build still.heic --movie video.mp4 --time 13/16 --target google-heif --relab
 llp extract motion.jpg --still --video --xmp --out new-extracted
 llp agtm motion.jpg --time 13/16 --out new-agtm
 llp agtm movie.mp4 --video-input --time 13/16 --out new-agtm-from-video
-llp xmp metadata.xmp
+llp xmp motion.jpg
+llp demux motion.jpg --out new-demuxed
+llp strip motion.jpg --out new-still
 llp optimize movie.mp4 --out new-optimized
 llp import-tracks destination.mp4 --movie source.mp4 --tracks 1 --out new-imported
 llp remove-tracks movie.mp4 --tracks 3 --out new-removed
 llp conformance still.avif --options-json '{"profile":"heif-color-2025"}'
 llp conformance movie.mp4 --tracks 1,2 --options-json '{"profile":"google-video-container-1.0"}'
 ```
+
+`xmp` 接受纯 XMP 文档，也接受受支持的容器（JPEG APP1、HEIF/AVIF XMP 项或 SEF），先从容器提取 XMP 数据包再解析。`demux` 输出纯净静图与内嵌视频；`strip` 只输出纯净静图。两者保留已编码静图像素、EXIF、ICC 与 GainMap 数据，移除 Motion Photo XMP、视频与厂商尾部，并重映射 MPF 偏移；去除实况后的静图不会再被识别为动态照片。`parse` 与 `check` 报告纯容器级 `videoSummary`（时长、编码与显示尺寸、旋转、视频/音频编码、品牌、`moov` 顺序与大小）。`check` 还报告单文件 Android 目标的 `layoutInvariants`。阈值策略由宿主 App 决定。
 
 Google JPEG、HEIC 和 AVIF 构建各输出一个容器，文件名是 `assetMP.jpg`、`assetMP.heic` 或 `assetMP.avif`。`MP` 后缀对应 Motion Photo 1.0 的文件名建议。`--relabel-video-brand mp42` 只就地改写内嵌视频 `ftyp` 的主品牌，不重新封装、不转码、不删除轨道。主品牌已是 `qt  ` 时保持不变。该选项只用于三个 Android 目标。
 

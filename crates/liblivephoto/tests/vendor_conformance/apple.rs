@@ -1137,7 +1137,7 @@ fn assert_heif_container_directory_limitation() {
     let still = &out.files[0].bytes;
     let packet = String::from_utf8(heif_primary_xmp(still)).unwrap();
     assert!(
-        packet.contains("Camera:MotionPhoto=\"0\""),
+        packet.contains("GCamera:MotionPhoto=\"0\""),
         "rewritten still XMP description"
     );
     assert!(

@@ -28,6 +28,8 @@ vivo 实验参考配对使用 `VivoPairProfile::from_reference` 读取参考 JPE
 
 `TargetProfile` 选择保留源文件、Android JPEG、Android HEIF/AVIF、Apple 配对或有限的 Samsung JPEG SEF 约定。`WritePolicy` 选择配对身份和无法映射资源的处理方式。写入器不转码媒体；JPEG/HEIF 容器改变会报告 `TranscodeRequired` 并阻止执行。
 
+Android 写入器使用 `GCamera:` 前缀发布 Google camera 命名空间。读取端按 URI 解析命名空间，因此 `Camera:`、`GCamera:` 与自定义文档前缀仍可读取，测试覆盖三种写法。单文件写出时视频位于文件末尾，GainMap 与 MPF 数据位于其前。`llp check` 以 `layoutInvariants` 报告这些事实；厂商源文件若在视频之后声明额外资源，会保持 `videoAtEndOfFile=false`，它仍是可接受的输入，而不是被改写的输出。
+
 默认策略拒绝没有证据支持原生映射的资源。`PreserveSidecars` 保留资源精确字节，并报告目标原生资源图不能表达它们；`DropExplicitly` 记录丢弃。保留侧车不代表相册能使用该辅助资源。
 
 报告区分保留、改写、生成、无法映射、丢弃和需要转码的资源。保留证据说明实际比较的属性：完整源字节、视频容器字节、编码媒体载荷、精确照片时间或提取资源字节，不提升为全部厂商语义的保证。

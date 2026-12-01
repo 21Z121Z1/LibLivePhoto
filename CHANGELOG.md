@@ -21,6 +21,21 @@
 - Enable the experimental OPlus JPEG and vivo single-file and minimal
   dual-file writers with `experimental-vendors`.
 
+- Write Android Motion Photo and still-only XMP with the `GCamera:` prefix.
+  Readers resolve the camera namespace by URI, so `Camera:`, `GCamera:` and
+  custom document prefixes still parse; tests cover each form.
+- `llp xmp` extracts and parses the XMP packet from JPEG, HEIF, AVIF and SEF
+  containers and keeps accepting a raw XMP document.
+- Add `LayoutInvariantReport` and the `llp check` `layoutInvariants` object:
+  video EOF alignment, trailing undeclared bytes, GainMap and MPF ordering, and
+  Motion Photo / legacy MicroVideo mixing.
+- Add `MotionPhoto::demux` and `MotionPhoto::strip_to_still`, plus `llp demux`
+  and `llp strip`, to produce a clean still and the embedded movie without
+  re-encoding the still.
+- Add a pure-container `EmbeddedVideoSummary` (duration, coded and display
+  dimensions, rotation, video/audio codec, brands, `moov` order, size) to
+  `llp parse` and `llp check`. Host apps keep the threshold policy.
+
 ## 0.1.0 — 2026-11-06
 
 First ordinary release of the Rust core and `llp` CLI.
