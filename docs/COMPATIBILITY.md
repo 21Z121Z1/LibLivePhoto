@@ -74,3 +74,5 @@ The example prints the plan, validates output with the library reader, and write
 Android writers default to `GCamera:` and readers accept other prefixes bound to the same URI. `llp check` reports video EOF alignment, trailing bytes, GainMap/MPF ordering and mixed generations in `layoutInvariants`. Vendor source files need not satisfy output invariants.
 
 Streaming entry points `probe_reader`, `extract_video_to`, `demux_to`, `strip_to_still_to` and `parse_movie_info_reader` have independent file and metadata budgets. Android `probe` uses descriptors; supported single-file exports above 32 MiB can use the 2 GiB descriptor path, while smaller files retain snapshot extraction semantics. The 160 MiB client response budget is unchanged. Streaming tests do not establish device Gallery compatibility.
+
+Default builds include OPlus, vivo single-file/paired and Xiaomi JPEG targets. `TargetProfile::recommended_for_manufacturer` provides static routing; encoded media and container contracts require separate verification and do not establish device Gallery acceptance.

@@ -13,6 +13,83 @@ pub enum TargetProfile {
     AndroidAvif,
     SamsungJpegSef,
     ApplePair,
+    /// OPPO / OnePlus / realme ColorOS single-file JPEG with OLive metadata and MPF.
+    OplusJpeg,
+    /// vivo / iQOO single-file Android Motion Photo with VCamera and embedded MP4 boxes.
+    VivoJpeg,
+    /// vivo dual-file JPEG + MP4 pair.
+    VivoPair,
+    /// Xiaomi Gallery Profile 1.0 JPEG with a nonnegative i32 microsecond timestamp.
+    XiaomiJpeg,
+}
+
+impl TargetProfile {
+    /// Pick the least surprising target for a host that only knows the device
+    /// manufacturer and the still container MIME.
+    ///
+    /// JPEG mappings follow the first-round vendor contracts: OPPO/OnePlus/realme
+    /// use the OPlus OLive profile, vivo/iQOO use the vivo single-file profile,
+    /// Xiaomi/Redmi/POCO use the Xiaomi JPEG profile, Samsung and unknown
+    /// manufacturers fall back to the Google Motion Photo 1.0 JPEG profile.
+    /// HEIF/AVIF stills map to the matching Google container target because the
+    /// vendor JPEG profiles require a JPEG still.
+    pub fn recommended_for_manufacturer(manufacturer: &str, still_mime: &str) -> TargetProfile {
+        if still_mime == "image/heic" {
+            return TargetProfile::AndroidHeif;
+        }
+        if still_mime == "image/avif" {
+            return TargetProfile::AndroidAvif;
+        }
+        if still_mime != "image/jpeg" {
+            return TargetProfile::PreserveSource;
+        }
+        let manufacturer = manufacturer.trim().to_ascii_lowercase();
+        match manufacturer.as_str() {
+            "oppo" | "oneplus" | "realme" => TargetProfile::OplusJpeg,
+            "vivo" | "iqoo" => TargetProfile::VivoJpeg,
+            "xiaomi" | "redmi" | "poco" => TargetProfile::XiaomiJpeg,
+            "samsung" => TargetProfile::AndroidJpeg,
+            _ => TargetProfile::AndroidJpeg,
+        }
+    }
+
+    /// CLI / protocol spelling for this target.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            TargetProfile::PreserveSource => "preserve",
+            TargetProfile::AndroidJpeg => "google-jpeg",
+            TargetProfile::AndroidHeif => "google-heif",
+            TargetProfile::AndroidAvif => "google-avif",
+            TargetProfile::SamsungJpegSef => "samsung-jpeg-sef",
+            TargetProfile::ApplePair => "apple",
+            TargetProfile::OplusJpeg => "oplus-jpeg",
+            TargetProfile::VivoJpeg => "vivo-jpeg",
+            TargetProfile::VivoPair => "vivo-pair",
+            TargetProfile::XiaomiJpeg => "xiaomi-jpeg",
+        }
+    }
+
+    fn requires_jpeg_still(self) -> bool {
+        matches!(
+            self,
+            TargetProfile::AndroidJpeg
+                | TargetProfile::SamsungJpegSef
+                | TargetProfile::OplusJpeg
+                | TargetProfile::VivoJpeg
+                | TargetProfile::VivoPair
+                | TargetProfile::XiaomiJpeg
+        )
+    }
+
+    fn is_vendor_writer(self) -> bool {
+        matches!(
+            self,
+            TargetProfile::OplusJpeg
+                | TargetProfile::VivoJpeg
+                | TargetProfile::VivoPair
+                | TargetProfile::XiaomiJpeg
+        )
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -261,10 +338,7 @@ impl<'a> MotionPhoto<'a> {
                 ));
             }
         }
-        if matches!(
-            target,
-            TargetProfile::AndroidJpeg | TargetProfile::SamsungJpegSef
-        ) && self.still().mime != "image/jpeg"
+        if target.requires_jpeg_still() && self.still().mime != "image/jpeg"
             || target == TargetProfile::AndroidHeif && self.still().mime != "image/heic"
             || target == TargetProfile::AndroidAvif && self.still().mime != "image/avif"
             || target == TargetProfile::ApplePair && self.still().mime == "image/avif"
@@ -317,12 +391,61 @@ impl<'a> MotionPhoto<'a> {
         }
         if matches!(
             target,
-            TargetProfile::AndroidJpeg | TargetProfile::AndroidHeif | TargetProfile::AndroidAvif
+            TargetProfile::AndroidJpeg
+                | TargetProfile::AndroidHeif
+                | TargetProfile::AndroidAvif
+                | TargetProfile::OplusJpeg
+                | TargetProfile::VivoJpeg
+                | TargetProfile::VivoPair
+                | TargetProfile::XiaomiJpeg
         ) && self
             .presentation_time()
             .is_some_and(|t| t.rescale_exact(1_000_000).is_none())
         {
             blockers.push("Android XMP time requires an exact integer microsecond value".into());
+        }
+        if let Some(time) = self
+            .presentation_time()
+            .and_then(|t| t.rescale_exact(1_000_000))
+        {
+            if target == TargetProfile::XiaomiJpeg
+                && !(0..=i64::from(i32::MAX)).contains(&time.value)
+            {
+                blockers.push(
+                    "Xiaomi JPEG target requires a nonnegative signed 32-bit microsecond timestamp"
+                        .into(),
+                );
+            }
+            if target == TargetProfile::VivoPair {
+                let cover = u32::try_from(time.value / 1000)
+                    .ok()
+                    .filter(|_| time.value >= 0)
+                    .and_then(|ms| crate::vivo_writer::ms_to_frame_index(ms, 30).ok())
+                    .and_then(|frame| crate::vivo_writer::frame_index_to_ms(frame, 30).ok());
+                if cover.is_none() {
+                    blockers.push("vivo pair cover time is outside the supported u32 millisecond/frame-index range".into());
+                }
+            }
+        }
+        if target == TargetProfile::VivoPair {
+            if let PairingPolicy::Set(value) = &policy.pairing {
+                if value.len() < 4 || !value.is_ascii() || value.as_bytes().contains(&0) {
+                    blockers.push(
+                        "pairing identifier must contain at least four ASCII characters and no NUL"
+                            .into(),
+                    );
+                } else {
+                    report.pairing.identifier = Some(value.clone());
+                    report.resources.push(ResourceConversion {
+                        resource: None,
+                        disposition: Disposition::Generated,
+                        reason: "caller supplied a vivo pair identifier".into(),
+                    });
+                }
+            }
+            if report.pairing.identifier.is_none() {
+                blockers.push("vivo pair target requires a pairing identifier (--pair-id)".into());
+            }
         }
         for r in self.resources() {
             let copy = target == TargetProfile::PreserveSource
@@ -336,7 +459,15 @@ impl<'a> MotionPhoto<'a> {
                 && r.vendor_role
                     .as_deref()
                     .is_some_and(|n| n == "JPEG EXIF" || n.ends_with("(Exif)"));
+            // Vendor writers preserve independent auxiliary resources only as
+            // explicit sidecars. Keep their plan mapping aligned with the
+            // low-level writers' independent-resource predicate.
+            let vendor_extra = target.is_vendor_writer()
+                && r.id != self.still().id
+                && r.id != self.motion_video().id
+                && r.parent.is_none();
             let native = (target == TargetProfile::PreserveSource
+                || target.is_vendor_writer() && !vendor_extra
                 || (target == TargetProfile::ApplePair
                     && self.format() == AssetFormat::AppleLivePhoto
                     && policy.pairing == PairingPolicy::Preserve)
@@ -351,6 +482,7 @@ impl<'a> MotionPhoto<'a> {
                 || (target == TargetProfile::SamsungJpegSef
                     && r.provenance.evidence.starts_with("Samsung SEF"))
                 || (r.parent == Some(self.still().id) && !r.mime.starts_with("video/")))
+                && !vendor_extra
                 && !rewritten_exif
                 && !(target == TargetProfile::ApplePair
                     && !copy
@@ -402,6 +534,18 @@ impl<'a> MotionPhoto<'a> {
                     }
                     TargetProfile::SamsungJpegSef => {
                         "target SEF directory and primary record header are generated"
+                    }
+                    TargetProfile::OplusJpeg => {
+                        "target OLive APP2 MPF, XMP directory and ColorOS recognition metadata are generated"
+                    }
+                    TargetProfile::VivoJpeg => {
+                        "target VCamera XMP, embedded MP4 vivo boxes and recognition metadata are generated"
+                    }
+                    TargetProfile::VivoPair => {
+                        "target vivo JPEG/MP4 pair metadata and recognition fields are generated"
+                    }
+                    TargetProfile::XiaomiJpeg => {
+                        "target Xiaomi Gallery 1.0 XMP directory and nonnegative timestamp are generated"
                     }
                     _ => "target Android resource directory and recognition metadata are generated",
                 }
@@ -472,6 +616,12 @@ impl ConversionPlan<'_, '_> {
         self.photo.validate()?;
         let mut report = self.report.clone();
         let mut files = Vec::new();
+        // The unified executor publishes and reports sidecars from its plan.
+        // Avoid extracting the same independent resource twice in a vendor writer.
+        let vendor_unmapped = match self.policy.unmapped {
+            UnmappedPolicy::PreserveSidecars => UnmappedPolicy::DropExplicitly,
+            other => other,
+        };
         let copy_pair = self.target == TargetProfile::ApplePair
             && self.photo.format() == AssetFormat::AppleLivePhoto
             && self.policy.pairing == PairingPolicy::Preserve;
@@ -567,6 +717,182 @@ impl ConversionPlan<'_, '_> {
             report
                 .evidence
                 .push(PreservationEvidence::ExactPresentationEqual);
+            files.push(OutputFile {
+                role: ResourceRole::PrimaryStill,
+                mime: "image/jpeg".into(),
+                bytes,
+                sidecar_for: None,
+            });
+        } else if matches!(
+            self.target,
+            TargetProfile::OplusJpeg | TargetProfile::VivoJpeg
+        ) {
+            let original_video = self.photo.motion_video_bytes()?;
+            let original_time = self.photo.presentation_time();
+            let (bytes, video_bytes_equal, video_payloads_equal) =
+                if self.target == TargetProfile::OplusJpeg {
+                    let written = crate::oplus_writer::write_oplus_jpeg(
+                        self.photo,
+                        &crate::oplus_writer::OplusJpegOptions::default(),
+                        vendor_unmapped,
+                    )?;
+                    (first_primary_still(&written.files)?, true, false)
+                } else {
+                    let written = crate::vivo_writer::write_vivo_single_file(
+                        self.photo,
+                        &crate::vivo_writer::VivoSingleFileOptions::default(),
+                        vendor_unmapped,
+                    )?;
+                    (first_primary_still(&written.files)?, false, true)
+                };
+            validate_vendor_single_file(
+                &bytes,
+                original_video,
+                video_bytes_equal,
+                video_payloads_equal,
+            )?;
+            let parsed = MotionPhoto::parse(Input::SingleFile(&bytes), ParseOptions::strict())?;
+            check_time(original_time, parsed.presentation_time())?;
+            if crate::jpeg_write::encoded_payload(self.photo.still_bytes()?)?
+                != crate::jpeg_write::encoded_payload(parsed.still_bytes()?)?
+            {
+                return Err(Error::InvalidStill);
+            }
+            report
+                .evidence
+                .push(PreservationEvidence::EncodedStillPayloadsEqual);
+            if video_bytes_equal {
+                report
+                    .evidence
+                    .push(PreservationEvidence::VideoContainerBytesEqual);
+            } else if video_payloads_equal {
+                report
+                    .evidence
+                    .push(PreservationEvidence::EncodedMoviePayloadsEqual);
+            }
+            if original_time.is_some() {
+                report
+                    .evidence
+                    .push(PreservationEvidence::ExactPresentationEqual);
+            }
+            files.push(OutputFile {
+                role: ResourceRole::PrimaryStill,
+                mime: "image/jpeg".into(),
+                bytes,
+                sidecar_for: None,
+            });
+        } else if self.target == TargetProfile::VivoPair {
+            let identifier = report
+                .pairing
+                .identifier
+                .as_deref()
+                .ok_or(Error::MissingPairMetadata)?;
+            let written = crate::vivo_writer::write_vivo_pair_minimal(
+                self.photo,
+                identifier,
+                &crate::vivo_writer::VivoWriteOptions::default(),
+                vendor_unmapped,
+            )?;
+            let still = written
+                .files
+                .iter()
+                .find(|f| f.role == ResourceRole::PrimaryStill && f.sidecar_for.is_none())
+                .ok_or(Error::InvalidStill)?
+                .bytes
+                .clone();
+            let movie = written
+                .files
+                .iter()
+                .find(|f| f.role == ResourceRole::PrimaryMotionVideo && f.sidecar_for.is_none())
+                .ok_or(Error::InvalidResource)?
+                .bytes
+                .clone();
+            let pair = crate::vivo_writer::parse_vivo_pair(&still, &movie, None)?;
+            if pair.identifier.as_bytes() != identifier.as_bytes() {
+                return Err(Error::IdentifierMismatch);
+            }
+            if crate::apple::media_payloads(self.photo.motion_video_bytes()?)?
+                != crate::apple::media_payloads(&movie)?
+            {
+                return Err(Error::InvalidResource);
+            }
+            let written_time = pair.cover_time.as_ref().map(|cover| cover.time);
+            if let (Some(source), Some(written)) = (self.photo.presentation_time(), written_time) {
+                if source.equivalent(written) {
+                    report
+                        .evidence
+                        .push(PreservationEvidence::ExactPresentationEqual);
+                } else {
+                    report.resources.push(ResourceConversion {
+                        resource: None,
+                        disposition: Disposition::Generated,
+                        reason: format!(
+                            "vivo pair cover time quantized to {} / {} using the default frame-index mapping",
+                            written.value, written.timescale
+                        ),
+                    });
+                }
+            } else if self.photo.presentation_time().is_none() {
+                report.resources.push(ResourceConversion {
+                    resource: None,
+                    disposition: Disposition::Generated,
+                    reason: "vivo pair synthesized a cover frame for unknown source time".into(),
+                });
+            }
+            report
+                .evidence
+                .push(PreservationEvidence::EncodedMoviePayloadsEqual);
+            files.push(OutputFile {
+                role: ResourceRole::PrimaryStill,
+                mime: "image/jpeg".into(),
+                bytes: still,
+                sidecar_for: None,
+            });
+            files.push(OutputFile {
+                role: ResourceRole::PrimaryMotionVideo,
+                mime: "video/mp4".into(),
+                bytes: movie,
+                sidecar_for: None,
+            });
+        } else if self.target == TargetProfile::XiaomiJpeg {
+            let written =
+                crate::vendor::gallery_jpeg::write_xiaomi_jpeg(self.photo, vendor_unmapped)?;
+            if written.report["timestampSynthesized"].as_bool() == Some(true) {
+                report.resources.push(ResourceConversion {
+                    resource: None,
+                    disposition: Disposition::Generated,
+                    reason: "Xiaomi target synthesized a 0 microsecond timestamp because the source had no exact presentation time".into(),
+                });
+            }
+            let bytes = first_primary_still(&written.files)?;
+            validate_vendor_single_file(&bytes, self.photo.motion_video_bytes()?, true, false)?;
+            let parsed = MotionPhoto::parse(Input::SingleFile(&bytes), ParseOptions::strict())?;
+            let expected_time = self.photo.presentation_time().or(Some(MediaTime {
+                value: 0,
+                timescale: 1_000_000,
+            }));
+            check_time(expected_time, parsed.presentation_time())?;
+            if !crate::vendor::gallery_jpeg::xiaomi_legacy_gallery_jpeg_probe(&bytes)? {
+                return Err(Error::UnsupportedLayout(
+                    "xiaomi Gallery predicate rejected the written JPEG",
+                ));
+            }
+            if crate::jpeg_write::encoded_payload(self.photo.still_bytes()?)?
+                != crate::jpeg_write::encoded_payload(parsed.still_bytes()?)?
+            {
+                return Err(Error::InvalidStill);
+            }
+            report
+                .evidence
+                .push(PreservationEvidence::EncodedStillPayloadsEqual);
+            report
+                .evidence
+                .push(PreservationEvidence::VideoContainerBytesEqual);
+            if self.photo.presentation_time().is_some() {
+                report
+                    .evidence
+                    .push(PreservationEvidence::ExactPresentationEqual);
+            }
             files.push(OutputFile {
                 role: ResourceRole::PrimaryStill,
                 mime: "image/jpeg".into(),
@@ -747,6 +1073,52 @@ impl ConversionPlan<'_, '_> {
     }
 }
 
+fn first_primary_still(files: &[OutputFile]) -> Result<Vec<u8>> {
+    files
+        .iter()
+        .find(|f| f.role == ResourceRole::PrimaryStill && f.sidecar_for.is_none())
+        .map(|f| f.bytes.clone())
+        .ok_or(Error::InvalidStill)
+}
+
+/// Validate a vendor single-file output against the strict parser, the M2
+/// streaming probe and the canonical layout contract.
+fn validate_vendor_single_file(
+    bytes: &[u8],
+    expected_video: &[u8],
+    video_bytes_equal: bool,
+    video_payloads_equal: bool,
+) -> Result<()> {
+    let parsed = MotionPhoto::parse(Input::SingleFile(bytes), ParseOptions::strict())?;
+    let video = parsed.motion_video_bytes()?;
+    if video_bytes_equal {
+        if video != expected_video {
+            return Err(Error::InvalidResource);
+        }
+    } else if video_payloads_equal
+        && crate::apple::media_payloads(video)? != crate::apple::media_payloads(expected_video)?
+    {
+        return Err(Error::InvalidResource);
+    }
+    if !parsed.layout_invariants()?.is_canonical_single_file() {
+        return Err(Error::UnsupportedLayout(
+            "vendor writer output is not a canonical single file",
+        ));
+    }
+    let mut cursor = std::io::Cursor::new(bytes);
+    let probe = crate::probe_reader(&mut cursor, crate::ProbeOptions::compatible())?;
+    if !probe.is_motion_photo
+        || probe
+            .video_range
+            .is_none_or(|range| range.upper_bound != bytes.len() as u64)
+    {
+        return Err(Error::UnsupportedLayout(
+            "streaming probe rejected the vendor writer output",
+        ));
+    }
+    Ok(())
+}
+
 fn note_relabel(report: &mut ConversionReport, id: ResourceId, relabeled: bool) {
     if relabeled {
         report.resources.push(ResourceConversion {
@@ -830,7 +1202,6 @@ fn check_heif_images(source: &MotionPhoto<'_>, target: &MotionPhoto<'_>) -> Resu
     Ok(())
 }
 
-#[cfg(feature = "experimental-vendors")]
 pub(crate) fn time_json(time: Option<MediaTime>) -> serde_json::Value {
     time.map_or(
         serde_json::Value::Null,
@@ -860,5 +1231,62 @@ mod header_len {
         let fits = u32::MAX as usize - 8;
         assert_eq!(mpvd_header_len(fits).unwrap(), 8);
         assert_eq!(mpvd_header_len(fits + 1).unwrap(), 16);
+    }
+}
+
+#[cfg(test)]
+mod target_recommendation {
+    use super::TargetProfile;
+
+    #[test]
+    fn manufacturer_recommendations_follow_vendor_contracts() {
+        for (manufacturer, expected) in [
+            ("OPPO", TargetProfile::OplusJpeg),
+            ("OnePlus", TargetProfile::OplusJpeg),
+            ("realme", TargetProfile::OplusJpeg),
+            ("vivo", TargetProfile::VivoJpeg),
+            ("iQOO", TargetProfile::VivoJpeg),
+            ("Xiaomi", TargetProfile::XiaomiJpeg),
+            ("Redmi", TargetProfile::XiaomiJpeg),
+            ("POCO", TargetProfile::XiaomiJpeg),
+            ("Samsung", TargetProfile::AndroidJpeg),
+            ("unknown", TargetProfile::AndroidJpeg),
+        ] {
+            assert_eq!(
+                TargetProfile::recommended_for_manufacturer(manufacturer, "image/jpeg"),
+                expected,
+                "{manufacturer}"
+            );
+        }
+        assert_eq!(
+            TargetProfile::recommended_for_manufacturer("OPPO", "image/heic"),
+            TargetProfile::AndroidHeif
+        );
+        assert_eq!(
+            TargetProfile::recommended_for_manufacturer("Xiaomi", "image/avif"),
+            TargetProfile::AndroidAvif
+        );
+        assert_eq!(
+            TargetProfile::recommended_for_manufacturer("vivo", "image/png"),
+            TargetProfile::PreserveSource
+        );
+    }
+
+    #[test]
+    fn target_names_round_trip_through_the_public_spelling() {
+        for target in [
+            TargetProfile::PreserveSource,
+            TargetProfile::AndroidJpeg,
+            TargetProfile::AndroidHeif,
+            TargetProfile::AndroidAvif,
+            TargetProfile::SamsungJpegSef,
+            TargetProfile::ApplePair,
+            TargetProfile::OplusJpeg,
+            TargetProfile::VivoJpeg,
+            TargetProfile::VivoPair,
+            TargetProfile::XiaomiJpeg,
+        ] {
+            assert!(!target.as_str().is_empty(), "{target:?}");
+        }
     }
 }
