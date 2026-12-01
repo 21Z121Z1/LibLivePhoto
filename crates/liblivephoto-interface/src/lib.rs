@@ -857,6 +857,10 @@ fn execute(
                 "google-avif" => TargetProfile::AndroidAvif,
                 "apple" => TargetProfile::ApplePair,
                 "samsung-jpeg-sef" => TargetProfile::SamsungJpegSef,
+                "oplus-jpeg" => TargetProfile::OplusJpeg,
+                "vivo-jpeg" => TargetProfile::VivoJpeg,
+                "vivo-pair" => TargetProfile::VivoPair,
+                "xiaomi-jpeg" => TargetProfile::XiaomiJpeg,
                 "preserve" => TargetProfile::PreserveSource,
                 _ => return Err("unknown target".into()),
             };

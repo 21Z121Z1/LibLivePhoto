@@ -13,6 +13,10 @@ fn main() -> Result<(), Box<dyn Error>> {
         Some("google-avif") => TargetProfile::AndroidAvif,
         Some("apple") => TargetProfile::ApplePair,
         Some("samsung-jpeg-sef") => TargetProfile::SamsungJpegSef,
+        Some("oplus-jpeg") => TargetProfile::OplusJpeg,
+        Some("vivo-jpeg") => TargetProfile::VivoJpeg,
+        Some("vivo-pair") => TargetProfile::VivoPair,
+        Some("xiaomi-jpeg") => TargetProfile::XiaomiJpeg,
         _ => return Err("usage: convert PROFILE NEW_OUTPUT_DIR STILL [MOVIE] [--pair-id ID] [--sidecars|--allow-drop]".into()),
     };
     let output = PathBuf::from(args.next().ok_or("new output directory required")?);

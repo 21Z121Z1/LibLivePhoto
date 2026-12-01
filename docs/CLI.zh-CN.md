@@ -40,6 +40,10 @@ llp strip motion.jpg --out new-still
 
 ```sh
 llp build still.jpg --movie video.mp4 --time 13/16 --target google-jpeg --out new-built
+llp build still.jpg --movie video.mp4 --time 13/16 --target oplus-jpeg --out new-oplus
+llp build still.jpg --movie video.mp4 --time 13/16 --target vivo-jpeg --out new-vivo
+llp build still.jpg --movie video.mp4 --time 13/16 --target vivo-pair --pair-id motionphoto00010001000000000 --out new-vivo-pair
+llp build still.jpg --movie video.mp4 --time 13/16 --target xiaomi-jpeg --out new-xiaomi
 llp build still.heic --movie video.mp4 --time 13/16 --target google-heif --relabel-video-brand mp42 --out new-heic
 llp build IMG_0010.HEIC --movie IMG_0010.MOV --target apple-pvt --out IMG_0010.pvt
 llp parse IMG_0010.pvt
@@ -92,3 +96,7 @@ llp conformance profile.icc --options-json '{"profile":"icc-structure-v4.4"}'
 `xmp` 支持原始 XMP 和 JPEG、HEIF、AVIF、SEF 容器。`demux` / `strip` 清理动态照片元数据与视频，不重编码静图，保留 GainMap、EXIF、ICC 并重映射 MPF。`parse` / `check` 提供容器级 `videoSummary`，`check` 还提供 `layoutInvariants`；阈值由宿主决定。
 
 `llp probe` 使用 `Read + Seek`，报告识别结果、格式、方言、区间、文件大小及 `bytesRead`。受支持的本地单文件 `parse`、`check`、`extract`、`demux`、`strip` 在超过 32 MiB 时走流式路径，标记 `streamed: true`；视频按 64 KiB 块复制。流式报告与原快照报告不完全相同，且不支持任意资源 ID 选择。
+
+厂商目标 `oplus-jpeg`、`vivo-jpeg`、`vivo-pair` 与 `xiaomi-jpeg` 需要 JPEG 静图；`vivo-pair` 需要 `--pair-id`。小米目标采用非负 i32 微秒时间戳。设备相册接受情况仍为 `Unverified`。
+
+小米 JPEG 的已知时间必须精确表示为非负 i32 微秒；未知时间合成为 0，并在报告中标明生成而非精确保留。OPlus 与 vivo 单文件使用各自的 XMP 时间契约，不施加小米 i32 限制。vivo 双文件使用默认帧索引映射，时间量化或未知时间合成均在报告中标明。独立辅助资源按 `Reject`、`PreserveSidecars` 或 `DropExplicitly` 处理。

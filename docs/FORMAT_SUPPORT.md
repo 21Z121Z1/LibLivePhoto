@@ -24,7 +24,7 @@ Samsung `SEFH` directories end with an `SEFT` footer in the file tail or a HEIF 
 
 ## Vendor extensions
 
-Standard writers use `TargetProfile`. Enable the `experimental-vendors` Cargo feature for the OPlus JPEG writer and the vivo pair and writer APIs below. The linked contracts identify the observed fields and the tests for each layout. [Vendor contracts](../evidence/contracts/vendors/)
+Standard writers use `TargetProfile`. The default build includes the OPlus JPEG writer and the vivo pair and writer APIs below. The linked contracts identify the observed fields and the tests for each layout. [Vendor contracts](../evidence/contracts/vendors/)
 
 | Layout | Read and extract | Write | Automated checks |
 | --- | --- | --- | --- |
@@ -52,5 +52,9 @@ The repository ships synthetic test vectors and hashes for external originals. F
 Standard Android writers use `GCamera:`; still-only XMP uses `GCamera:MotionPhoto="0"`. Readers resolve the namespace by URI and accept other prefixes.
 
 Bounded streaming probes and exports support the corresponding JPEG, HEIF/AVIF and vendor layouts. `parse_movie_info_reader` reads movie container structure without loading `mdat`. File-size budgets are independent of XMP, `moov`, `meta` and other metadata budgets; still rewriting may require bounded buffering.
+
+`TargetProfile` adds `OplusJpeg`, `VivoJpeg`, `VivoPair` and `XiaomiJpeg` in the default build. `experimental-vendors` and the previous experimental module paths remain for compatibility. OPlus output rejects APP1 XMP packets exceeding 65502 bytes; JPEG still stripping clears the OLive bit (`0x800000`) while retaining other tagflag bits.
+
+Xiaomi JPEG requires a known time to be exactly representable as nonnegative i32 microseconds; unknown time becomes zero and is reported as generated, not exact preservation. OPlus and vivo single-file targets use their XMP time contracts without Xiaomi's i32 cap. The vivo pair uses the default frame-index mapping and reports quantization or synthesized cover time. Independent auxiliary resources follow `Reject`, `PreserveSidecars` or `DropExplicitly`.
 
 Read-only HDR and Gain Map inspection (`HdrGainMapSummary`, exposed as `hdrSummary` in `llp parse`, `llp check`, `llp probe`, `llp demux`, and `llp strip`) parses JPEG APP2 `MPF\0` multi-picture entries and integrity checks, XMP `hdrgm:*` / `HDRGainMap:*` / `OpCamera:hdrVersion` fields, JPEG APP2 ISO 21496-1 (`urn:iso:std:iso:ts:21496:-1` / `urn:iso:std:iso:21496:-1`) payloads, and HEIF `tmap` derived items and GainMap `auxC` items (`urn:com:apple:photo:2020:aux:hdrgainmap`, `urn:com:red:photo:2020:aux:hdrgainmap`). Write, demux, and strip paths preserve these payloads byte-for-byte without pixel rendering or tone mapping.

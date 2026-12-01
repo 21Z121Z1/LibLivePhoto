@@ -40,6 +40,10 @@ Use `--out NEW_DIRECTORY` for generated files. The CLI creates the directory and
 
 ```sh
 llp build still.jpg --movie video.mp4 --time 13/16 --target google-jpeg --out new-built
+llp build still.jpg --movie video.mp4 --time 13/16 --target oplus-jpeg --out new-oplus
+llp build still.jpg --movie video.mp4 --time 13/16 --target vivo-jpeg --out new-vivo
+llp build still.jpg --movie video.mp4 --time 13/16 --target vivo-pair --pair-id motionphoto00010001000000000 --out new-vivo-pair
+llp build still.jpg --movie video.mp4 --time 13/16 --target xiaomi-jpeg --out new-xiaomi
 llp build still.heic --movie video.mp4 --time 13/16 --target google-heif --relabel-video-brand mp42 --out new-heic
 llp build IMG_0010.HEIC --movie IMG_0010.MOV --target apple-pvt --out IMG_0010.pvt
 llp parse IMG_0010.pvt
@@ -92,3 +96,7 @@ Pass raw ICC bytes to `icc-structure-v4.4`. It checks the 4.4 envelope and repor
 `xmp` accepts raw XMP and JPEG, HEIF, AVIF and SEF containers. `demux` / `strip` remove motion metadata and video without re-encoding the still, preserving GainMap, EXIF and ICC and remapping MPF. `parse` / `check` provide container-level `videoSummary`; `check` also provides `layoutInvariants`. Threshold policy belongs to the host.
 
 `llp probe` uses `Read + Seek`, reporting recognition, format, dialect, ranges, file size and `bytesRead`. Supported local single-file `parse`, `check`, `extract`, `demux` and `strip` requests above 32 MiB use the streaming path and report `streamed: true`; video copying uses 64 KiB chunks. Streaming reports differ from snapshot reports and do not support arbitrary resource ID selection.
+
+Vendor targets `oplus-jpeg`, `vivo-jpeg`, `vivo-pair` and `xiaomi-jpeg` require a JPEG still; `vivo-pair` requires `--pair-id`. Xiaomi uses a nonnegative signed 32-bit microsecond timestamp. Device Gallery acceptance remains `Unverified`.
+
+Xiaomi JPEG requires a known time to be exactly representable as nonnegative i32 microseconds; unknown time becomes zero and is reported as generated, not exact preservation. OPlus and vivo single-file targets use their XMP time contracts without Xiaomi's i32 cap. The vivo pair uses the default frame-index mapping and reports quantization or synthesized cover time. Independent auxiliary resources follow `Reject`, `PreserveSidecars` or `DropExplicitly`.

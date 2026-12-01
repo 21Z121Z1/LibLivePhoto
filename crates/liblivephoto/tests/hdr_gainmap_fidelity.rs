@@ -325,14 +325,13 @@ fn ultrahdr_jpeg_hdr_mpf_iso21496_preserved_across_full_pipeline() {
     assert_eq!(streamed_video, expected_movie);
 }
 
-#[cfg(feature = "experimental-vendors")]
 #[test]
 fn oplus_writer_preserves_hdrgm_mpf_and_iso21496_losslessly() {
     let (source, expected_gainmap, expected_movie) = build_ultrahdr_motion_jpeg();
     let photo = MotionPhoto::parse(Input::SingleFile(&source), ParseOptions::strict()).unwrap();
-    let written = liblivephoto::experimental_oplus::write_oplus_jpeg(
+    let written = liblivephoto::oplus_writer::write_oplus_jpeg(
         &photo,
-        &liblivephoto::experimental_oplus::OplusJpegOptions::default(),
+        &liblivephoto::oplus_writer::OplusJpegOptions::default(),
         liblivephoto::UnmappedPolicy::Reject,
     )
     .unwrap();

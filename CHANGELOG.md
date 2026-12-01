@@ -28,6 +28,12 @@
 
 - Add bounded `probe_reader` / `probe_path` and `llp probe`, reporting file ranges and bytes read; add `MotionPhotoStream` exports and `parse_movie_info_reader`.
 - Support single-file streaming CLI operations above 32 MiB and Android descriptor streaming (2 GiB input budget), retaining legacy snapshot interfaces and independent metadata budgets.
+
+- Promote `OplusJpeg`, `VivoJpeg`, `VivoPair` and `XiaomiJpeg` to default build targets, with manufacturer routing, CLI exposure and compatibility aliases for the experimental modules.
+- Enforce the 65502-byte OPlus APP1 XMP limit and clear only the EXIF UserComment OLive bit during still stripping.
+
+- Xiaomi JPEG requires a known time to be exactly representable as nonnegative i32 microseconds; unknown time becomes zero and is reported as generated, not exact preservation. OPlus and vivo single-file targets use their XMP time contracts without Xiaomi's i32 cap. The vivo pair uses the default frame-index mapping and reports quantization or synthesized cover time. Independent auxiliary resources follow `Reject`, `PreserveSidecars` or `DropExplicitly`.
+
 - Add first-class read-only HDR / Gain Map metadata inspection (`HdrGainMapSummary`, `MotionPhoto::hdr_summary`, `inspect_still_hdr_summary`, `parse_jpeg_mpf`) and expose `hdrSummary` in `llp parse`, `llp check`, `llp probe`, `llp demux`, and `llp strip`.
 - Validate JPEG MPF (`0xB000`/`0xB001`/`0xB002`) secondary image bounds, SOI markers, and `Container:Directory` `GainMap` length consistency; preserve `hdrgm:*`, `OpCamera:hdrVersion`, ISO 21496-1 APP2 payloads, and HEIF `tmap` / GainMap `auxC` items byte-for-byte across JPEG/HEIF build, demux, and strip paths.
 
