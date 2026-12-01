@@ -34,7 +34,7 @@ L2-Framework 观察。Apple 读取器从 `mebx` 样本取得媒体时间，并�
 
 Google 的 Oplus JXRS 校验和/JSON 目录用例及纯 OpCamera XMP 有独立于原始 ColorOS LPEX 样本的有界合成/参考覆盖。校验和语义与原生相册兼容性仍未确定。OPlus 第二条流的角色为 UNKNOWN。见[源码/测试映射](https://github.com/21Z121Z1/LibLivePhoto/blob/archive/evidence-20261030/evidence/SOURCE_TEST_MAP.md)和[五厂商证据矩阵](https://github.com/21Z121Z1/LibLivePhoto/blob/archive/evidence-20261030/evidence/VENDOR_RESEARCH_20261019.md)。
 
-[厂商契约](evidence/contracts/vendors/)记录各字节规则的证据及测试。通过 `experimental-vendors` 启用 OPlus JPEG 和 vivo 写入器。标准写入器使用公开的 `TargetProfile`。
+[厂商契约](evidence/contracts/vendors/)记录各字节规则的证据及测试。`TargetProfile::OplusJpeg`、`VivoJpeg`、`VivoPair` 与 `XiaomiJpeg` 现已在默认构建中随标准目标一并提供，并新增 `TargetProfile::recommended_for_manufacturer` 推荐路由辅助函数；`experimental-vendors` 保留作为兼容特性别名。`strip_to_still` 同时会清除 OPlus `EXIF UserComment` 的实况标志位（`0x800000`）并保留其余 HDR/ProXDR 标志位。
 
 Android JPEG、HEIF 与 AVIF 写入器使用 `GCamera:` 前缀发布 Google camera 命名空间；纯静图 XMP 使用 `GCamera:MotionPhoto="0"`。读取端按 URI 解析 camera 命名空间，因此 `Camera:`、`GCamera:` 与自定义文档前缀仍可读取。`llp check` 对单文件 Android 目标报告 `layoutInvariants` 对象：视频 EOF 对齐、未声明尾随字节、GainMap 与 MPF 顺序、Motion Photo 与旧版 MicroVideo 混写。
 

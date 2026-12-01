@@ -91,6 +91,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 ```sh
 ./target/debug/llp build web/public/demo/cover.jpg --movie web/public/demo/motion.mp4 --time 13/16 --target google-jpeg --out llp-demo-built
+./target/debug/llp build web/public/demo/cover.jpg --movie web/public/demo/motion.mp4 --time 13/16 --target oplus-jpeg --out llp-demo-oplus
+./target/debug/llp build web/public/demo/cover.jpg --movie web/public/demo/motion.mp4 --time 13/16 --target vivo-jpeg --out llp-demo-vivo
+./target/debug/llp build web/public/demo/cover.jpg --movie web/public/demo/motion.mp4 --time 13/16 --target xiaomi-jpeg --out llp-demo-xiaomi
+./target/debug/llp build web/public/demo/cover.jpg --movie web/public/demo/motion.mp4 --time 13/16 --target vivo-pair --pair-id motionphoto00010001000000000 --out llp-demo-vivo-pair
 ./target/debug/llp check llp-demo-built/assetMP.jpg
 ```
 
@@ -108,7 +112,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 | Apple 实况照片（JPEG/HEIF + MOV） | 支持 | 支持 | `apple` 配对文件或 `apple-pvt` 目录 |
 | Samsung SEF JPEG（106/107） | 支持 | 支持¹ | `samsung-jpeg-sef`² |
 | 旧版 Google MicroVideo | 合成样本 | 合成样本 | 转为 Android 格式或保留原文件 |
-| 部分 OPlus、小米、vivo、荣耀扩展 | 有限支持 | 有限支持 | 标准格式或侧车文件；无原生写入器 |
+| OPPO / 一加 / realme OLive JPEG | 支持 | 支持 | `oplus-jpeg` |
+| vivo 单文件 JPEG（VCamera + 嵌入 MP4 box） | 支持 | 支持 | `vivo-jpeg` |
+| vivo 双文件 JPEG + MP4 配对 | 有限支持 | 支持¹ | `vivo-pair` |
+| 小米 Gallery JPEG | 支持 | 支持 | `xiaomi-jpeg` |
+| 部分荣耀、华为、魅族、中兴扩展 | 有限支持 | 有限支持 | 标准格式或侧车文件；无原生写入器 |
 
 ¹ Samsung 记录有歧义时，必须明确选择。² Samsung 写入要求照片时间未知。
 
@@ -121,7 +129,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 命令行和共享接口的合计输入上限为 **128 MiB**，Android 服务为 **32 MiB**。目前不支持流式解析，也无法重封装分片影片或含 `sidx` 等顶层盒子的文件。
 
-写入器支持保留原文件、生成 Android JPEG/HEIF/AVIF、Apple 照片与 MOV 配对文件，以及 Samsung JPEG SEF。没有 OPlus、小米、vivo、荣耀的原生写入器，也不会重新编码媒体内容。
+写入器支持保留原文件、生成 Android JPEG/HEIF/AVIF、Apple 照片与 MOV 配对文件、Samsung JPEG SEF，以及转正后的 OPlus、vivo 单文件/双文件与小米 JPEG 目标。在真机样本包被验收前，这些目标的 `target_consumer` 仍标记为 `Unverified`。`TargetProfile::recommended_for_manufacturer` 可按厂商字符串推荐目标而不绑定设备。荣耀、华为、魅族、中兴写入器尚未实现；写入器不会重新编码媒体。¹ vivo 双文件目标要求调用方提供配对标识符。
 
 更多说明：[CLI](CLI.zh-CN.md) · [兼容性](COMPATIBILITY.zh-CN.md) · [原生 SDK](NATIVE_SDK.zh-CN.md) · [Java/JNI](java/README.zh-CN.md) · [Android](android/README.zh-CN.md) · [Swift](apple/README.zh-CN.md) · [WASM](web/README.zh-CN.md)。
 

@@ -21,6 +21,10 @@ llp check motion.jpg
 llp metadata ordinary.heic
 llp build still.jpg --movie video.mp4 --time 13/16 --target google-jpeg --out new-built
 llp build still.heic --movie video.mp4 --time 13/16 --target google-heif --relabel-video-brand mp42 --out new-heic
+llp build still.jpg --movie video.mp4 --time 13/16 --target oplus-jpeg --out new-oplus
+llp build still.jpg --movie video.mp4 --time 13/16 --target vivo-jpeg --out new-vivo
+llp build still.jpg --movie video.mp4 --time 13/16 --target vivo-pair --pair-id motionphoto00010001000000000 --out new-vivo-pair
+llp build still.jpg --movie video.mp4 --time 13/16 --target xiaomi-jpeg --out new-xiaomi
 llp extract motion.jpg --still --video --xmp --out new-extracted
 llp agtm motion.jpg --time 13/16 --out new-agtm
 llp agtm movie.mp4 --video-input --time 13/16 --out new-agtm-from-video
@@ -46,6 +50,15 @@ header/trailer regions and reports `isMotionPhoto`, format, dialect, layout,
 still/movie MIME, still/video ranges, file size and the exact `bytesRead` budget.
 It never snapshots the whole file. Embed the same request in the operation
 protocol with `{"action":"probe"}`.
+
+Vendor targets are `oplus-jpeg` (OPPO/OnePlus/realme OLive JPEG),
+`vivo-jpeg` (vivo single-file VCamera profile), `vivo-pair` (vivo dual-file
+JPEG + MP4; requires `--pair-id`) and `xiaomi-jpeg` (Xiaomi Gallery 1.0 layout
+with a nonnegative signed 32-bit microsecond timestamp). They share the same
+build plan, unmapped-resource policy, readback validation and honest
+`target_consumer: Unverified` state as the Google profiles. A source time that
+cannot be expressed exactly in microseconds blocks the plan. The library also
+exposes `TargetProfile::recommended_for_manufacturer`.
 
 `xmp` accepts a raw XMP document or extracts the XMP packet from a supported
 container (JPEG APP1, HEIF/AVIF XMP item, or SEF) before parsing. `demux` writes

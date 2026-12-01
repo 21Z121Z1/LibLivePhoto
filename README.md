@@ -102,6 +102,10 @@ container before parsing.
 
 ```sh
 ./target/debug/llp build web/public/demo/cover.jpg --movie web/public/demo/motion.mp4 --time 13/16 --target google-jpeg --out llp-demo-built
+./target/debug/llp build web/public/demo/cover.jpg --movie web/public/demo/motion.mp4 --time 13/16 --target oplus-jpeg --out llp-demo-oplus
+./target/debug/llp build web/public/demo/cover.jpg --movie web/public/demo/motion.mp4 --time 13/16 --target vivo-jpeg --out llp-demo-vivo
+./target/debug/llp build web/public/demo/cover.jpg --movie web/public/demo/motion.mp4 --time 13/16 --target xiaomi-jpeg --out llp-demo-xiaomi
+./target/debug/llp build web/public/demo/cover.jpg --movie web/public/demo/motion.mp4 --time 13/16 --target vivo-pair --pair-id motionphoto00010001000000000 --out llp-demo-vivo-pair
 ./target/debug/llp check llp-demo-built/assetMP.jpg
 ```
 
@@ -119,7 +123,11 @@ The table covers implemented operations and tested file layouts. See [Format sup
 | Apple Live Photo (JPEG/HEIF + MOV) | Yes | Yes | `apple` pair or `apple-pvt` directory |
 | Samsung SEF JPEG (106/107) | Yes | Yes¹ | `samsung-jpeg-sef`² |
 | Legacy Google MicroVideo | Synthetic samples | Synthetic samples | Android format or source copy |
-| Selected OPlus, Xiaomi, vivo, and Honor extensions | Partial | Partial | Standard format or sidecars; no native writer |
+| OPPO / OnePlus / realme OLive JPEG | Yes | Yes | `oplus-jpeg` |
+| vivo single-file JPEG (VCamera + embedded MP4 boxes) | Yes | Yes | `vivo-jpeg` |
+| vivo dual-file JPEG + MP4 pair | Partial | Yes¹ | `vivo-pair` |
+| Xiaomi Gallery JPEG | Yes | Yes | `xiaomi-jpeg` |
+| Selected Honor, Huawei, Meizu and ZTE extensions | Partial | Partial | Standard format or sidecars; no native writer |
 
 ¹ Ambiguous Samsung records need explicit selection. ² Samsung writing requires an unknown photo time.
 
@@ -133,7 +141,14 @@ Extraction can preserve the original media bytes. `llp check` verifies supported
 
 The CLI and shared interface accept up to **128 MiB** of combined input; Android services accept up to **32 MiB**. Parsing is not streaming. Remuxing does not support fragmented movies or top-level boxes such as `sidx`.
 
-Writers support source preservation, Android JPEG/HEIF/AVIF, Apple still+MOV pairs, and Samsung JPEG SEF. There is no native OPlus, Xiaomi, vivo, or Honor writer. Writers do not transcode media.
+Writers support source preservation, Android JPEG/HEIF/AVIF, Apple still+MOV
+pairs, Samsung JPEG SEF, and the promoted OPlus, vivo single-file/pair and Xiaomi
+JPEG targets. Their `target_consumer` state remains `Unverified` until the device
+sample pack has been accepted. `TargetProfile::recommended_for_manufacturer`
+maps a device manufacturer string to the least surprising target without binding
+a host to a device. Honor, Huawei, Meizu and ZTE writers are not implemented.
+Writers do not transcode media. ¹ The vivo pair target requires a caller-owned
+pairing identifier.
 
 More details: [CLI](CLI.md) · [Compatibility](COMPATIBILITY.md) · [Native SDK](NATIVE_SDK.md) · [Java/JNI](java/README.md) · [Android](android/README.md) · [Swift](apple/README.md) · [WASM](web/README.md).
 

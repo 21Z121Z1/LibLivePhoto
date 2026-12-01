@@ -44,6 +44,13 @@
   descriptor path serves `probe`, `extract`, `demux` and `strip`, while the
   legacy byte-snapshot path keeps its 32 MiB service and 128 MiB JNI limits and
   XMP/moov/box/XML budgets stay independent.
+- Promote OPlus JPEG, vivo single-file JPEG, vivo minimal dual-file pair, and
+  Xiaomi JPEG writers into `TargetProfile` (`OplusJpeg`, `VivoJpeg`, `VivoPair`,
+  `XiaomiJpeg`) in the default build, exposed via `llp build --target
+  oplus-jpeg|vivo-jpeg|vivo-pair|xiaomi-jpeg` and `TargetProfile::recommended_for_manufacturer`.
+  Enforce the 65502-byte APP1 XMP limit on OPlus JPEG output, clear the OPlus
+  `EXIF UserComment` olive bit (`0x800000`) during `strip_to_still`, and keep
+  `experimental-vendors` as a compatibility feature alias.
 
 ## 0.1.0 — 2026-11-06
 

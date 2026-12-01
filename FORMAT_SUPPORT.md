@@ -50,9 +50,12 @@ The role of OPlus stream 2 remains UNKNOWN. See the
 [five-vendor evidence matrix](https://github.com/21Z121Z1/LibLivePhoto/blob/archive/evidence-20261030/evidence/VENDOR_RESEARCH_20261019.md).
 
 The [vendor contracts](evidence/contracts/vendors/) record the evidence and the
-test for each implemented byte rule. Enable `experimental-vendors` to use the
-OPlus JPEG and vivo writers. The standard writers use the public
-`TargetProfile` values.
+test for each implemented byte rule. `TargetProfile::OplusJpeg`, `VivoJpeg`,
+`VivoPair` and `XiaomiJpeg` are available in the default build alongside the
+standard targets, with `TargetProfile::recommended_for_manufacturer` providing
+an explicit routing helper; `experimental-vendors` remains as a compatibility
+feature alias. `strip_to_still` also clears the OPlus `EXIF UserComment` olive
+bit (`0x800000`) while preserving other HDR/ProXDR tagflag bits.
 
 Android JPEG, HEIF and AVIF writers publish the Google camera namespace with
 the `GCamera:` prefix. Still-only XMP uses `GCamera:MotionPhoto="0"`. Readers

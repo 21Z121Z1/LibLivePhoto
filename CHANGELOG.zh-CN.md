@@ -20,6 +20,7 @@
 
 - 新增有界 `Read + Seek` 探测（`llp probe`、协议 `{"action":"probe"}`）：报告格式、方言、区间与实际读取字节数，不把整文件快照进内存。新增流式 `extract_video_to`、`demux_to`、`strip_to_still_to` 导出与 `parse_movie_info_reader`。
 - Android 解耦文件大小与元数据内存预算：2 GiB 流式描述符路径服务 `probe`、`extract`、`demux`、`strip`；旧字节快照路径保留服务 32 MiB 与 JNI 128 MiB 上限，XMP/moov/box/XML 预算独立。
+- 将 OPlus JPEG、vivo 单文件 JPEG、vivo 最小双文件配对与 Xiaomi JPEG 写入器转正合入默认构建的 `TargetProfile`（`OplusJpeg`、`VivoJpeg`、`VivoPair`、`XiaomiJpeg`），通过 `llp build --target oplus-jpeg|vivo-jpeg|vivo-pair|xiaomi-jpeg` 与 `TargetProfile::recommended_for_manufacturer` 暴露；补充 OPlus APP1 XMP 65502 字节上限校验，在 `strip_to_still` 中清除 OPlus `EXIF UserComment` 实况位（`0x800000`），并保留 `experimental-vendors` 作为兼容别名。
 
 ## 0.1.0 — 2026-11-06
 
