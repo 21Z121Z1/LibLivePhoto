@@ -14,7 +14,7 @@
 
 ## 0.1.0 — 2026-11-06
 
-Rust 核心和 `llp` CLI 的首个普通版本。GitHub SDK/源码发布与 crates.io 上传分别记录可用状态。
+Rust 核心与 `llp` CLI 的首个普通版本。GitHub Releases 提供源码和 SDK 归档，并记录 crates.io 的发布状态。
 
 - 检查、提取、结构检查和转换受支持的 Apple 实况照片、Android 动态照片及 Samsung SEF 布局，不转码媒体。
 - 按明确的转换与无法映射资源策略保留精确资源字节和有理数照片时间，提供有界厂商元数据检查。
@@ -24,7 +24,7 @@ Rust 核心和 `llp` CLI 的首个普通版本。GitHub SDK/源码发布与 crat
 - 提供含依赖声明、源身份与文件哈希的主机 SDK 归档。
 - C/JNI、Android AAR、Swift、WASM 和 `xdremux-compat` 保留实验标记。
 
-维护者已确认完成实机验证，公开记录尚未逐项列出设备、系统和操作组合，见[兼容性记录](COMPATIBILITY.zh-CN.md#实机验证)。自动化构建收据只描述自身覆盖范围。
+0.1.0 发布记录汇总了已完成的实机测试。见[兼容性记录](docs/COMPATIBILITY.zh-CN.md#实机验证)。
 
 ## 兼容性约定
 

@@ -24,5 +24,5 @@ Combined input is limited to 128 MiB. No transcoding runs. The 0.1.x CLI options
 and existing JSON fields retain their meaning across patch releases. Consumers
 must tolerate additional JSON fields and diagnostics.
 
-[CLI reference](https://github.com/21Z121Z1/LibLivePhoto/blob/main/CLI.md).
+[CLI reference](https://github.com/21Z121Z1/LibLivePhoto/blob/main/docs/CLI.md).
 Apache-2.0.
