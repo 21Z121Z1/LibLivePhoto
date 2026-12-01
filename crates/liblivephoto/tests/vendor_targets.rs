@@ -232,7 +232,9 @@ fn xiaomi_unknown_time_is_synthesized_and_inexact_time_is_blocked() {
             .contains(&liblivephoto::PreservationEvidence::ExactPresentationEqual));
         assert!(output.report.resources.iter().any(|resource| {
             resource.disposition == liblivephoto::Disposition::Generated
-                && resource.reason.contains("synthesized a 0 microsecond timestamp")
+                && resource
+                    .reason
+                    .contains("synthesized a 0 microsecond timestamp")
         }));
     }
 }
@@ -302,8 +304,7 @@ fn vendor_targets_apply_all_independent_resource_policies() {
             } else {
                 assert!(sidecars.is_empty(), "{target:?}");
                 assert!(output.report.resources.iter().any(|entry| {
-                    entry.resource == Some(resource.id)
-                        && entry.disposition == Disposition::Dropped
+                    entry.resource == Some(resource.id) && entry.disposition == Disposition::Dropped
                 }));
             }
         }

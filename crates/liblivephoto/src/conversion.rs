@@ -338,8 +338,7 @@ impl<'a> MotionPhoto<'a> {
                 ));
             }
         }
-        if target.requires_jpeg_still()
-            && self.still().mime != "image/jpeg"
+        if target.requires_jpeg_still() && self.still().mime != "image/jpeg"
             || target == TargetProfile::AndroidHeif && self.still().mime != "image/heic"
             || target == TargetProfile::AndroidAvif && self.still().mime != "image/avif"
             || target == TargetProfile::ApplePair && self.still().mime == "image/avif"
