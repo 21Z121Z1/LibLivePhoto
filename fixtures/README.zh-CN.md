@@ -11,7 +11,7 @@
 获取并验证公开样本集：
 
 ```sh
-python3 scripts/fixtures.py --fetch
+cargo run --locked --manifest-path tools/xtask/Cargo.toml -- fixtures --fetch
 LIBLIVEPHOTO_FIXTURE_ROOT="$PWD/fixtures/cache" cargo test -p liblivephoto --test fixtures -- --ignored
 ```
 

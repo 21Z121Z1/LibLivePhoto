@@ -1,9 +1,9 @@
 use crate::cli::{Args, Usage};
 use crate::sha256;
 use crate::support::{
-    argv, canonical, claim_directory, claim_with, command, ensure, executable, exit_status,
-    git_text, json_array, json_str, logged_status, read_json, timed_output, write_json, Result,
-    Temp,
+    argv, canonical, claim_directory, claim_with, command, copy_self, ensure, executable,
+    exit_status, git_text, json_array, json_str, logged_status, read_json, timed_output,
+    write_json, Result, Temp,
 };
 use serde_json::{json, Value};
 use std::fs::{self, File};
@@ -205,7 +205,8 @@ fn drive(root: &Path, evidence: &Path, state: &mut Value) -> Result<()> {
         state["doctor"] == true && state["head"] == head(root)?,
         "run doctor on the current committed head before drive",
     )?;
-    let xtask = std::env::current_exe()?;
+    let launcher = Temp::new("llp-verify-launcher-")?;
+    let xtask = copy_self(launcher.path())?;
     command_record(
         evidence,
         state,
@@ -374,7 +375,7 @@ fn check_refusal(root: &Path, mode: Mode, interleaved: bool) -> Result<()> {
             timed_output(
                 command(
                     root,
-                    std::env::current_exe()?,
+                    copy_self(parent.path())?,
                     &["verify-extraction", name, "--evidence"],
                 )
                 .arg(&evidence),
@@ -410,7 +411,7 @@ fn ownership(root: &Path) -> Result<()> {
     let output = timed_output(
         command(
             root,
-            std::env::current_exe()?,
+            copy_self(scratch.path())?,
             &["verify-extraction", "launch", "--evidence"],
         )
         .arg(&evidence)

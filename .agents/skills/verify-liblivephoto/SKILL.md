@@ -5,7 +5,7 @@ description: Verify LibLivePhoto resource extraction through the Rust library, s
 
 # Verify LibLivePhoto extraction
 
-Run commands from the repository root. Use a new evidence directory for each run. Rust, Cargo, Git, and Python 3 are required. Cargo uses the checked-in lockfile. Historical replay fetches the exact listed commits from origin only when local objects are missing.
+Run commands from the repository root. Use a new evidence directory for each run. Rust 1.88 or newer, Cargo, and Git are required. Cargo uses the checked-in lockfile. Historical replay fetches the exact listed commits from origin only when local objects are missing.
 
 This is the canonical Codex skill at `.agents/skills/verify-liblivephoto`. It adapts the create-verification-skill workflow's Cursor path to native Codex discovery. Do not add a second copy under `.cursor`.
 
@@ -14,13 +14,13 @@ This is the canonical Codex skill at `.agents/skills/verify-liblivephoto`. It ad
 For the complete local and CI command, run:
 
 ```sh
-python3 scripts/verify_extraction.py run --evidence evidence/local/verify-extraction
+cargo run --locked --manifest-path tools/xtask/Cargo.toml -- verify-extraction run --evidence evidence/local/verify-extraction
 ```
 
 For a manual drive, first run:
 
 ```sh
-python3 scripts/verify_extraction.py launch --evidence evidence/local/verify-extraction
+cargo run --locked --manifest-path tools/xtask/Cargo.toml -- verify-extraction launch --evidence evidence/local/verify-extraction
 ```
 
 Launch claims a new evidence directory with `mkdir` before error recovery can read a receipt. An existing directory exits with code 2 and keeps its session unchanged. Launch builds `llp` in a new temporary target directory. `receipt.json` identifies the committed head, binary hash, and owned scratch directory. A successful build makes the short-lived CLI ready. No server, device, credentials, or user data directory is needed.
@@ -28,7 +28,7 @@ Launch claims a new evidence directory with `mkdir` before error recovery can re
 ## Doctor
 
 ```sh
-python3 scripts/verify_extraction.py doctor --evidence evidence/local/verify-extraction
+cargo run --locked --manifest-path tools/xtask/Cargo.toml -- verify-extraction doctor --evidence evidence/local/verify-extraction
 ```
 
 Doctor reads the build identity and runs `llp --version`. It requires the recorded head and binary hash and the `LLP1` protocol name. Start a new evidence directory after changing commits.
@@ -36,10 +36,10 @@ Doctor reads the build identity and runs `llp --version`. It requires the record
 ## Drive
 
 ```sh
-python3 scripts/verify_extraction.py drive --evidence evidence/local/verify-extraction
+cargo run --locked --manifest-path tools/xtask/Cargo.toml -- verify-extraction drive --evidence evidence/local/verify-extraction
 ```
 
-The driver first checks that refused `launch` and `run` commands preserve an existing verification session. It then runs the existing core, interface, and CLI tests, followed by both budget replay scripts. The [feature map](features/README.md) identifies the actual journeys and observable results. The CLI command test builds, checks, extracts, compares output bytes, and verifies refusal to overwrite an existing directory. Each test owns its scratch paths, so concurrent runs do not share output directories.
+The driver first checks that refused `launch` and `run` commands preserve an existing verification session. It then runs the existing core, interface, and CLI tests, followed by both budget replays. The [feature map](features/README.md) identifies the actual journeys and observable results. The CLI command test builds, checks, extracts, compares output bytes, and verifies refusal to overwrite an existing directory. Each test owns its scratch paths, so concurrent runs do not share output directories.
 
 ## Evidence
 
@@ -52,16 +52,16 @@ These checks prove selected byte preservation, protocol behavior, CLI publicatio
 ## Cleanup
 
 ```sh
-python3 scripts/verify_extraction.py cleanup --evidence evidence/local/verify-extraction
+cargo run --locked --manifest-path tools/xtask/Cargo.toml -- verify-extraction cleanup --evidence evidence/local/verify-extraction
 ```
 
 Cleanup removes only the temporary directory with this run's ownership marker. It preserves evidence. Confirm `scratch_removed` is true and every recorded log still exists. `run` performs cleanup on success or failure. For a failed manual step, run cleanup before starting again. Use `/maintain-verification-skill` when extraction behavior changes and the map needs an audit.
 
 ## Helpers
 
-All helpers run with Python 3. For just one replay, use a new directory:
+Use a new evidence directory for each individual replay.
 
 ```sh
-python3 scripts/replay_extraction_budget.py --evidence evidence/local/extraction-replay
-python3 scripts/replay_historical_budgets.py --evidence evidence/local/history-replay
+cargo run --locked --manifest-path tools/xtask/Cargo.toml -- verify-extraction replay-budget --evidence evidence/local/extraction-replay
+cargo run --locked --manifest-path tools/xtask/Cargo.toml -- verify-extraction replay-history --evidence evidence/local/history-replay
 ```

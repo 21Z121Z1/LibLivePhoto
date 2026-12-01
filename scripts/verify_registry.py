@@ -9,9 +9,8 @@ import subprocess
 import tempfile
 import urllib.request
 
-from external_consumer import SOURCE
-
 ROOT = Path(__file__).resolve().parents[1]
+SOURCE = (ROOT / "tools/xtask/probes/external_consumer.rs").read_text(encoding="utf-8")
 
 
 def main():

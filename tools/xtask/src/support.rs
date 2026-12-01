@@ -54,13 +54,14 @@ impl Temp {
                 "{prefix}{}-{time:x}-{sequence}",
                 std::process::id()
             ));
-            let mut builder = fs::DirBuilder::new();
             #[cfg(unix)]
-            {
+            let created = {
                 use std::os::unix::fs::DirBuilderExt;
-                builder.mode(0o700);
-            }
-            match builder.create(&path) {
+                fs::DirBuilder::new().mode(0o700).create(&path)
+            };
+            #[cfg(not(unix))]
+            let created = fs::create_dir(&path);
+            match created {
                 Ok(()) => return Ok(Self(path)),
                 Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
                 Err(error) => return Err(error.into()),
@@ -87,6 +88,25 @@ impl Drop for Temp {
 
 pub fn executable(name: &str) -> String {
     format!("{name}{}", std::env::consts::EXE_SUFFIX)
+}
+
+/// Pin the executable used by child verification commands in private scratch.
+/// A concurrent Cargo build can replace the target file while it is running.
+pub fn copy_self(directory: &Path) -> Result<PathBuf> {
+    #[cfg(target_os = "linux")]
+    let source = {
+        let running = Path::new("/proc/self/exe");
+        if running.is_file() {
+            running.to_owned()
+        } else {
+            std::env::current_exe()?
+        }
+    };
+    #[cfg(not(target_os = "linux"))]
+    let source = std::env::current_exe()?;
+    let child = directory.join(executable("xtask"));
+    fs::copy(source, &child)?;
+    Ok(child)
 }
 
 pub fn command(dir: &Path, program: impl AsRef<OsStr>, args: &[&str]) -> Command {

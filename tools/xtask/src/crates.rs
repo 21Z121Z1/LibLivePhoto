@@ -1,8 +1,8 @@
 use crate::consumer;
 use crate::sha256;
 use crate::support::{
-    argv, checked, command, ensure, executable, git, git_text, json_array, json_str, list_files,
-    output, read_json, write_json, Result, Temp,
+    argv, checked, command, copy_self, ensure, executable, git, git_text, json_array, json_str,
+    list_files, output, read_json, write_json, Result, Temp,
 };
 use serde_json::{json, Map, Value};
 use std::collections::BTreeSet;
@@ -273,7 +273,7 @@ pub fn verify(root: &Path, allow_dirty: bool, archives: Option<PathBuf>) -> Resu
     logged(
         command(
             directory,
-            std::env::current_exe()?,
+            copy_self(directory)?,
             &["external-consumer", "--packages"],
         )
         .arg(directory),

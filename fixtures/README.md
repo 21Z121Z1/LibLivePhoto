@@ -31,7 +31,7 @@ not committed or packaged.
 Fetch and verify the public corpus:
 
 ```sh
-python3 scripts/fixtures.py --fetch
+cargo run --locked --manifest-path tools/xtask/Cargo.toml -- fixtures --fetch
 LIBLIVEPHOTO_FIXTURE_ROOT="$PWD/fixtures/cache" cargo test -p liblivephoto --test fixtures -- --ignored
 ```
 
