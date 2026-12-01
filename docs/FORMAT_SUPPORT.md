@@ -16,7 +16,7 @@ The tables list supported file layouts, write targets, and automated checks. Dev
 | Legacy Google MicroVideo | XMP `MicroVideoOffset` locates the appended video | Android Motion Photo or source copy | Synthetic directory, offset and range cases |
 | Samsung SEF 106/107 | Direct and pointer records, including versionless HEIF samples | `samsung-jpeg-sef` writes a direct JPEG record | Original records, directory bounds, malformed pointers and explicit video selection |
 
-Android JPEG writes `Camera:MotionPhoto=1`, `Camera:MotionPhotoVersion=1`, and `Container:Directory` in XMP. HEIF and AVIF append replacement metadata and the top-level `mpvd` movie box while keeping coded image items in place. The previous `meta` box becomes an equal-size `free` box. `Primary` padding equals the `mpvd` header size, 8 or 16 bytes. See [Google Motion Photo tests](../crates/liblivephoto/tests/google_motion_photo.rs).
+Android JPEG writes `GCamera:MotionPhoto=1`, `GCamera:MotionPhotoVersion=1`, and `Container:Directory` in XMP. HEIF and AVIF append replacement metadata and the top-level `mpvd` movie box while keeping coded image items in place. The previous `meta` box becomes an equal-size `free` box. `Primary` padding equals the `mpvd` header size, 8 or 16 bytes. See [Google Motion Photo tests](../crates/liblivephoto/tests/google_motion_photo.rs).
 
 Apple reads the `mebx` still-image-time marker in the media timeline and maps it through the supported unit-rate media edit and empty edit. It returns the media time when the movie has no edit list. A `.pvt` packages a validated pair with `PFVideoComplementMetadataVersionKey` set to the string `"1"`.
 
@@ -48,3 +48,5 @@ Standard writers use `TargetProfile`. Enable the `experimental-vendors` Cargo fe
 - The syntax suite covers ICC 4.4 envelope checks, AAC-LC PCE channel declarations, entry-version 0/1 `wave`/`esds`, and nonfragmented `stz2` index widths 4/8/16. It checks byte preservation, exact time, and malformed inputs. [Syntax fixtures](../fixtures/syntax/README.md)
 
 The repository ships synthetic test vectors and hashes for external originals. For the pinned Google Photos scanner, see [Compatibility](COMPATIBILITY.md#android-output-and-google-photos-scanner).
+
+Standard Android writers use `GCamera:`; still-only XMP uses `GCamera:MotionPhoto="0"`. Readers resolve the namespace by URI and accept other prefixes.

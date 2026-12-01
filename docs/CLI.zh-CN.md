@@ -10,7 +10,9 @@ llp parse motion.jpg
 llp check motion.jpg
 llp metadata ordinary.heic
 llp extract motion.jpg --still --video --xmp --out new-extracted
-llp xmp metadata.xmp
+llp xmp motion.jpg
+llp demux motion.jpg --out new-demuxed
+llp strip motion.jpg --out new-still
 ```
 
 ## 输入和选项
@@ -85,3 +87,5 @@ llp conformance profile.icc --options-json '{"profile":"icc-structure-v4.4"}'
 `conformance` 对单个输入执行只读检查。视频的 `--tracks` 依次指定主轨道和可选的另一条轨道。报告列出 `checkedRules`，以及类型为 `Violation`、`Unsupported` 或 `Recommendation` 的问题。违反规则或遇到不支持的必要条件都会使查询失败。
 
 `icc-structure-v4.4` 接收原始 ICC 字节，检查 4.4 外层结构，报告不支持的版本，并以原始数据保留未知和私有载荷。解析和视频配置检查可读取 AAC-LC/PCE 声道声明及支持的 QuickTime 条目版本 0/1 `wave`/`esds` 结构。配置规则及公开文本中 AAC 的 44 kHz/44100 Hz 表述见[核心集成](CORE_INTEGRATION.zh-CN.md)。
+
+`xmp` 支持原始 XMP 和 JPEG、HEIF、AVIF、SEF 容器。`demux` / `strip` 清理动态照片元数据与视频，不重编码静图，保留 GainMap、EXIF、ICC 并重映射 MPF。`parse` / `check` 提供容器级 `videoSummary`，`check` 还提供 `layoutInvariants`；阈值由宿主决定。

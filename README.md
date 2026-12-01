@@ -53,7 +53,7 @@ Run these examples from the `LibLivePhoto` checkout.
 ./target/debug/llp parse web/public/demo/motion-photo.jpg
 ```
 
-Reports are JSON on stdout.
+Reports are JSON on stdout, including resources, photo time, and container-level `layoutInvariants` and `videoSummary`.
 
 ### Extract the video
 
@@ -63,6 +63,16 @@ Reports are JSON on stdout.
 ```
 
 `--out` creates a new directory.
+
+### Demux and read XMP
+
+```sh
+./target/debug/llp demux web/public/demo/motion-photo.jpg --out llp-demo-demuxed
+./target/debug/llp strip web/public/demo/motion-photo.jpg --out llp-demo-still
+./target/debug/llp xmp web/public/demo/motion-photo.jpg
+```
+
+`demux` writes a clean still and movie; `strip` writes only the still without re-encoding it. `xmp` accepts a container or raw XMP.
 
 ### Build and check a Motion Photo
 

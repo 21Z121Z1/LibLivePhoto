@@ -1,6 +1,7 @@
 mod boxes;
 mod construct;
 mod model;
+mod movie;
 mod parser;
 
 pub use boxes::{
@@ -11,6 +12,7 @@ pub use construct::{
     make_iref_box, make_irot_box, make_ispe_box, make_pitm_box,
 };
 pub use model::*;
+pub use movie::*;
 pub use parser::{
     parse_iinf, parse_iloc, parse_ipco_properties, parse_ipma, parse_iref, parse_meta_box,
     parse_pitm,

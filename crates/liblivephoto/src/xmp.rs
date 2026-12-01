@@ -133,7 +133,7 @@ impl XmpDocument {
         Ok(())
     }
     pub fn rewrite(&self, fields: &XmpFields) -> Result<Self, Error> {
-        let mut description=String::from("<rdf:Description xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\" xmlns:Camera=\"http://ns.google.com/photos/1.0/camera/\" xmlns:Container=\"http://ns.google.com/photos/1.0/container/\" xmlns:Item=\"http://ns.google.com/photos/1.0/container/item/\"");
+        let mut description=String::from("<rdf:Description xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\" xmlns:GCamera=\"http://ns.google.com/photos/1.0/camera/\" xmlns:Container=\"http://ns.google.com/photos/1.0/container/\" xmlns:Item=\"http://ns.google.com/photos/1.0/container/item/\"");
         for (key, value) in &fields.camera_values {
             if !matches!(
                 key.as_str(),
@@ -147,7 +147,7 @@ impl XmpDocument {
             ) {
                 return Err(Error::MetadataMismatch("unknown writable camera property"));
             }
-            description.push_str(&format!(" Camera:{key}=\"{value}\""));
+            description.push_str(&format!(" GCamera:{key}=\"{value}\""));
         }
         description.push('>');
         if !fields.directory.is_empty() {

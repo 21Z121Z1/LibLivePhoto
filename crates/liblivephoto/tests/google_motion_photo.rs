@@ -81,14 +81,14 @@ fn jpeg_app1_directory_matches_motion_photo_1_and_drops_legacy_microvideo() {
         .windows(b"http://ns.adobe.com/xap/1.0/\0".len())
         .any(|w| w == b"http://ns.adobe.com/xap/1.0/\0"));
     let xmp = xmp_of(bytes);
-    assert!(xmp.contains("Camera:MotionPhoto=\"1\""));
-    assert!(xmp.contains("Camera:MotionPhotoVersion=\"1\""));
+    assert!(xmp.contains("GCamera:MotionPhoto=\"1\""));
+    assert!(xmp.contains("GCamera:MotionPhotoVersion=\"1\""));
     assert!(xmp.contains(&format!("Item:Length=\"{}\"", movie.len())));
     assert!(xmp.contains("Item:Padding=\"0\""));
     assert!(!xmp.contains("MicroVideo"));
     assert!(xmp.contains("Vendor:keep=\"yes\""));
     assert!(
-        xmp.find("Camera:MotionPhoto=\"1\"").unwrap() < xmp.find("Vendor:keep=\"yes\"").unwrap()
+        xmp.find("GCamera:MotionPhoto=\"1\"").unwrap() < xmp.find("Vendor:keep=\"yes\"").unwrap()
     );
     let parsed = MotionPhoto::parse(Input::SingleFile(bytes), ParseOptions::strict()).unwrap();
     let start = parsed.motion_video().extents[0].lower_bound as usize;
@@ -128,8 +128,8 @@ fn heic_and_avif_use_a_mime_xmp_item_and_a_terminal_mpvd() {
             "Item:Semantic=\"MotionPhoto\" Item:Length=\"{}\"",
             movie.len()
         )));
-        assert!(xmp.contains("Camera:MotionPhoto=\"1\""));
-        assert!(xmp.contains("Camera:MotionPhotoVersion=\"1\""));
+        assert!(xmp.contains("GCamera:MotionPhoto=\"1\""));
+        assert!(xmp.contains("GCamera:MotionPhotoVersion=\"1\""));
         assert!(!xmp.contains("MicroVideo"));
         let parsed = MotionPhoto::parse(Input::SingleFile(bytes), ParseOptions::strict()).unwrap();
         let video = parsed.motion_video().extents[0];
@@ -373,7 +373,7 @@ fn primary_motion_xmp_becomes_the_first_rdf_xml_infe() {
     assert_eq!(cdsc(4), vec![1]);
     assert_eq!(cdsc(3), vec![2]);
     let motion_text = String::from_utf8(payload(bytes, &after, 4)).unwrap();
-    assert!(motion_text.contains("Camera:MotionPhoto=\"1\""));
+    assert!(motion_text.contains("GCamera:MotionPhoto=\"1\""));
     assert!(motion_text.contains("Vendor:keep=\"yes\""));
     assert!(!motion_text.contains("hdrgm:Version"));
     assert_eq!(payload(bytes, &after, 3), aux_xmp);
@@ -381,7 +381,7 @@ fn primary_motion_xmp_becomes_the_first_rdf_xml_infe() {
     assert_eq!(payload(bytes, &after, 2), b"synthetic-gain-map-item");
     let parsed = MotionPhoto::parse(Input::SingleFile(bytes), ParseOptions::strict()).unwrap();
     assert_eq!(parsed.motion_video_bytes().unwrap(), movie);
-    assert!(xmp_of(bytes).contains("Camera:MotionPhoto=\"1\""));
+    assert!(xmp_of(bytes).contains("GCamera:MotionPhoto=\"1\""));
 }
 
 #[test]

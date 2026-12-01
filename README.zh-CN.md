@@ -51,7 +51,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 ./target/debug/llp parse web/public/demo/motion-photo.jpg
 ```
 
-报告以 JSON 格式写入标准输出。
+报告以 JSON 格式写入标准输出，包含资源、照片时间及容器级 `layoutInvariants` 和 `videoSummary`。
 
 ### 提取视频
 
@@ -61,6 +61,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 ```
 
 命令会在 `--out` 指定的路径创建目录。
+
+### 解包与读取 XMP
+
+```sh
+./target/debug/llp demux web/public/demo/motion-photo.jpg --out llp-demo-demuxed
+./target/debug/llp strip web/public/demo/motion-photo.jpg --out llp-demo-still
+./target/debug/llp xmp web/public/demo/motion-photo.jpg
+```
+
+`demux` 输出静图与视频，`strip` 只输出静图，不重编码静图；`xmp` 支持容器或原始 XMP。
 
 ### 生成动态照片并检查结构
 
