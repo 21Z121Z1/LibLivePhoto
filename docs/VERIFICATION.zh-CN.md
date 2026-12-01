@@ -42,7 +42,7 @@ gh workflow run verify.yml --ref BRANCH -f suite=portable-windows
 
 选择 `all` 运行完整工作流，选择 `portable` 检查三个主机平台，或用 `portable-linux`、`portable-macos`、`portable-windows` 检查指定平台。其余选项各运行一个作业。手动运行按所选套件使用独立的并发组。
 
-Linux Portable 保存共享的 Cargo 缓存，供后续使用稳定版 Rust 的 Linux 作业恢复。提取和样本作业均可恢复这份缓存。样本作业每次都检查全部公开文件的 SHA-256，恢复缓存后也执行检查。
+Linux Portable 缓存依赖构建产物和 `xtask` 的 target 目录，供后续使用稳定版 Rust 的 Linux 作业恢复。提取和样本作业均可恢复这份共享缓存。样本作业每次都检查全部公开文件的 SHA-256，恢复缓存后也执行检查。
 
 ## 运行核心 CI 检查
 

@@ -42,7 +42,7 @@ gh workflow run verify.yml --ref BRANCH -f suite=portable-windows
 
 Choose `all` for the full workflow. Choose `portable` for all three portable hosts, or select `portable-linux`, `portable-macos`, or `portable-windows` for one host. The other suite choices run one job each. A manual run has its own concurrency group for the selected suite.
 
-Linux Portable saves the shared Cargo cache for later stable Linux runs. The extraction and fixture jobs can restore it. The fixture job checks the SHA-256 of each public file on every run, including after a cache restore.
+Linux Portable saves dependency builds and the `xtask` target for later stable Linux runs. The extraction and fixture jobs can restore this shared cache. The fixture job checks the SHA-256 of each public file on every run, including after a cache restore.
 
 ## Run the core CI checks
 

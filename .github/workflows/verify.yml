@@ -95,12 +95,11 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           cache-provider: github
-          shared-key: verify-linux-stable
+          shared-key: verify-linux-stable-deps-${{ hashFiles('tools/xtask/Cargo.toml', 'tools/xtask/Cargo.lock') }}
           save-if: "false"
-          cache-workspace-crates: "true"
-          workspaces: |
-            . -> target
-            tools/xtask -> target
+          cache-workspace-crates: "false"
+          workspaces: . -> target
+          cache-directories: tools/xtask/target
       - run: cargo run --locked --manifest-path tools/xtask/Cargo.toml -- verify-extraction run --evidence evidence/local/verify-extraction
       - uses: actions/upload-artifact@v4
         if: always()
@@ -132,10 +131,18 @@ jobs:
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
+        if: matrix.os == 'ubuntu-latest'
         with:
           cache-provider: github
-          # Publish the shared Linux cache after the full portable build.
-          shared-key: ${{ matrix.os == 'ubuntu-latest' && 'verify-linux-stable' || '' }}
+          # Keep dependencies and xtask small enough for the extraction and fixture jobs to restore.
+          shared-key: verify-linux-stable-deps-${{ hashFiles('tools/xtask/Cargo.toml', 'tools/xtask/Cargo.lock') }}
+          cache-workspace-crates: "false"
+          workspaces: . -> target
+          cache-directories: tools/xtask/target
+      - uses: Swatinem/rust-cache@v2
+        if: matrix.os != 'ubuntu-latest'
+        with:
+          cache-provider: github
           cache-workspace-crates: "true"
           workspaces: |
             . -> target
@@ -202,12 +209,11 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           cache-provider: github
-          shared-key: verify-linux-stable
+          shared-key: verify-linux-stable-deps-${{ hashFiles('tools/xtask/Cargo.toml', 'tools/xtask/Cargo.lock') }}
           save-if: "false"
-          cache-workspace-crates: "true"
-          workspaces: |
-            . -> target
-            tools/xtask -> target
+          cache-workspace-crates: "false"
+          workspaces: . -> target
+          cache-directories: tools/xtask/target
       - uses: actions/cache@v4
         with:
           path: fixtures/cache
