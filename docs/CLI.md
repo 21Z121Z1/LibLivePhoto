@@ -98,3 +98,5 @@ Pass raw ICC bytes to `icc-structure-v4.4`. It checks the 4.4 envelope and repor
 `llp probe` uses `Read + Seek`, reporting recognition, format, dialect, ranges, file size and `bytesRead`. Supported local single-file `parse`, `check`, `extract`, `demux` and `strip` requests above 32 MiB use the streaming path and report `streamed: true`; video copying uses 64 KiB chunks. Streaming reports differ from snapshot reports and do not support arbitrary resource ID selection.
 
 Vendor targets `oplus-jpeg`, `vivo-jpeg`, `vivo-pair` and `xiaomi-jpeg` require a JPEG still; `vivo-pair` requires `--pair-id`. Xiaomi uses a nonnegative signed 32-bit microsecond timestamp. Device Gallery acceptance remains `Unverified`.
+
+Xiaomi JPEG requires a known time to be exactly representable as nonnegative i32 microseconds; unknown time becomes zero and is reported as generated, not exact preservation. OPlus and vivo single-file targets use their XMP time contracts without Xiaomi's i32 cap. The vivo pair uses the default frame-index mapping and reports quantization or synthesized cover time. Independent auxiliary resources follow `Reject`, `PreserveSidecars` or `DropExplicitly`.

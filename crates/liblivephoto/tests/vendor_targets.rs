@@ -187,3 +187,125 @@ fn recommended_targets_cover_the_vendor_matrix() {
         TargetProfile::AndroidHeif
     );
 }
+
+#[test]
+fn xiaomi_unknown_time_is_synthesized_and_inexact_time_is_blocked() {
+    let still = include_bytes!("data/web/public/demo/cover.jpg");
+    let movie = include_bytes!("data/web/public/demo/motion.mp4");
+    for time in [
+        None,
+        Some(liblivephoto::MediaTime {
+            value: 1,
+            timescale: 3,
+        }),
+    ] {
+        let source = MotionPhoto::parse(
+            Input::Parts {
+                still,
+                movie,
+                presentation: time,
+            },
+            ParseOptions::compatible(),
+        )
+        .unwrap();
+        let plan = source.plan(TargetProfile::XiaomiJpeg, policy());
+        if time.is_some() {
+            assert!(!plan.can_execute(), "{:?}", plan.compatibility().blockers);
+            continue;
+        }
+        let output = plan.execute().unwrap();
+        let parsed = MotionPhoto::parse(
+            Input::SingleFile(&output.files[0].bytes),
+            ParseOptions::strict(),
+        )
+        .unwrap();
+        assert_eq!(
+            parsed.presentation_time(),
+            Some(liblivephoto::MediaTime {
+                value: 0,
+                timescale: 1_000_000,
+            })
+        );
+        assert!(!output
+            .report
+            .evidence
+            .contains(&liblivephoto::PreservationEvidence::ExactPresentationEqual));
+        assert!(output.report.resources.iter().any(|resource| {
+            resource.disposition == liblivephoto::Disposition::Generated
+                && resource.reason.contains("synthesized a 0 microsecond timestamp")
+        }));
+    }
+}
+
+#[path = "common/mod.rs"]
+mod common;
+
+#[test]
+fn vendor_targets_apply_all_independent_resource_policies() {
+    use liblivephoto::Disposition;
+    let movie = include_bytes!("data/web/public/demo/motion.mp4");
+    let extra = b"unknown-vendor-data";
+    let video = [movie.as_slice(), extra].concat();
+    let input = [common::jpeg(&common::xmp(video.len(), 123_000, "")), video].concat();
+    let source = MotionPhoto::parse(Input::SingleFile(&input), ParseOptions::compatible()).unwrap();
+    let resource = source
+        .resources()
+        .find(|resource| {
+            resource.id != source.still().id
+                && resource.id != source.motion_video().id
+                && resource.parent.is_none()
+        })
+        .expect("fixture has an independent auxiliary resource");
+    let mut expected = Vec::new();
+    source.extract(resource, &mut expected).unwrap();
+    assert_eq!(expected, extra);
+    for target in [
+        TargetProfile::OplusJpeg,
+        TargetProfile::VivoJpeg,
+        TargetProfile::VivoPair,
+        TargetProfile::XiaomiJpeg,
+    ] {
+        for unmapped in [
+            UnmappedPolicy::Reject,
+            UnmappedPolicy::PreserveSidecars,
+            UnmappedPolicy::DropExplicitly,
+        ] {
+            let plan = source.plan(
+                target,
+                WritePolicy {
+                    unmapped,
+                    pairing: PairingPolicy::Set("motionphoto00010001000000000".into()),
+                },
+            );
+            assert!(plan.report().resources.iter().any(|entry| {
+                entry.resource == Some(resource.id) && entry.disposition == Disposition::Unmapped
+            }));
+            if unmapped == UnmappedPolicy::Reject {
+                assert!(!plan.can_execute(), "{target:?}");
+                continue;
+            }
+            let output = plan
+                .execute()
+                .unwrap_or_else(|error| panic!("{target:?}: {error}"));
+            let sidecars: Vec<_> = output
+                .files
+                .iter()
+                .filter(|file| file.sidecar_for == Some(resource.id))
+                .collect();
+            if unmapped == UnmappedPolicy::PreserveSidecars {
+                assert_eq!(sidecars.len(), 1, "{target:?}");
+                assert_eq!(sidecars[0].bytes, expected, "{target:?}");
+                assert!(output.report.resources.iter().any(|entry| {
+                    entry.resource == Some(resource.id)
+                        && entry.disposition == Disposition::Preserved
+                }));
+            } else {
+                assert!(sidecars.is_empty(), "{target:?}");
+                assert!(output.report.resources.iter().any(|entry| {
+                    entry.resource == Some(resource.id)
+                        && entry.disposition == Disposition::Dropped
+                }));
+            }
+        }
+    }
+}

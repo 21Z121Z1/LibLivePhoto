@@ -23,6 +23,8 @@
 - 默认构建提供 `OplusJpeg`、`VivoJpeg`、`VivoPair`、`XiaomiJpeg` 目标，新增厂商推荐路由、CLI 目标及旧实验模块兼容别名。
 - OPlus APP1 XMP 上限为 65502 字节；静图清理只清除 EXIF UserComment 中的 OLive 位，保留其他标志位。
 
+- 小米 JPEG 的已知时间必须精确表示为非负 i32 微秒；未知时间合成为 0，并在报告中标明生成而非精确保留。OPlus 与 vivo 单文件使用各自的 XMP 时间契约，不施加小米 i32 限制。vivo 双文件使用默认帧索引映射，时间量化或未知时间合成均在报告中标明。独立辅助资源按 `Reject`、`PreserveSidecars` 或 `DropExplicitly` 处理。
+
 ## 0.1.0 — 2026-11-06
 
 Rust 核心与 `llp` CLI 的首个普通版本。GitHub Releases 提供源码和 SDK 归档，并记录 crates.io 的发布状态。

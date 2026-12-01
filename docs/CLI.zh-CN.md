@@ -98,3 +98,5 @@ llp conformance profile.icc --options-json '{"profile":"icc-structure-v4.4"}'
 `llp probe` 使用 `Read + Seek`，报告识别结果、格式、方言、区间、文件大小及 `bytesRead`。受支持的本地单文件 `parse`、`check`、`extract`、`demux`、`strip` 在超过 32 MiB 时走流式路径，标记 `streamed: true`；视频按 64 KiB 块复制。流式报告与原快照报告不完全相同，且不支持任意资源 ID 选择。
 
 厂商目标 `oplus-jpeg`、`vivo-jpeg`、`vivo-pair` 与 `xiaomi-jpeg` 需要 JPEG 静图；`vivo-pair` 需要 `--pair-id`。小米目标采用非负 i32 微秒时间戳。设备相册接受情况仍为 `Unverified`。
+
+小米 JPEG 的已知时间必须精确表示为非负 i32 微秒；未知时间合成为 0，并在报告中标明生成而非精确保留。OPlus 与 vivo 单文件使用各自的 XMP 时间契约，不施加小米 i32 限制。vivo 双文件使用默认帧索引映射，时间量化或未知时间合成均在报告中标明。独立辅助资源按 `Reject`、`PreserveSidecars` 或 `DropExplicitly` 处理。

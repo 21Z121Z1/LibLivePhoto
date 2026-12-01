@@ -32,6 +32,8 @@
 - Promote `OplusJpeg`, `VivoJpeg`, `VivoPair` and `XiaomiJpeg` to default build targets, with manufacturer routing, CLI exposure and compatibility aliases for the experimental modules.
 - Enforce the 65502-byte OPlus APP1 XMP limit and clear only the EXIF UserComment OLive bit during still stripping.
 
+- Xiaomi JPEG requires a known time to be exactly representable as nonnegative i32 microseconds; unknown time becomes zero and is reported as generated, not exact preservation. OPlus and vivo single-file targets use their XMP time contracts without Xiaomi's i32 cap. The vivo pair uses the default frame-index mapping and reports quantization or synthesized cover time. Independent auxiliary resources follow `Reject`, `PreserveSidecars` or `DropExplicitly`.
+
 ## 0.1.0 — 2026-11-06
 
 First ordinary release of the Rust core and `llp` CLI.

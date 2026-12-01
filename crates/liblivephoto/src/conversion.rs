@@ -338,7 +338,7 @@ impl<'a> MotionPhoto<'a> {
                 ));
             }
         }
-        if (target.requires_jpeg_still() || target == TargetProfile::AndroidJpeg)
+        if target.requires_jpeg_still()
             && self.still().mime != "image/jpeg"
             || target == TargetProfile::AndroidHeif && self.still().mime != "image/heic"
             || target == TargetProfile::AndroidAvif && self.still().mime != "image/avif"
@@ -398,33 +398,34 @@ impl<'a> MotionPhoto<'a> {
                 | TargetProfile::OplusJpeg
                 | TargetProfile::VivoJpeg
                 | TargetProfile::VivoPair
+                | TargetProfile::XiaomiJpeg
         ) && self
             .presentation_time()
             .is_some_and(|t| t.rescale_exact(1_000_000).is_none())
         {
             blockers.push("Android XMP time requires an exact integer microsecond value".into());
         }
-        if target.is_vendor_writer() {
-            if let Some(time) = self
-                .presentation_time()
-                .and_then(|t| t.rescale_exact(1_000_000))
+        if let Some(time) = self
+            .presentation_time()
+            .and_then(|t| t.rescale_exact(1_000_000))
+        {
+            if target == TargetProfile::XiaomiJpeg
+                && !(0..=i64::from(i32::MAX)).contains(&time.value)
             {
-                if !(0..=i64::from(i32::MAX)).contains(&time.value) {
-                    blockers.push(
-                        "Xiaomi/vendor JPEG targets require a nonnegative signed 32-bit microsecond timestamp".into(),
-                    );
-                }
+                blockers.push(
+                    "Xiaomi JPEG target requires a nonnegative signed 32-bit microsecond timestamp"
+                        .into(),
+                );
             }
-            let independent = self
-                .resources()
-                .filter(|r| {
-                    r.id != self.still().id && r.id != self.motion_video().id && r.parent.is_none()
-                })
-                .count();
-            if independent > 0 && policy.unmapped == UnmappedPolicy::Reject {
-                blockers.push(format!(
-                    "vendor target requires an explicit policy for {independent} independent auxiliary resource(s)"
-                ));
+            if target == TargetProfile::VivoPair {
+                let cover = u32::try_from(time.value / 1000)
+                    .ok()
+                    .filter(|_| time.value >= 0)
+                    .and_then(|ms| crate::vivo_writer::ms_to_frame_index(ms, 30).ok())
+                    .and_then(|frame| crate::vivo_writer::frame_index_to_ms(frame, 30).ok());
+                if cover.is_none() {
+                    blockers.push("vivo pair cover time is outside the supported u32 millisecond/frame-index range".into());
+                }
             }
         }
         if target == TargetProfile::VivoPair {
@@ -459,8 +460,15 @@ impl<'a> MotionPhoto<'a> {
                 && r.vendor_role
                     .as_deref()
                     .is_some_and(|n| n == "JPEG EXIF" || n.ends_with("(Exif)"));
+            // Vendor writers preserve independent auxiliary resources only as
+            // explicit sidecars. Keep their plan mapping aligned with the
+            // low-level writers' independent-resource predicate.
+            let vendor_extra = target.is_vendor_writer()
+                && r.id != self.still().id
+                && r.id != self.motion_video().id
+                && r.parent.is_none();
             let native = (target == TargetProfile::PreserveSource
-                || target.is_vendor_writer()
+                || target.is_vendor_writer() && !vendor_extra
                 || (target == TargetProfile::ApplePair
                     && self.format() == AssetFormat::AppleLivePhoto
                     && policy.pairing == PairingPolicy::Preserve)
@@ -475,6 +483,7 @@ impl<'a> MotionPhoto<'a> {
                 || (target == TargetProfile::SamsungJpegSef
                     && r.provenance.evidence.starts_with("Samsung SEF"))
                 || (r.parent == Some(self.still().id) && !r.mime.starts_with("video/")))
+                && !vendor_extra
                 && !rewritten_exif
                 && !(target == TargetProfile::ApplePair
                     && !copy
@@ -608,6 +617,12 @@ impl ConversionPlan<'_, '_> {
         self.photo.validate()?;
         let mut report = self.report.clone();
         let mut files = Vec::new();
+        // The unified executor publishes and reports sidecars from its plan.
+        // Avoid extracting the same independent resource twice in a vendor writer.
+        let vendor_unmapped = match self.policy.unmapped {
+            UnmappedPolicy::PreserveSidecars => UnmappedPolicy::DropExplicitly,
+            other => other,
+        };
         let copy_pair = self.target == TargetProfile::ApplePair
             && self.photo.format() == AssetFormat::AppleLivePhoto
             && self.policy.pairing == PairingPolicy::Preserve;
@@ -720,14 +735,14 @@ impl ConversionPlan<'_, '_> {
                     let written = crate::oplus_writer::write_oplus_jpeg(
                         self.photo,
                         &crate::oplus_writer::OplusJpegOptions::default(),
-                        self.policy.unmapped,
+                        vendor_unmapped,
                     )?;
                     (first_primary_still(&written.files)?, true, false)
                 } else {
                     let written = crate::vivo_writer::write_vivo_single_file(
                         self.photo,
                         &crate::vivo_writer::VivoSingleFileOptions::default(),
-                        self.policy.unmapped,
+                        vendor_unmapped,
                     )?;
                     (first_primary_still(&written.files)?, false, true)
                 };
@@ -777,7 +792,7 @@ impl ConversionPlan<'_, '_> {
                 self.photo,
                 identifier,
                 &crate::vivo_writer::VivoWriteOptions::default(),
-                self.policy.unmapped,
+                vendor_unmapped,
             )?;
             let still = written
                 .files
@@ -802,9 +817,29 @@ impl ConversionPlan<'_, '_> {
             {
                 return Err(Error::InvalidResource);
             }
-            // The vivo pair still intentionally carries a vivo footer after EOI,
-            // so byte-level encoded payload equality is only meaningful for the
-            // single-file targets. The writer preserves the JPEG image payload.
+            let written_time = pair.cover_time.as_ref().map(|cover| cover.time);
+            if let (Some(source), Some(written)) = (self.photo.presentation_time(), written_time) {
+                if source.equivalent(written) {
+                    report
+                        .evidence
+                        .push(PreservationEvidence::ExactPresentationEqual);
+                } else {
+                    report.resources.push(ResourceConversion {
+                        resource: None,
+                        disposition: Disposition::Generated,
+                        reason: format!(
+                            "vivo pair cover time quantized to {} / {} using the default frame-index mapping",
+                            written.value, written.timescale
+                        ),
+                    });
+                }
+            } else if self.photo.presentation_time().is_none() {
+                report.resources.push(ResourceConversion {
+                    resource: None,
+                    disposition: Disposition::Generated,
+                    reason: "vivo pair synthesized a cover frame for unknown source time".into(),
+                });
+            }
             report
                 .evidence
                 .push(PreservationEvidence::EncodedMoviePayloadsEqual);
@@ -822,7 +857,7 @@ impl ConversionPlan<'_, '_> {
             });
         } else if self.target == TargetProfile::XiaomiJpeg {
             let written =
-                crate::vendor::gallery_jpeg::write_xiaomi_jpeg(self.photo, self.policy.unmapped)?;
+                crate::vendor::gallery_jpeg::write_xiaomi_jpeg(self.photo, vendor_unmapped)?;
             if written.report["timestampSynthesized"].as_bool() == Some(true) {
                 report.resources.push(ResourceConversion {
                     resource: None,
@@ -833,7 +868,11 @@ impl ConversionPlan<'_, '_> {
             let bytes = first_primary_still(&written.files)?;
             validate_vendor_single_file(&bytes, self.photo.motion_video_bytes()?, true, false)?;
             let parsed = MotionPhoto::parse(Input::SingleFile(&bytes), ParseOptions::strict())?;
-            check_time(self.photo.presentation_time(), parsed.presentation_time())?;
+            let expected_time = self.photo.presentation_time().or(Some(MediaTime {
+                value: 0,
+                timescale: 1_000_000,
+            }));
+            check_time(expected_time, parsed.presentation_time())?;
             if !crate::vendor::gallery_jpeg::xiaomi_legacy_gallery_jpeg_probe(&bytes)? {
                 return Err(Error::UnsupportedLayout(
                     "xiaomi Gallery predicate rejected the written JPEG",
