@@ -292,16 +292,15 @@ pub fn inspect_still_hdr_summary(
         let mut mpf = parse_jpeg_mpf(still, directory_gainmap_length);
         if directory_gainmap_length.is_some() {
             if let Some(index) = &mut mpf {
-                index.integrity.gainmap_directory_length_matches = Some(
-                    directory_gainmap_ranges(still).is_ok_and(|ranges| {
+                index.integrity.gainmap_directory_length_matches =
+                    Some(directory_gainmap_ranges(still).is_ok_and(|ranges| {
                         !ranges.is_empty()
                             && ranges.iter().all(|range| {
                                 index.entries.iter().skip(1).any(|entry| {
                                     entry.in_bounds && entry.absolute_range == Some(*range)
                                 })
                             })
-                    }),
-                );
+                    }));
             }
         }
         let iso = detect_jpeg_iso_21496_1(still, mpf.as_ref());
@@ -1112,7 +1111,9 @@ fn repairable_primary_size(still: &[u8], index: &JpegMpfInfo) -> bool {
         ranges.push(range);
     }
     ranges.sort_by_key(|range| range.lower_bound);
-    ranges.windows(2).all(|w| w[0].upper_bound <= w[1].lower_bound)
+    ranges
+        .windows(2)
+        .all(|w| w[0].upper_bound <= w[1].lower_bound)
 }
 
 fn mpf_secondary_bytes<'a>(still: &'a [u8], mpf: Option<&JpegMpfInfo>) -> Vec<&'a [u8]> {
@@ -1181,48 +1182,54 @@ fn directory_gainmap_ranges(still: &[u8]) -> Result<Vec<ByteRange>, Error> {
         return Ok(Vec::new());
     };
     let parsed = crate::android::parse_xmp_with_vendor(packet)?;
-    if !parsed
+    let Some(last_gain) = parsed
         .items
         .iter()
-        .any(|item| item.semantic.eq_ignore_ascii_case("GainMap"))
-    {
+        .rposition(|item| item.semantic.eq_ignore_ascii_case("GainMap"))
+    else {
         return Ok(Vec::new());
-    }
+    };
     let eoi = liblivephoto_format::jpeg_image_end(still, 0).map_err(|_| Error::InvalidStill)?;
     let padding = parsed.items.first().map_or(0, |item| item.padding);
-    let mut start = eoi;
-    // The existing writer tolerates absent declared padding. Determine the
-    // actual start by the still extent and the declared auxiliary lengths.
-    let mut total = 0usize;
-    for item in parsed.items.iter().skip(1) {
-        if item.semantic.eq_ignore_ascii_case("MotionPhoto") {
-            break;
-        }
-        total = total
-            .checked_add(usize::try_from(item.length).map_err(|_| Error::InvalidStill)?)
-            .ok_or(Error::InvalidStill)?;
-    }
     let padded = eoi
         .checked_add(usize::try_from(padding).map_err(|_| Error::InvalidStill)?)
         .ok_or(Error::InvalidStill)?;
-    if padded.checked_add(total) == Some(still.len()) {
-        start = padded;
-    }
-    let mut payloads = Vec::new();
-    for item in parsed.items.iter().skip(1) {
-        if item.semantic.eq_ignore_ascii_case("MotionPhoto") {
-            break;
+    let mpf = parse_jpeg_mpf(still, None);
+    // Vendor padding may follow the auxiliary JPEG rather than precede it.
+    // Resolve the placement using complete JPEG boundaries and exact MPF
+    // entry ranges, not merely the total length of the still.
+    let candidate = |mut start: usize| -> Option<Vec<ByteRange>> {
+        let mut ranges = Vec::new();
+        for item in parsed.items.iter().take(last_gain + 1).skip(1) {
+            if item.semantic.eq_ignore_ascii_case("MotionPhoto") {
+                return None;
+            }
+            let end = start.checked_add(usize::try_from(item.length).ok()?)?;
+            let bytes = still.get(start..end)?;
+            if item.semantic.eq_ignore_ascii_case("GainMap") {
+                let range = ByteRange::new(start as u64, end as u64).ok()?;
+                if liblivephoto_format::jpeg_image_end(bytes, 0).ok() != Some(bytes.len())
+                    || mpf.as_ref().is_some_and(|index| {
+                        !index
+                            .entries
+                            .iter()
+                            .skip(1)
+                            .any(|entry| entry.absolute_range == Some(range))
+                    })
+                {
+                    return None;
+                }
+                ranges.push(range);
+            }
+            start = end;
         }
-        let end = start
-            .checked_add(usize::try_from(item.length).map_err(|_| Error::InvalidStill)?)
-            .filter(|end| *end <= still.len())
-            .ok_or(Error::InvalidStill)?;
-        if item.semantic.eq_ignore_ascii_case("GainMap") {
-            payloads.push(ByteRange::new(start as u64, end as u64)?);
-        }
-        start = end;
+        (!ranges.is_empty()).then_some(ranges)
+    };
+    match (candidate(eoi), candidate(padded)) {
+        (Some(a), Some(b)) if a == b => Ok(a),
+        (Some(a), None) | (None, Some(a)) => Ok(a),
+        _ => Err(Error::InvalidStill),
     }
-    Ok(payloads)
 }
 
 /// Validate HEIF HDR payloads, item associations and properties after the

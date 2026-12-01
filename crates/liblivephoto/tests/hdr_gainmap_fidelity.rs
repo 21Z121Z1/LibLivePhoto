@@ -98,6 +98,10 @@ fn build_two_entry_mpf(primary_size: u32, gain_size: u32, gain_rel_offset: u32) 
 /// Construct a complete UltraHDR + ISO 21496-1 + MPF + `hdrgm` + `OpCamera:hdrVersion`
 /// Motion Photo JPEG using the real demo movie payload.
 fn build_ultrahdr_motion_jpeg() -> (Vec<u8>, Vec<u8>, Vec<u8>) {
+    build_ultrahdr_with_trailing_padding(0)
+}
+
+fn build_ultrahdr_with_trailing_padding(padding: usize) -> (Vec<u8>, Vec<u8>, Vec<u8>) {
     let demo =
         MotionPhoto::parse(Input::SingleFile(DEMO_JPEG), ParseOptions::compatible()).unwrap();
     let movie = demo.motion_video_bytes().unwrap().to_vec();
@@ -131,11 +135,12 @@ fn build_ultrahdr_motion_jpeg() -> (Vec<u8>, Vec<u8>, Vec<u8>) {
             r#"GCamera:MotionPhoto="1" GCamera:MotionPhotoVersion="1" GCamera:MotionPhotoPresentationTimestampUs="812500" "#,
             r#"hdrgm:Version="1.0" OpCamera:hdrVersion="2">"#,
             r#"<Container:Directory><rdf:Seq>"#,
-            r#"<rdf:li rdf:parseType="Resource"><Container:Item Item:Mime="image/jpeg" Item:Semantic="Primary" Item:Length="0" Item:Padding="0"/></rdf:li>"#,
+            r#"<rdf:li rdf:parseType="Resource"><Container:Item Item:Mime="image/jpeg" Item:Semantic="Primary" Item:Length="0" Item:Padding="{}"/></rdf:li>"#,
             r#"<rdf:li rdf:parseType="Resource"><Container:Item Item:Mime="image/jpeg" Item:Semantic="GainMap" Item:Length="{}" Item:Padding="0"/></rdf:li>"#,
             r#"<rdf:li rdf:parseType="Resource"><Container:Item Item:Mime="video/mp4" Item:Semantic="MotionPhoto" Item:Length="{}" Item:Padding="0"/></rdf:li>"#,
             r#"</rdf:Seq></Container:Directory></rdf:Description></rdf:RDF></x:xmpmeta>"#
         ),
+        padding,
         gainmap.len(),
         movie.len()
     );
@@ -159,6 +164,7 @@ fn build_ultrahdr_motion_jpeg() -> (Vec<u8>, Vec<u8>, Vec<u8>) {
     combined.extend_from_slice(&non_xmp_headers);
     combined.extend_from_slice(scan_bytes);
     combined.extend_from_slice(&gainmap);
+    combined.resize(combined.len() + padding, 0);
     combined.extend_from_slice(&movie);
     (combined, gainmap, movie)
 }
@@ -675,4 +681,18 @@ fn repairs_stale_primary_mpf_size_without_changing_gainmap() {
     let stripped = photo.strip_to_still().unwrap();
     let mpf = parse_jpeg_mpf(&stripped, Some(gainmap.len() as u64)).unwrap();
     assert_eq!(mpf.integrity.complete_nonoverlapping_images, Some(true));
+}
+
+#[test]
+fn gainmap_before_declared_trailing_padding_matches_mpf() {
+    let (source, gainmap, movie) = build_ultrahdr_with_trailing_padding(31);
+    let still = &source[..source.len() - movie.len()];
+    let hdr = inspect_still_hdr_summary(still, "image/jpeg", None).unwrap();
+    let mpf = hdr.jpeg_mpf.unwrap();
+    assert_eq!(mpf.integrity.gainmap_directory_length_matches, Some(true));
+    let range = mpf.entries[1].absolute_range.unwrap();
+    assert_eq!(
+        &still[range.lower_bound as usize..range.upper_bound as usize],
+        gainmap.as_slice()
+    );
 }
