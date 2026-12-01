@@ -60,13 +60,13 @@
           }
         },
         "strip": {
-          "bytes": 13590935,
+          "bytes": 13591422,
           "hdr": {
             "hdrgmXmp": true,
             "iso21496": true,
             "mpf": true
           },
-          "sha256": "d799b3ba03a7c5907b2f71bba98125c147a88db07489e251d76ea2e9e34bcd13"
+          "sha256": "13daf4eaf7d84334d577ffb44557ea264aaa91e59cfd5768bd30c323fc8b0f8d"
         }
       },
       "selectionReason": "ColorOS 16 dual-stream JPEG with MPF, XMP HDR gain map and ISO 21496-1 metadata."

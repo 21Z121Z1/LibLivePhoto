@@ -52,3 +52,7 @@ Apple 读取 `mebx` 的 still-image-time 标记，并用支持的单位速率媒
 标准 Android 写入器使用 `GCamera:` 前缀，纯静图使用 `GCamera:MotionPhoto="0"`；读取按命名空间 URI 解析，兼容其他前缀。
 
 有界流式探测与导出支持相应 JPEG、HEIF/AVIF 和厂商布局；`parse_movie_info_reader` 读取视频容器结构而不加载 `mdat`。文件大小预算独立于 XMP、`moov`、`meta` 等元数据预算，静图改写仍可能需要有界缓冲。
+
+`TargetProfile` 新增 `OplusJpeg`、`VivoJpeg`、`VivoPair`、`XiaomiJpeg`，默认构建可用。`experimental-vendors` 保留兼容，旧实验模块仍为别名。OPlus 写出拒绝超过 65502 字节的 APP1 XMP；JPEG 静图清理会清除 OLive 位（`0x800000`），保留其他标志位。
+
+小米 JPEG 的已知时间必须精确表示为非负 i32 微秒；未知时间合成为 0，并在报告中标明生成而非精确保留。OPlus 与 vivo 单文件使用各自的 XMP 时间契约，不施加小米 i32 限制。vivo 双文件使用默认帧索引映射，时间量化或未知时间合成均在报告中标明。独立辅助资源按 `Reject`、`PreserveSidecars` 或 `DropExplicitly` 处理。

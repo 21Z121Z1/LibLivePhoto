@@ -74,3 +74,5 @@ Android 目录将主品牌为 `qt  ` 的视频声明为 `video/quicktime`，MP4 
 Android 写入器默认使用 `GCamera:`，读取兼容同一 URI 的其他前缀。`llp check` 的 `layoutInvariants` 报告视频 EOF 对齐、尾随字节、GainMap/MPF 顺序和新旧字段混写；厂商源文件不必满足写出约定。
 
 流式入口 `probe_reader`、`extract_video_to`、`demux_to`、`strip_to_still_to` 和 `parse_movie_info_reader` 具有独立文件与元数据预算。Android `probe` 使用描述符；超过 32 MiB 的受支持单文件导出可走 2 GiB 描述符路径，小文件仍保留原有快照提取语义。客户端 160 MiB 响应预算不变。设备相册兼容性不由流式测试证明。
+
+默认构建新增 OPlus、vivo 单文件/双文件、小米 JPEG 目标。`TargetProfile::recommended_for_manufacturer` 提供静态推荐；厂商目标的编码媒体和容器契约需要独立校验，不能据此推定实机相册接受。

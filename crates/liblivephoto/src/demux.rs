@@ -129,9 +129,31 @@ pub(crate) fn strip_jpeg_bytes(still: &[u8], items: &[MotionPhotoItem]) -> ReadR
         .ok_or(MotionPhotoReadError::InvalidStill)?;
     let description = still_description(items);
     let output = jpeg_write::write_xmp(still, &description, true)?;
+    // An OPPO OLive source marks itself as motion in EXIF UserComment bit 23,
+    // which survives the XMP rewrite. Clear only that bit so ProXDR/HDR routing
+    // bits and every other byte of the comment stay intact.
+    let output = clear_olive_tagflag(&output)?;
     jpeg_image_end(&output, 0).map_err(|_| MotionPhotoReadError::InvalidStill)?;
     ensure_not_motion(&output)?;
     Ok(output)
+}
+
+/// Clear the OPlus OLive bit 23 from EXIF `UserComment` when it is present.
+///
+/// A missing EXIF block, missing `UserComment`, or a comment without an OPlus
+/// tagflag returns the input unchanged, so ordinary vendors' stills keep their
+/// bytes. The rewrite goes through the MPF-aware metadata splice.
+fn clear_olive_tagflag(jpeg: &[u8]) -> ReadResult<Vec<u8>> {
+    let Some(tiff) = liblivephoto_format::jpeg_exif_tiff(jpeg).ok().flatten() else {
+        return Ok(jpeg.to_vec());
+    };
+    let Some(raw) = liblivephoto_format::exif_user_comment(&tiff).ok().flatten() else {
+        return Ok(jpeg.to_vec());
+    };
+    let Some(cleared) = crate::oplus_writer::clear_olive_tagflag(&raw) else {
+        return Ok(jpeg.to_vec());
+    };
+    jpeg_write::write_exif_user_comment(jpeg, &cleared)
 }
 
 fn strip_heif(photo: &MotionPhoto<'_>) -> ReadResult<Vec<u8>> {

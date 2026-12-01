@@ -695,7 +695,6 @@ fn append_directory<'item>(
     description.push_str("</rdf:Seq></Container:Directory>");
 }
 
-#[cfg(feature = "experimental-vendors")]
 pub(crate) fn write_exif_user_comment(jpeg: &[u8], user_comment: &[u8]) -> Result<Vec<u8>> {
     let existing = liblivephoto_format::jpeg_exif_tiff(jpeg).map_err(|_| Error::InvalidStill)?;
     let tiff = liblivephoto_format::replace_exif_user_comment(existing.as_deref(), user_comment)
@@ -724,7 +723,6 @@ pub(crate) fn write_exif_user_comment(jpeg: &[u8], user_comment: &[u8]) -> Resul
     splice(jpeg, change, &app1(&payload)?)
 }
 
-#[cfg(feature = "experimental-vendors")]
 pub(crate) fn order_oplus_metadata(jpeg: &[u8]) -> Result<Vec<u8>> {
     let mut output = jpeg.to_vec();
     for wanted in [0u8, 1] {
@@ -750,7 +748,6 @@ pub(crate) fn order_oplus_metadata(jpeg: &[u8]) -> Result<Vec<u8>> {
     Ok(output)
 }
 
-#[cfg(feature = "experimental-vendors")]
 pub(crate) fn ensure_mpf_segment(jpeg: &[u8]) -> Result<Vec<u8>> {
     let segs = segments(jpeg)?;
     if segs
