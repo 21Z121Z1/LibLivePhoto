@@ -18,6 +18,9 @@
 - 增加 `MotionPhoto::demux` 与 `MotionPhoto::strip_to_still`，以及 `llp demux` / `llp strip`，在不重编码静图的前提下输出纯净静图与内嵌视频。
 - 增加纯容器级 `EmbeddedVideoSummary`（时长、编码/显示尺寸、旋转、视频/音频编码、品牌、`moov` 顺序、大小），接入 `llp parse` 与 `llp check`；阈值策略仍由宿主 App 决定。
 
+- 新增有界 `Read + Seek` 探测（`llp probe`、协议 `{"action":"probe"}`）：报告格式、方言、区间与实际读取字节数，不把整文件快照进内存。新增流式 `extract_video_to`、`demux_to`、`strip_to_still_to` 导出与 `parse_movie_info_reader`。
+- Android 解耦文件大小与元数据内存预算：2 GiB 流式描述符路径服务 `probe`、`extract`、`demux`、`strip`；旧字节快照路径保留服务 32 MiB 与 JNI 128 MiB 上限，XMP/moov/box/XML 预算独立。
+
 ## 0.1.0 — 2026-11-06
 
 Rust 核心和 `llp` CLI 的首个普通版本。GitHub SDK/源码发布与 crates.io 上传分别记录可用状态。

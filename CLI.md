@@ -24,6 +24,7 @@ llp build still.heic --movie video.mp4 --time 13/16 --target google-heif --relab
 llp extract motion.jpg --still --video --xmp --out new-extracted
 llp agtm motion.jpg --time 13/16 --out new-agtm
 llp agtm movie.mp4 --video-input --time 13/16 --out new-agtm-from-video
+llp probe motion.jpg
 llp xmp motion.jpg
 llp demux motion.jpg --out new-demuxed
 llp strip motion.jpg --out new-still
@@ -33,6 +34,18 @@ llp remove-tracks movie.mp4 --tracks 3 --out new-removed
 llp conformance still.avif --options-json '{"profile":"heif-color-2025"}'
 llp conformance movie.mp4 --tracks 1,2 --options-json '{"profile":"google-video-container-1.0"}'
 ```
+
+For local files larger than 32 MiB, `parse`, `check`, `extract`,
+`demux` and `strip` use the bounded streaming path instead of reading the whole
+file: the report carries `"streamed": true`, a probe snapshot, bounded
+`videoSummary` and `layoutInvariants`, and the movie is copied in 64 KiB chunks.
+Smaller files keep the established in-memory report shape.
+
+`probe` streams a local file through `Read + Seek`: it reads bounded
+header/trailer regions and reports `isMotionPhoto`, format, dialect, layout,
+still/movie MIME, still/video ranges, file size and the exact `bytesRead` budget.
+It never snapshots the whole file. Embed the same request in the operation
+protocol with `{"action":"probe"}`.
 
 `xmp` accepts a raw XMP document or extracts the XMP packet from a supported
 container (JPEG APP1, HEIF/AVIF XMP item, or SEF) before parsing. `demux` writes

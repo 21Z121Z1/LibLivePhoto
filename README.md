@@ -65,6 +65,18 @@ order) read from the containers. Host apps keep their own thresholds.
 
 This creates `llp-demo-extracted/resource-1.mp4`. The output directory must not already exist.
 
+### Probe without reading the whole file
+
+```sh
+./target/debug/llp probe web/public/demo/motion-photo.jpg
+```
+
+`probe` opens a local file, reads only bounded header and trailer regions, and
+reports the format, dialect, still/movie ranges, file size and exact bytes read.
+Use it for large files or for a gallery's live-photo badge pass. For local files above 32 MiB, `parse`, `check`,
+`extract`, `demux` and `strip` also use the bounded streaming path and report
+`"streamed": true`.
+
 ### Demux a clean still and movie
 
 ```sh

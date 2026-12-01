@@ -62,6 +62,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 视频保存为 `llp-demo-extracted/resource-1.mp4`。输出目录必须尚不存在，工具会自行创建。
 
+### 不读整文件的探测
+
+```sh
+./target/debug/llp probe web/public/demo/motion-photo.jpg
+```
+
+`probe` 打开本地文件，只读有界的头尾区域，报告格式、方言、静图/视频区间、文件大小与实际读取字节数。适合大文件或相册的实况徽标批量判定。本地文件大于 32 MiB 时，`parse`、`check`、`extract`、`demux`、`strip` 也使用有界流式路径，并在报告中标记 `"streamed": true`。
+
 ### 解包纯净静图与视频
 
 ```sh

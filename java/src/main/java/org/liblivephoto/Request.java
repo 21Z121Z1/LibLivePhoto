@@ -13,5 +13,7 @@ public final class Request {
   public Request tracks(long... ids){List<Long> out=new ArrayList<>();for(long id:ids){if(id<1||id>0xffffffffL)throw new IllegalArgumentException("positive track ID required");out.add(id);}values.put("trackIds",out);return this;}
   public Request option(String key,String value){values.put(key,Objects.requireNonNull(value));return this;}
   public Request option(String key,boolean value){values.put(key,value);return this;}
+  /** Operation action string; used by streaming limit selection. */
+  public String action(){Object value=values.get("action");return value instanceof String?(String)value:"";}
   public String toJson(){return Json.write(values);}
 }

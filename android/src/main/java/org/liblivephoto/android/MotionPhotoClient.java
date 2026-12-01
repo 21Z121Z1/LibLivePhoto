@@ -83,7 +83,7 @@ public final class MotionPhotoClient implements AutoCloseable {
         private Source(ParcelFileDescriptor descriptor, long offset, long length) { this.descriptor=descriptor;this.offset=offset;this.length=length; }
         /** Borrowed descriptor. Cursor and lifetime remain the caller's. */
         public static Source range(ParcelFileDescriptor descriptor, long offset, long length) {
-            if (descriptor == null || offset < 0 || length <= 0 || length > MotionPhotoService.MAX_INPUT_BYTES || offset > Long.MAX_VALUE-length)
+            if (descriptor == null || offset < 0 || length <= 0 || length > MotionPhotoService.MAX_STREAM_INPUT_BYTES || offset > Long.MAX_VALUE-length)
                 throw new IllegalArgumentException("invalid source range");
             return new Source(descriptor, offset, length);
         }
@@ -96,8 +96,12 @@ public final class MotionPhotoClient implements AutoCloseable {
     public Operation execute(Request request, Source primary, Source movie, NativeEngine.Progress progress) throws IOException, RemoteException {
         IMotionPhotoService remote = service;
         if (remote == null || closed.get()) throw new IllegalStateException("client is not connected");
-        if ((primary == null ? 0 : primary.length) + (movie == null ? 0 : movie.length) > MotionPhotoService.MAX_INPUT_BYTES)
-            throw new IOException("aggregate service input limit is 32 MiB");
+        boolean streaming = MotionPhotoService.STREAMING_ACTIONS.contains(request.action());
+        long limit = streaming ? MotionPhotoService.MAX_STREAM_INPUT_BYTES : MotionPhotoService.MAX_INPUT_BYTES;
+        if (streaming && (primary == null || movie != null))
+            throw new IOException("streaming actions require one primary source");
+        if ((primary == null ? 0 : primary.length) + (movie == null ? 0 : movie.length) > limit)
+            throw new IOException(streaming ? "aggregate streaming limit is 2 GiB" : "aggregate service input limit is 32 MiB");
         ParcelFileDescriptor[] pipe = ParcelFileDescriptor.createReliablePipe();
         Operation op = new Operation(remote, pipe[0], progress); active.add(op);
         try (ParcelFileDescriptor p = primary == null ? null : ParcelFileDescriptor.dup(primary.descriptor.getFileDescriptor());
@@ -113,6 +117,22 @@ public final class MotionPhotoClient implements AutoCloseable {
             try { pipe[1].close(); } catch (IOException ignored) {}
             op.fail(e); throw e;
         }
+    }
+    /** Streaming recognition of one local source; no complete byte snapshot. */
+    public Operation probe(Source primary, NativeEngine.Progress progress) throws IOException, RemoteException {
+        return execute(new Request("probe"), primary, null, progress);
+    }
+    /** Streaming demux of one source; the LLP1 envelope carries still and movie files. */
+    public Operation demux(Source primary, NativeEngine.Progress progress) throws IOException, RemoteException {
+        return execute(new Request("demux"), primary, null, progress);
+    }
+    /** Streaming clean-still extraction of one source. */
+    public Operation strip(Source primary, NativeEngine.Progress progress) throws IOException, RemoteException {
+        return execute(new Request("strip"), primary, null, progress);
+    }
+    /** Streaming movie extraction of one source. */
+    public Operation extractVideo(Source primary, NativeEngine.Progress progress) throws IOException, RemoteException {
+        return execute(new Request("extract").option("video", true).option("still", false), primary, null, progress);
     }
     public final class Operation {
         private final IMotionPhotoService remote;

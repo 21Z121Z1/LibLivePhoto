@@ -47,6 +47,20 @@ carries only small request/progress/status values. A result is decoded fully
 before the host can explicitly write a new output file. The service rejects a
 regular output file, so it cannot overwrite an input by aliasing its descriptor.
 
+The **streaming descriptor path** accepts `probe`, `extract`, `demux` and `strip`
+with a **2 GiB** file-range budget. These actions never snapshot the whole file:
+Rust reads bounded header/trailer regions through `Read + Seek` and copies the
+movie in 64 KiB chunks. `NativeEngine.probeFd` and
+`NativeEngine.processStreamFd` are the JNI file-descriptor entry points, and
+`MotionPhotoClient.probe/demux/strip/extractVideo` submit the same request
+actions through the existing AIDL `submit` method. The legacy byte-snapshot
+path keeps its explicit 32 MiB service and 128 MiB `NativeEngine` limits; those
+remain the documented memory bound. XMP/HEIF metadata, `moov`, XML depth and
+box counts keep independent budgets (for example a 4 MiB XMP cap) even when the
+file is much larger. The client still decodes one LLP1 envelope in memory with a
+160 MiB response budget, so a host that needs larger exports should use one
+streaming action per output file or the Rust CLI.
+
 Build: `new Request("build").inputKind("parts").target("google-jpeg")`
 with two sources and an `ExactTime`. Check: `new Request("check")`. Extract:
 `new Request("extract").option("video",true)...`. Metadata parser also supports

@@ -36,6 +36,15 @@
   dimensions, rotation, video/audio codec, brands, `moov` order, size) to
   `llp parse` and `llp check`. Host apps keep the threshold policy.
 
+- Add a bounded `Read + Seek` probe (`llp probe`, protocol
+  `{"action":"probe"}`) that reports the format, dialect, ranges and exact bytes
+  read without snapshotting the whole file. Add streaming `extract_video_to`,
+  `demux_to` and `strip_to_still_to` exports and `parse_movie_info_reader`.
+- Decouple Android file size from metadata memory budgets: a 2 GiB streaming
+  descriptor path serves `probe`, `extract`, `demux` and `strip`, while the
+  legacy byte-snapshot path keeps its 32 MiB service and 128 MiB JNI limits and
+  XMP/moov/box/XML budgets stay independent.
+
 ## 0.1.0 — 2026-11-06
 
 First ordinary release of the Rust core and `llp` CLI.

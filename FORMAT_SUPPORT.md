@@ -61,6 +61,13 @@ prefixes remain readable. `llp check` reports a `layoutInvariants` object for
 single-file Android targets: movie EOF alignment, trailing undeclared bytes,
 GainMap and MPF ordering, and Motion Photo / legacy MicroVideo mixing.
 
+A bounded streaming path is available for large files. `llp probe` and
+`probe_reader` read only header and trailer regions and report the exact byte
+budget. Streaming `extract_video_to`, `demux_to` and `strip_to_still_to`
+copy the movie in fixed 64 KiB chunks. The streaming file budget is independent
+from metadata memory budgets: XMP is capped at 4 MiB, `moov`/`meta` reads have
+their own caps, and no code path loads the complete movie or `mdat`.
+
 The repository contains synthetic test vectors and hashes of external originals.
 It does not redistribute the external photos or proprietary components.
 

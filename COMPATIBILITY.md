@@ -64,6 +64,13 @@ movie stays at end of file, and written GainMap and MPF data precede it.
 `llp check` reports these facts as `layoutInvariants`. A vendor source that
 declares extra resources after the movie keeps `videoAtEndOfFile=false` and
 remains an accepted source rather than a rewritten output.
+
+Streaming entry points (`probe_reader`, `extract_video_to`, `demux_to`,
+`strip_to_still_to` and `parse_movie_info_reader`) return the same bytes as the
+in-memory paths; they only change the read pattern and the file-size budget.
+`probe` reports `bytesRead` so a host can audit the bounded reads. The Android
+service keeps its legacy 32 MiB byte-snapshot limit and adds a 2 GiB descriptor
+streaming path; neither limit changes the metadata safety budgets.
 A JPEG/HEIF container change reports `TranscodeRequired` and blocks execution.
 
 The default policy rejects resources without an evidenced native mapping.

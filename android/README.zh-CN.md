@@ -28,6 +28,8 @@ client.ready().thenAccept(connected -> {
 
 有界描述符使用 `MotionPhotoClient.Source.range(fd, offset, length)`。定位读取保留调用方游标，不关闭其描述符。宿主负责打开路径；内存输入可直接使用 `NativeEngine`，或转换为宿主持有的临时 FD。服务合计输入上限为 **32 MiB**，请求 JSON 为 64 KiB，每个服务允许一个运行作业和两个排队作业。这些是明确的适配层限制，区别于核心/JVM 限制。管道及不可 seek 输入在区间验证时被拒绝。响应通过可靠输出管道传送 LLP1，客户端响应预算为 160 MiB；Binder 只携带小型请求、进度和状态。宿主必须完整解码结果后，才可明确写出新文件。服务拒绝普通输出文件，避免输出描述符与输入别名时覆盖原文件。
 
+**流式描述符路径**接受 `probe`、`extract`、`demux` 与 `strip`，文件区间预算为 **2 GiB**。这些动作不会把整文件快照进内存：Rust 通过 `Read + Seek` 只读取有界的头尾区域，并以 64 KiB 块拷贝视频。`NativeEngine.probeFd` 与 `NativeEngine.processStreamFd` 是 JNI 文件描述符入口，`MotionPhotoClient.probe/demux/strip/extractVideo` 通过既有 AIDL `submit` 提交相同动作。旧的字节快照路径保留明确上限（服务 32 MiB、`NativeEngine` 128 MiB），这仍是文档化的内存边界。即使文件更大，XMP/HEIF 元数据、`moov`、XML 深度与 box 数量仍各自受独立预算约束（例如 XMP 上限 4 MiB）。客户端仍会在内存中完整解码一个 LLP1 响应（160 MiB 预算），因此需要更大导出的宿主应每个输出文件执行一个流式动作，或使用 Rust CLI。
+
 构建使用 `new Request("build").inputKind("parts").target("google-jpeg")`，提供两个源和 `ExactTime`；检查使用 `new Request("check")`，提取使用 `new Request("extract").option("video",true)...`。元数据解析器也支持 `parse`、`metadata`、`classify-metadata`、`xmp`、`agtm` 和提供者过滤，请求结构与 Java API/CLI 相同。服务拒绝超出自身角色的动作。`NativeResult.success` 与结构化元数据表示核心失败；连接、IPC 或截断响应会使 future 异常完成。取消停止读取/排队工作，丢弃迟到结果；同步 Rust 阶段内部不可中断。回调进程死亡会取消工作。
 
 参见[官方 AIDL 线程和所有权说明](https://developer.android.com/develop/background-work/services/aidl)及 [ParcelFileDescriptor](https://developer.android.com/reference/android/os/ParcelFileDescriptor)。构建收据与已安装 APK 的运行证据分开记录。模拟器服务成功不验证厂商相册、相机拍摄或真实设备 HDR 渲染，不使用设备访问或权限绕过。

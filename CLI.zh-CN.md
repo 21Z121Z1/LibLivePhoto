@@ -16,6 +16,7 @@ llp build still.heic --movie video.mp4 --time 13/16 --target google-heif --relab
 llp extract motion.jpg --still --video --xmp --out new-extracted
 llp agtm motion.jpg --time 13/16 --out new-agtm
 llp agtm movie.mp4 --video-input --time 13/16 --out new-agtm-from-video
+llp probe motion.jpg
 llp xmp motion.jpg
 llp demux motion.jpg --out new-demuxed
 llp strip motion.jpg --out new-still
@@ -25,6 +26,10 @@ llp remove-tracks movie.mp4 --tracks 3 --out new-removed
 llp conformance still.avif --options-json '{"profile":"heif-color-2025"}'
 llp conformance movie.mp4 --tracks 1,2 --options-json '{"profile":"google-video-container-1.0"}'
 ```
+
+对于大于 32 MiB 的本地文件，`parse`、`check`、`extract`、`demux` 与 `strip` 使用有界流式路径，不再整文件读入：报告带 `"streamed": true`、探测快照、有界 `videoSummary` 与 `layoutInvariants`，视频以 64 KiB 块拷贝。较小文件保持既有内存版报告结构。
+
+`probe` 通过 `Read + Seek` 流式读取本地文件：只读有界的头尾区域，报告 `isMotionPhoto`、格式、方言、布局、静图/视频 MIME、静图/视频区间、文件大小与实际 `bytesRead` 预算，不会把整文件快照进内存。操作协议中可用 `{"action":"probe"}` 调用同一路径。
 
 `xmp` 接受纯 XMP 文档，也接受受支持的容器（JPEG APP1、HEIF/AVIF XMP 项或 SEF），先从容器提取 XMP 数据包再解析。`demux` 输出纯净静图与内嵌视频；`strip` 只输出纯净静图。两者保留已编码静图像素、EXIF、ICC 与 GainMap 数据，移除 Motion Photo XMP、视频与厂商尾部，并重映射 MPF 偏移；去除实况后的静图不会再被识别为动态照片。`parse` 与 `check` 报告纯容器级 `videoSummary`（时长、编码与显示尺寸、旋转、视频/音频编码、品牌、`moov` 顺序与大小）。`check` 还报告单文件 Android 目标的 `layoutInvariants`。阈值策略由宿主 App 决定。
 
