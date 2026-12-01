@@ -16,7 +16,7 @@
 | 旧版 Google MicroVideo | 通过 XMP 的 `MicroVideoOffset` 定位追加的视频 | 转为 Android 动态照片或复制原文件 | 合成目录、偏移与区间用例 |
 | 三星 SEF 106/107 | 直接记录和指针记录，包括无版本 HEIF 样本 | `samsung-jpeg-sef` 写入 JPEG 直接记录 | 原始记录、目录边界、异常指针与显式视频选择 |
 
-Android JPEG 在 XMP 中写入 `Camera:MotionPhoto=1`、`Camera:MotionPhotoVersion=1` 和 `Container:Directory`。HEIF、AVIF 追加更新后的元数据和顶层 `mpvd` 视频盒，编码图像项留在原处。原 `meta` 盒改为同样大小的 `free` 盒。`Primary` 的填充长度为 `mpvd` 的头部长度，即 8 或 16 字节。见 [Google Motion Photo 测试](../crates/liblivephoto/tests/google_motion_photo.rs)。
+Android JPEG 在 XMP 中写入 `GCamera:MotionPhoto=1`、`GCamera:MotionPhotoVersion=1` 和 `Container:Directory`。HEIF、AVIF 追加更新后的元数据和顶层 `mpvd` 视频盒，编码图像项留在原处。原 `meta` 盒改为同样大小的 `free` 盒。`Primary` 的填充长度为 `mpvd` 的头部长度，即 8 或 16 字节。见 [Google Motion Photo 测试](../crates/liblivephoto/tests/google_motion_photo.rs)。
 
 Apple 读取 `mebx` 的 still-image-time 标记，并用支持的单位速率媒体编辑和空编辑换算时间。影片没有编辑列表时返回媒体时间。`.pvt` 封装经过校验的配对文件，其中 `PFVideoComplementMetadataVersionKey` 为字符串 `"1"`。
 
@@ -48,3 +48,5 @@ Apple 读取 `mebx` 的 still-image-time 标记，并用支持的单位速率媒
 - 语法用例涵盖 ICC 4.4 外层结构、AAC-LC PCE 声道声明、条目版本 0/1 的 `wave`/`esds`，以及位宽为 4、8、16 的非分片 `stz2` 索引。测试检查字节保留、精确时间和异常输入。见[语法样本](../fixtures/syntax/README.zh-CN.md)。
 
 仓库提供合成测试样本及外部原件的哈希。特定版本的 Google 相册扫描规则见[兼容性](COMPATIBILITY.zh-CN.md#android-输出与-google-相册扫描)。
+
+标准 Android 写入器使用 `GCamera:` 前缀，纯静图使用 `GCamera:MotionPhoto="0"`；读取按命名空间 URI 解析，兼容其他前缀。

@@ -202,6 +202,39 @@ fn ext(mime: &str) -> &'static str {
         _ => "bin",
     }
 }
+fn xmp_report(doc: &XmpDocument) -> Value {
+    let fields = doc.fields();
+    json!({"camera":fields.camera_values.iter().map(|(k,v)|(k,v.to_string())).collect::<std::collections::BTreeMap<_,_>>(),"directory":fields.directory.iter().map(|i|json!({"mime":i.mime,"semantic":i.semantic,"length":i.length.to_string(),"padding":i.padding.to_string()})).collect::<Vec<_>>(),"motionValidation":doc.validate_motion().err().map(|e|e.to_string())})
+}
+/// Extract and parse XMP from a container (JPEG/HEIF/AVIF/SEF). A raw XML
+/// document is parsed directly by the caller. This does not rewrite the input.
+fn parse_xmp_from_container(
+    primary: &[u8],
+    handlers: &HandlerOptions,
+) -> std::result::Result<XmpDocument, MotionPhotoReadError> {
+    let parse_options = ParseOptions {
+        max_input_bytes: MAX_INPUT,
+        ..ParseOptions::compatible()
+    };
+    if let Ok(photo) =
+        MotionPhoto::parse_with_handlers(Input::SingleFile(primary), parse_options, handlers)
+    {
+        if let Some(packet) = photo.xmp_bytes()? {
+            return XmpDocument::parse(packet.as_ref());
+        }
+    }
+    let collection = MetadataEngine::new().parse(primary, handlers)?;
+    for (index, block) in collection.blocks.iter().enumerate() {
+        if block.kind.as_str() == "XMP" {
+            let mut bytes = Vec::new();
+            collection.extract_block(index, primary, &mut bytes, MAX_INPUT as u64)?;
+            return XmpDocument::parse(&bytes);
+        }
+    }
+    Err(MotionPhotoReadError::MetadataMismatch(
+        "no XMP metadata in container",
+    ))
+}
 enum ExtractFile<'p> {
     Resource {
         resource: &'p Resource,
@@ -572,14 +605,20 @@ fn execute(
         ));
     }
     if action == "xmp" {
-        return Ok(match XmpDocument::parse(primary) {
-            Ok(doc) => {
-                let fields = doc.fields();
-                ok(
-                    json!({"camera":fields.camera_values.iter().map(|(k,v)|(k,v.to_string())).collect::<std::collections::BTreeMap<_,_>>(),"directory":fields.directory.iter().map(|i|json!({"mime":i.mime,"semantic":i.semantic,"length":i.length.to_string(),"padding":i.padding.to_string()})).collect::<Vec<_>>(),"motionValidation":doc.validate_motion().err().map(|e|e.to_string())}),
-                    Vec::new(),
-                )
+        let document = match primary.first() {
+            Some(first) if *first == b'<' || first.is_ascii_whitespace() => {
+                XmpDocument::parse(primary)
             }
+            Some(_) => parse_xmp_from_container(primary, &options),
+            None => {
+                return Ok(OperationResult::failure(
+                    "invalidRequest",
+                    "empty XMP input",
+                ))
+            }
+        };
+        return Ok(match document {
+            Ok(doc) => ok(xmp_report(&doc), Vec::new()),
             Err(e) => OperationResult::failure(code(&e), e),
         });
     }
@@ -691,9 +730,53 @@ fn execute(
             let valid = issues.as_ref().is_ok_and(|v| v.is_empty());
             Ok(OperationResult {
                 success: valid,
-                metadata: json!({"valid":valid,"structuralChecks":format!("{:?}",report.checks),"diagnostics":photo.diagnostics().iter().map(|d|format!("{d:?}")).collect::<Vec<_>>(),"metadataIssues":issues.as_ref().ok(),"metadataError":metadata.err().map(|e|e.to_string())}),
+                metadata: json!({"valid":valid,"structuralChecks":format!("{:?}",report.checks),"diagnostics":photo.diagnostics().iter().map(|d|format!("{d:?}")).collect::<Vec<_>>(),"metadataIssues":issues.as_ref().ok(),"metadataError":metadata.err().map(|e|e.to_string()),"layoutInvariants":photo.layout_invariants().ok().map(|layout|layout.json()),"videoSummary":photo.embedded_video_summary().ok().map(|summary|summary.json())}),
                 files: Vec::new(),
             })
+        }
+        "demux" => {
+            let demuxed = photo.demux().map_err(|e| e.to_string())?;
+            let mut files = vec![OperationFile {
+                name: format!("still.{}", ext(&demuxed.still_mime)),
+                mime: demuxed.still_mime.clone(),
+                resource_id: None,
+                bytes: demuxed.still,
+            }];
+            if let (Some(video), Some(mime)) = (demuxed.video, demuxed.video_mime) {
+                files.push(OperationFile {
+                    name: format!("video.{}", ext(&mime)),
+                    mime,
+                    resource_id: None,
+                    bytes: video,
+                });
+            }
+            Ok(ok(
+                json!({
+                    "presentationTime": demuxed.presentation_time.map(|t| json!({"value": t.value.to_string(), "timescale": t.timescale})),
+                    "layoutInvariants": photo.layout_invariants().ok().map(|layout| layout.json()),
+                    "videoSummary": photo.embedded_video_summary().ok().map(|summary| summary.json()),
+                }),
+                files,
+            ))
+        }
+        "strip" => {
+            let still = photo.strip_to_still().map_err(|e| e.to_string())?;
+            let mime = photo.still().mime.clone();
+            let bytes = still.len().to_string();
+            Ok(ok(
+                json!({
+                    "stillMime": mime,
+                    "stillBytes": bytes,
+                    "layoutInvariants": photo.layout_invariants().ok().map(|layout| layout.json()),
+                    "videoSummary": photo.embedded_video_summary().ok().map(|summary| summary.json()),
+                }),
+                vec![OperationFile {
+                    name: format!("still.{}", ext(&mime)),
+                    mime,
+                    resource_id: None,
+                    bytes: still,
+                }],
+            ))
         }
         "extract" => CheckedExtraction::from_request(&photo, v)?.materialize(),
         "agtm" => Ok(agtm(

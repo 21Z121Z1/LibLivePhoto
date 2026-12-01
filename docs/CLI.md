@@ -10,7 +10,9 @@ llp parse motion.jpg
 llp check motion.jpg
 llp metadata ordinary.heic
 llp extract motion.jpg --still --video --xmp --out new-extracted
-llp xmp metadata.xmp
+llp xmp motion.jpg
+llp demux motion.jpg --out new-demuxed
+llp strip motion.jpg --out new-still
 ```
 
 ## Inputs and options
@@ -85,3 +87,5 @@ llp conformance profile.icc --options-json '{"profile":"icc-structure-v4.4"}'
 `conformance` runs read-only checks on one input. For video, `--tracks` names the primary track followed by an optional distinct secondary track. The report lists `checkedRules` and issues of kind `Violation`, `Unsupported`, or `Recommendation`. Violations and unsupported required facts make the query fail.
 
 Pass raw ICC bytes to `icc-structure-v4.4`. It checks the 4.4 envelope and reports unsupported versions, retaining unknown and private payloads as raw data. Inspection and video profile queries expose AAC-LC/PCE channel declarations and supported QuickTime entry-version 0/1 `wave`/`esds` forms. Profile rules, including the published AAC 44 kHz/44100 Hz wording, are documented in [Core integration](CORE_INTEGRATION.md).
+
+`xmp` accepts raw XMP and JPEG, HEIF, AVIF and SEF containers. `demux` / `strip` remove motion metadata and video without re-encoding the still, preserving GainMap, EXIF and ICC and remapping MPF. `parse` / `check` provide container-level `videoSummary`; `check` also provides `layoutInvariants`. Threshold policy belongs to the host.

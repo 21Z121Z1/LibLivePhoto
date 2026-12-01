@@ -667,7 +667,7 @@ fn android_description_with_attributes(
         .transpose()?
         .map_or(-1, |t| t.value);
     let mut description = format!(
-        r#"<rdf:Description xmlns:rdf="{RDF}" xmlns:Camera="{CAMERA}" xmlns:Container="{CONTAINER}" xmlns:Item="{ITEM}" Camera:MotionPhoto="1" Camera:MotionPhotoVersion="1" Camera:MotionPhotoPresentationTimestampUs="{us}"{attributes}>"#
+        r#"<rdf:Description xmlns:rdf="{RDF}" xmlns:GCamera="{CAMERA}" xmlns:Container="{CONTAINER}" xmlns:Item="{ITEM}" GCamera:MotionPhoto="1" GCamera:MotionPhotoVersion="1" GCamera:MotionPhotoPresentationTimestampUs="{us}"{attributes}>"#
     );
     append_directory(
         &mut description,
@@ -916,7 +916,7 @@ pub(crate) fn write_still_xmp(
     replace_private: bool,
 ) -> Result<Vec<u8>> {
     let mut description = format!(
-        r#"<rdf:Description xmlns:rdf="{RDF}" xmlns:Camera="{CAMERA}" xmlns:Container="{CONTAINER}" xmlns:Item="{ITEM}" Camera:MotionPhoto="0">"#
+        r#"<rdf:Description xmlns:rdf="{RDF}" xmlns:GCamera="{CAMERA}" xmlns:Container="{CONTAINER}" xmlns:Item="{ITEM}" GCamera:MotionPhoto="0">"#
     );
     if let Some(primary) = items.first().filter(|_| items.len() > 1) {
         append_directory(

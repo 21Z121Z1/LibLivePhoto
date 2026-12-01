@@ -238,3 +238,103 @@ fn raw_metadata_blocks_are_exact_source_bytes_including_complete_large_trailers(
         .success
     );
 }
+
+#[test]
+fn xmp_action_reads_raw_xml_and_container_packets() {
+    let xml = common::xmp(64, 123_000, "");
+    let result = process(r#"{"action":"xmp"}"#, xml.as_bytes(), &[]);
+    assert!(result.success, "{:?}", result.metadata);
+    assert_eq!(result.metadata["camera"]["MotionPhoto"], "1");
+    assert_eq!(result.metadata["directory"][1]["semantic"], "MotionPhoto");
+    assert!(result.files.is_empty());
+
+    let movie = common::movie(1000, 1);
+    let jpeg = [
+        common::jpeg(&common::xmp(movie.len(), 123_000, "")),
+        movie.clone(),
+    ]
+    .concat();
+    let result = process(r#"{"action":"xmp"}"#, &jpeg, &[]);
+    assert!(result.success, "{:?}", result.metadata);
+    assert_eq!(result.metadata["camera"]["MotionPhoto"], "1");
+    assert_eq!(result.metadata["camera"]["MotionPhotoVersion"], "1");
+
+    let still = common::heif(b"heic");
+    let photo = liblivephoto::MotionPhoto::parse(
+        liblivephoto::Input::Parts {
+            still: &still,
+            movie: &movie,
+            presentation: liblivephoto::MediaTime::new(123, 1000),
+        },
+        liblivephoto::ParseOptions::strict(),
+    )
+    .unwrap();
+    let output = photo
+        .plan(
+            liblivephoto::TargetProfile::AndroidHeif,
+            liblivephoto::WritePolicy::default(),
+        )
+        .execute()
+        .unwrap();
+    let result = process(r#"{"action":"xmp"}"#, &output.files[0].bytes, &[]);
+    assert!(result.success, "{:?}", result.metadata);
+    assert_eq!(result.metadata["camera"]["MotionPhoto"], "1");
+    assert_eq!(result.metadata["directory"][1]["semantic"], "MotionPhoto");
+}
+
+#[test]
+fn check_reports_layout_invariants_for_canonical_single_file() {
+    let movie = common::movie(1000, 1);
+    let jpeg = [
+        common::jpeg(&common::xmp(movie.len(), 123_000, "")),
+        movie.clone(),
+    ]
+    .concat();
+    let result = process(r#"{"action":"check"}"#, &jpeg, &[]);
+    assert!(result.success, "{:?}", result.metadata);
+    let layout = &result.metadata["layoutInvariants"];
+    assert_eq!(layout["videoAtEndOfFile"], true, "{layout}");
+    assert_eq!(layout["trailingUndeclaredBytes"], "0", "{layout}");
+    assert_eq!(layout["motionItemLengthMatches"], true, "{layout}");
+    assert_eq!(layout["canonicalSingleFile"], true, "{layout}");
+    let checks = result.metadata["structuralChecks"].as_str().unwrap();
+    assert!(checks.contains("LayoutInvariants"), "{checks}");
+    let summary = &result.metadata["videoSummary"];
+    assert_eq!(summary["durationMs"], 2000, "{summary}");
+    assert_eq!(summary["videoCodec"], "avc1", "{summary}");
+    assert_eq!(summary["moovBeforeMdat"], true, "{summary}");
+    assert_eq!(summary["schemaVersion"], 1, "{summary}");
+}
+
+#[test]
+fn demux_and_strip_actions_return_clean_resources() {
+    let movie = common::movie(1000, 1);
+    let input = [
+        common::jpeg(&common::xmp(movie.len(), 123_000, "")),
+        movie.clone(),
+    ]
+    .concat();
+    let demuxed = process(r#"{"action":"demux"}"#, &input, &[]);
+    assert!(demuxed.success, "{:?}", demuxed.metadata);
+    assert_eq!(demuxed.files.len(), 2);
+    assert_eq!(demuxed.files[0].mime, "image/jpeg");
+    assert_eq!(demuxed.files[1].mime, "video/mp4");
+    assert_eq!(demuxed.files[1].bytes, movie);
+    assert!(demuxed.metadata["presentationTime"]["value"].is_string());
+    assert_eq!(
+        demuxed.metadata["layoutInvariants"]["videoAtEndOfFile"],
+        true
+    );
+    assert_eq!(demuxed.metadata["videoSummary"]["durationMs"], 2000);
+    assert_eq!(demuxed.metadata["videoSummary"]["videoCodec"], "avc1");
+
+    let stripped = process(r#"{"action":"strip"}"#, &input, &[]);
+    assert!(stripped.success, "{:?}", stripped.metadata);
+    assert_eq!(stripped.files.len(), 1);
+    assert_eq!(stripped.files[0].mime, "image/jpeg");
+    let reparsed = process(r#"{"action":"parse"}"#, &stripped.files[0].bytes, &[]);
+    assert!(
+        !reparsed.success,
+        "stripped still is still recognized as a motion asset"
+    );
+}

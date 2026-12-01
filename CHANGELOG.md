@@ -21,6 +21,11 @@
 - Enable the experimental OPlus JPEG and vivo single-file and minimal
   dual-file writers with `experimental-vendors`.
 
+- Default Android write-side XMP to `GCamera:`; readers accept other prefixes bound to the same URI.
+- Extract XMP from JPEG, HEIF, AVIF and SEF with `llp xmp`.
+- Add `LayoutInvariantReport`, `layoutInvariants` in `llp check`, and container-only `EmbeddedVideoSummary`.
+- Add `MotionPhoto::demux`, `MotionPhoto::strip_to_still`, `llp demux` and `llp strip` without re-encoding the still.
+
 ## 0.1.0 — 2026-11-06
 
 First ordinary release of the Rust core and `llp` CLI.

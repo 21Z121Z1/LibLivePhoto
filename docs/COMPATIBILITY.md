@@ -70,3 +70,5 @@ Static analysis of Google Photos 8.0.0.1011730683 (versionCode 52642432) found t
 Run `cargo run -p liblivephoto --example convert -- PROFILE NEW_OUTPUT_DIR STILL [MOVIE] [--pair-id ID] [--sidecars|--allow-drop]`. Profiles are `preserve`, `google-jpeg`, `google-heif`, `google-avif`, `apple`, and `samsung-jpeg-sef`.
 
 The example prints the plan, validates output with the library reader, and writes files individually into a new directory. Sidecar names include resource IDs, and `report.txt` records dispositions. To package an Apple pair with the version-1 complement plist, use `llp build --target apple-pvt`. See [CLI build targets](CLI.md#build-targets).
+
+Android writers default to `GCamera:` and readers accept other prefixes bound to the same URI. `llp check` reports video EOF alignment, trailing bytes, GainMap/MPF ordering and mixed generations in `layoutInvariants`. Vendor source files need not satisfy output invariants.

@@ -257,3 +257,102 @@ fn metadata_version_ranges_and_invalid_input_have_explicit_exit_results() {
     );
     assert_eq!(run(&["check", s(&wrapped)]).status.code(), Some(1));
 }
+
+#[test]
+fn xmp_cli_reads_container_embedded_packets() {
+    let result = run(&["xmp", s(&demo("motion-photo.jpg"))]);
+    assert_eq!(
+        result.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&result.stdout)
+    );
+    let value: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert_eq!(value["metadata"]["camera"]["MotionPhoto"], "1");
+    assert_eq!(value["metadata"]["directory"][1]["semantic"], "MotionPhoto");
+}
+
+#[test]
+fn built_android_output_uses_gcamera_prefix_and_check_reports_layout() {
+    let scratch = Scratch::new();
+    let out = scratch.0.join("built");
+    let built = run(&[
+        "build",
+        s(&demo("cover.jpg")),
+        "--movie",
+        s(&demo("motion.mp4")),
+        "--time",
+        "13/16",
+        "--target",
+        "google-jpeg",
+        "--out",
+        s(&out),
+    ]);
+    assert_eq!(
+        built.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&built.stdout)
+    );
+    let bytes = std::fs::read(out.join("assetMP.jpg")).unwrap();
+    let text = String::from_utf8_lossy(&bytes[..1024.min(bytes.len())]);
+    assert!(
+        text.contains("xmlns:GCamera=\"http://ns.google.com/photos/1.0/camera/\""),
+        "{text}"
+    );
+    assert!(text.contains("GCamera:MotionPhoto=\"1\""), "{text}");
+    assert!(!text.contains("xmlns:Camera="), "{text}");
+    let checked = run(&["check", s(&out.join("assetMP.jpg"))]);
+    assert_eq!(
+        checked.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&checked.stdout)
+    );
+    let value: serde_json::Value = serde_json::from_slice(&checked.stdout).unwrap();
+    assert_eq!(
+        value["metadata"]["layoutInvariants"]["canonicalSingleFile"], true,
+        "{value}"
+    );
+    assert_eq!(
+        value["metadata"]["layoutInvariants"]["videoAtEndOfFile"], true,
+        "{value}"
+    );
+    assert!(value["metadata"]["structuralChecks"]
+        .as_str()
+        .unwrap()
+        .contains("LayoutInvariants"));
+    assert_eq!(value["metadata"]["videoSummary"]["durationMs"], 3000);
+    assert_eq!(value["metadata"]["videoSummary"]["videoCodec"], "avc1");
+}
+
+#[test]
+fn demux_and_strip_publish_clean_stills_that_are_not_motion_photos() {
+    let scratch = Scratch::new();
+    let demuxed = scratch.0.join("demuxed");
+    let result = run(&["demux", s(&demo("motion-photo.jpg")), "--out", s(&demuxed)]);
+    assert_eq!(
+        result.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&result.stdout)
+    );
+    assert!(demuxed.join("still.jpg").exists());
+    assert!(demuxed.join("video.mp4").exists());
+    let stripped = scratch.0.join("stripped");
+    let result = run(&["strip", s(&demo("motion-photo.jpg")), "--out", s(&stripped)]);
+    assert_eq!(
+        result.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&result.stdout)
+    );
+    let still = stripped.join("still.jpg");
+    assert!(still.exists());
+    let parsed = run(&["parse", s(&still)]);
+    assert_eq!(
+        parsed.status.code(),
+        Some(1),
+        "stripped still parsed as motion"
+    );
+}

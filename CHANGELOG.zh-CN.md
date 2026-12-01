@@ -12,6 +12,11 @@
 - 验证 Apple 封面样本并计算精确的编辑后时间。相同参数重复封装保留文件字节。保留描述辅助图像的 HEIF XMP。
 - 通过 `experimental-vendors` 启用 OPlus JPEG、vivo 单文件和 vivo 最小双文件写入。
 
+- Android 写出默认采用 `GCamera:`，读取兼容同一 URI 的其他前缀。
+- `llp xmp` 支持从 JPEG、HEIF、AVIF、SEF 提取 XMP。
+- 增加 `LayoutInvariantReport`、`llp check` 的 `layoutInvariants` 和容器级 `EmbeddedVideoSummary`。
+- 增加 `MotionPhoto::demux`、`MotionPhoto::strip_to_still` 及 `llp demux` / `llp strip`，不重编码静图。
+
 ## 0.1.0 — 2026-11-06
 
 Rust 核心与 `llp` CLI 的首个普通版本。GitHub Releases 提供源码和 SDK 归档，并记录 crates.io 的发布状态。
