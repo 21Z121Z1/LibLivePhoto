@@ -778,7 +778,10 @@ fn execute(
                     })
                     .collect::<Vec<_>>()
             });
-            let hdr_error = photo.validate_hdr_fidelity().err().map(|error| error.to_string());
+            let hdr_error = photo
+                .validate_hdr_fidelity()
+                .err()
+                .map(|error| error.to_string());
             let valid = issues.as_ref().is_ok_and(|v| v.is_empty()) && hdr_error.is_none();
             Ok(OperationResult {
                 success: valid,

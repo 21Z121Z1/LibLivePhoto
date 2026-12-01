@@ -118,19 +118,26 @@ pub(crate) fn strip_jpeg_bytes(still: &[u8], items: &[MotionPhotoItem]) -> ReadR
     // trailer and is truncated.
     let mut keep_end = eoi;
     let declared_padding = items.first().map_or(0, |item| item.padding);
-    let auxiliary_length = items.iter().skip(1)
+    let auxiliary_length = items
+        .iter()
+        .skip(1)
         .filter(|item| !item.semantic.eq_ignore_ascii_case("MotionPhoto"))
         .try_fold(0u64, |sum, item| sum.checked_add(item.length))
         .ok_or(MotionPhotoReadError::InvalidStill)?;
-    let retained_padding = if (eoi as u64).checked_add(auxiliary_length)
-        .and_then(|end| end.checked_add(declared_padding)) == Some(still.len() as u64)
+    let retained_padding = if (eoi as u64)
+        .checked_add(auxiliary_length)
+        .and_then(|end| end.checked_add(declared_padding))
+        == Some(still.len() as u64)
         && auxiliary_length > 0
     {
         declared_padding
     } else {
         0
     };
-    keep_end = keep_end.checked_add(usize::try_from(retained_padding).map_err(|_| MotionPhotoReadError::InvalidStill)?)
+    keep_end = keep_end
+        .checked_add(
+            usize::try_from(retained_padding).map_err(|_| MotionPhotoReadError::InvalidStill)?,
+        )
         .ok_or(MotionPhotoReadError::InvalidStill)?;
     for item in items.iter().skip(1) {
         if item.semantic.eq_ignore_ascii_case("MotionPhoto") {

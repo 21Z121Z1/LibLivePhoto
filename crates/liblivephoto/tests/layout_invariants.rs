@@ -165,9 +165,12 @@ fn be_u32(bytes: &[u8], at: usize) -> u32 {
 }
 
 fn gainmap_bytes() -> Vec<u8> {
-    (0..64u16)
-        .map(|i| (i as u8).wrapping_mul(37).wrapping_add(11))
-        .collect()
+    // A bounded JPEG structure, not arbitrary bytes labelled image/jpeg.
+    // Include a metadata segment to make offset shifts and payload identity visible.
+    let mut jpeg = vec![0xff, 0xd8, 0xff, 0xe2, 0x00, 0x42];
+    jpeg.extend((0..64u16).map(|i| (i as u8).wrapping_mul(37).wrapping_add(11)));
+    jpeg.extend_from_slice(&[0xff, 0xd9]);
+    jpeg
 }
 
 fn gainmap_xmp(video_len: usize, gainmap_len: usize, time: i64) -> String {

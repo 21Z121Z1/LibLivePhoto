@@ -304,7 +304,9 @@ fn probe_inner<R: Read + Seek>(
     let head = budget.read_at(0, 12)?;
     if head.starts_with(&[0xFF, 0xD8]) {
         let mut result = probe_jpeg(budget, options)?;
-        let limit = result.still_range.map_or(file_size, |range| range.upper_bound);
+        let limit = result
+            .still_range
+            .map_or(file_size, |range| range.upper_bound);
         result.hdr_summary = inspect_jpeg_probe(budget, limit, result.hdr_summary)?;
         Ok(result)
     } else if head.get(4..8) == Some(b"ftyp") {
@@ -938,7 +940,6 @@ fn apply_sef(result: &mut ProbeResult, sef: Option<&SefInfo>) -> Result<(), Moti
     Ok(())
 }
 
-
 #[derive(Default)]
 struct HdrJpegHeader {
     xmp: Option<Vec<u8>>,
@@ -1014,7 +1015,8 @@ fn scan_hdr_jpeg_header<R: Read + Seek>(
         let payload_start = pos + 2;
         let payload_len = len - 2;
         if matches!(marker, 0xe1 | 0xe2) && payload_len > 0 {
-            let Some(prefix) = hdr_read(budget, remaining, payload_start, payload_len.min(40))? else {
+            let Some(prefix) = hdr_read(budget, remaining, payload_start, payload_len.min(40))?
+            else {
                 break;
             };
             if marker == 0xe1 && prefix.starts_with(JPEG_XMP_PREFIX) && header.xmp.is_none() {
@@ -1024,9 +1026,18 @@ fn scan_hdr_jpeg_header<R: Read + Seek>(
                     payload_start + JPEG_XMP_PREFIX.len() as u64,
                     payload_len - JPEG_XMP_PREFIX.len(),
                 )?;
-            } else if primary && marker == 0xe2 && prefix.starts_with(b"MPF\0") && header.mpf.is_none() {
-                if let Some(tiff) = hdr_read(budget, remaining, payload_start + 4, payload_len - 4)? {
-                    header.mpf = Some((checked_range(marker_start, segment_end)?, payload_start + 4, tiff));
+            } else if primary
+                && marker == 0xe2
+                && prefix.starts_with(b"MPF\0")
+                && header.mpf.is_none()
+            {
+                if let Some(tiff) = hdr_read(budget, remaining, payload_start + 4, payload_len - 4)?
+                {
+                    header.mpf = Some((
+                        checked_range(marker_start, segment_end)?,
+                        payload_start + 4,
+                        tiff,
+                    ));
                 }
             } else if marker == 0xe2 {
                 if let Some((urn, prefix_len)) = crate::hdr::match_iso_21496_1_prefix(&prefix) {
@@ -1044,7 +1055,10 @@ fn scan_hdr_jpeg_header<R: Read + Seek>(
                         iso.writer_version = Some(u16::from_be_bytes([body[2], body[3]]));
                     }
                     if payload_len > prefix_len {
-                        iso.payload_ranges.push(checked_range(payload_start + prefix_len as u64, segment_end)?);
+                        iso.payload_ranges.push(checked_range(
+                            payload_start + prefix_len as u64,
+                            segment_end,
+                        )?);
                     }
                 }
             }
@@ -1078,8 +1092,12 @@ fn inspect_jpeg_probe<R: Read + Seek>(
         summary.iso_21496_1 = head.iso;
     }
     if let Some((range, base, tiff)) = head.mpf {
-        let length = summary.xmp.as_ref().and_then(|x| x.directory_gainmap_length);
-        if let Some(mut mpf) = crate::hdr::parse_mpf_index(&tiff, range, base, limit, None, length) {
+        let length = summary
+            .xmp
+            .as_ref()
+            .and_then(|x| x.directory_gainmap_length);
+        if let Some(mut mpf) = crate::hdr::parse_mpf_index(&tiff, range, base, limit, None, length)
+        {
             for entry in &mut mpf.entries {
                 if let Some(range) = entry.absolute_range.filter(|_| entry.in_bounds) {
                     if entry.index == 0 {
@@ -1087,10 +1105,16 @@ fn inspect_jpeg_probe<R: Read + Seek>(
                         continue;
                     }
                     if let Some(secondary) = scan_hdr_jpeg_header(
-                        budget, &mut remaining, range.lower_bound, range.upper_bound, false,
+                        budget,
+                        &mut remaining,
+                        range.lower_bound,
+                        range.upper_bound,
+                        false,
                     )? {
                         entry.starts_with_soi = true;
-                        if let Some(xmp) = secondary.xmp.as_deref().and_then(crate::hdr::parse_hdr_xmp) {
+                        if let Some(xmp) =
+                            secondary.xmp.as_deref().and_then(crate::hdr::parse_hdr_xmp)
+                        {
                             crate::hdr::merge_hdr_xmp(&mut summary.xmp, xmp);
                         }
                         if let Some(secondary_iso) = secondary.iso {
@@ -1104,7 +1128,8 @@ fn inspect_jpeg_probe<R: Read + Seek>(
                     }
                 }
             }
-            mpf.integrity.secondary_images_start_with_soi = mpf.entries.iter().skip(1).all(|e| e.starts_with_soi);
+            mpf.integrity.secondary_images_start_with_soi =
+                mpf.entries.iter().skip(1).all(|e| e.starts_with_soi);
             // A streaming header walk cannot verify exact EOI/entropy or the
             // positional directory match, so leave the latter unverified.
             mpf.integrity.gainmap_directory_length_matches = None;

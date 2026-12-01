@@ -292,7 +292,8 @@ pub fn inspect_still_hdr_summary(
         let mut mpf = parse_jpeg_mpf(still, directory_gainmap_length);
         if directory_gainmap_length.is_some() {
             if let Some(index) = &mut mpf {
-                index.integrity.gainmap_directory_length_matches = Some(validate_jpeg_hdr(still).is_ok());
+                index.integrity.gainmap_directory_length_matches =
+                    Some(validate_jpeg_hdr(still).is_ok());
             }
         }
         let iso = detect_jpeg_iso_21496_1(still, mpf.as_ref());
@@ -468,7 +469,8 @@ pub(crate) fn parse_mpf_index(
                     // Historical writers sometimes leave the primary size at zero.
                     // Recover the primary range from its actual EOI; never infer a secondary.
                     let effective_size = if idx == 0 && size == 0 && relative_offset == 0 {
-                        still.and_then(|bytes| liblivephoto_format::jpeg_image_end(bytes, 0).ok())
+                        still
+                            .and_then(|bytes| liblivephoto_format::jpeg_image_end(bytes, 0).ok())
                             .map_or(0, |end| end as u64)
                     } else {
                         u64::from(size)
@@ -486,7 +488,9 @@ pub(crate) fn parse_mpf_index(
                         let ok_bounds = abs_end <= still_len;
                         let soi = ok_bounds
                             && still.and_then(|bytes| {
-                                usize::try_from(abs_start).ok().and_then(|s| bytes.get(s..s + 2))
+                                usize::try_from(abs_start)
+                                    .ok()
+                                    .and_then(|s| bytes.get(s..s + 2))
                             }) == Some(&[0xff, 0xd8]);
                         (range, ok_bounds, soi)
                     };
@@ -506,26 +510,33 @@ pub(crate) fn parse_mpf_index(
     }
 
     let entries_in_bounds = !entries.is_empty()
-        && entries.iter().all(|e| e.in_bounds && e.absolute_range.is_some());
+        && entries
+            .iter()
+            .all(|e| e.in_bounds && e.absolute_range.is_some());
     let secondary_images_start_with_soi = entries
         .iter()
         .filter(|e| e.index > 0 && e.size > 0)
         .all(|e| e.starts_with_soi);
     let mut ranges: Vec<_> = entries.iter().filter_map(|e| e.absolute_range).collect();
     ranges.sort_by_key(|r| r.lower_bound);
-    let complete_nonoverlapping_images = still.map(|still| entries_in_bounds
-        && number_of_images == u32::try_from(entries.len()).ok()
-        && entries.first().is_some_and(|e| e.relative_offset == 0)
-        && entries.iter().skip(1).all(|e| e.relative_offset != 0)
-        && ranges.windows(2).all(|w| w[0].upper_bound <= w[1].lower_bound)
-        && entries.iter().all(|e| {
-            e.absolute_range.is_some_and(|r| {
-                let Some(image) = still.get(r.lower_bound as usize..r.upper_bound as usize) else {
-                    return false;
-                };
-                liblivephoto_format::jpeg_image_end(image, 0).ok() == Some(image.len())
+    let complete_nonoverlapping_images = still.map(|still| {
+        entries_in_bounds
+            && number_of_images == u32::try_from(entries.len()).ok()
+            && entries.first().is_some_and(|e| e.relative_offset == 0)
+            && entries.iter().skip(1).all(|e| e.relative_offset != 0)
+            && ranges
+                .windows(2)
+                .all(|w| w[0].upper_bound <= w[1].lower_bound)
+            && entries.iter().all(|e| {
+                e.absolute_range.is_some_and(|r| {
+                    let Some(image) = still.get(r.lower_bound as usize..r.upper_bound as usize)
+                    else {
+                        return false;
+                    };
+                    liblivephoto_format::jpeg_image_end(image, 0).ok() == Some(image.len())
+                })
             })
-        }));
+    });
     let gainmap_directory_length_matches = directory_gainmap_length.map(|declared| {
         declared > 0
             && entries.iter().any(|e| {
@@ -895,7 +906,10 @@ fn item_extents(
             continue;
         };
         let limit = if entry.construction_method == 1 {
-            parsed.idat.as_ref().and_then(|idat| meta_start.checked_add(idat.data_end as u64))
+            parsed
+                .idat
+                .as_ref()
+                .and_then(|idat| meta_start.checked_add(idat.data_end as u64))
         } else {
             file_len
         };
@@ -1067,7 +1081,8 @@ pub(crate) fn verify_jpeg_hdr_preserved(before: &[u8], after: &[u8]) -> Result<(
     let source = validate_jpeg_hdr(before)?;
     let target = validate_jpeg_hdr(after)?;
     if source.is_some() && target.is_none()
-        || mpf_secondary_bytes(before, source.as_ref()) != mpf_secondary_bytes(after, target.as_ref())
+        || mpf_secondary_bytes(before, source.as_ref())
+            != mpf_secondary_bytes(after, target.as_ref())
         || iso_payloads(before, source.as_ref()) != iso_payloads(after, target.as_ref())
         || directory_gainmap_payloads(before)? != directory_gainmap_payloads(after)?
     {
@@ -1110,7 +1125,11 @@ fn directory_gainmap_ranges(still: &[u8]) -> Result<Vec<ByteRange>, Error> {
         return Ok(Vec::new());
     };
     let parsed = crate::android::parse_xmp_with_vendor(packet)?;
-    if !parsed.items.iter().any(|item| item.semantic.eq_ignore_ascii_case("GainMap")) {
+    if !parsed
+        .items
+        .iter()
+        .any(|item| item.semantic.eq_ignore_ascii_case("GainMap"))
+    {
         return Ok(Vec::new());
     }
     let eoi = liblivephoto_format::jpeg_image_end(still, 0).map_err(|_| Error::InvalidStill)?;
@@ -1127,7 +1146,9 @@ fn directory_gainmap_ranges(still: &[u8]) -> Result<Vec<ByteRange>, Error> {
             .checked_add(usize::try_from(item.length).map_err(|_| Error::InvalidStill)?)
             .ok_or(Error::InvalidStill)?;
     }
-    let padded = eoi.checked_add(usize::try_from(padding).map_err(|_| Error::InvalidStill)?).ok_or(Error::InvalidStill)?;
+    let padded = eoi
+        .checked_add(usize::try_from(padding).map_err(|_| Error::InvalidStill)?)
+        .ok_or(Error::InvalidStill)?;
     if padded.checked_add(total) == Some(still.len()) {
         start = padded;
     }
@@ -1153,8 +1174,7 @@ fn directory_gainmap_ranges(still: &[u8]) -> Result<Vec<ByteRange>, Error> {
 pub(crate) fn verify_heif_hdr_preserved(before: &[u8], after: &[u8]) -> Result<(), Error> {
     let xmp_before = crate::heif_io::read_xmp(before)?;
     let xmp_after = crate::heif_io::read_xmp(after)?;
-    if xmp_before.as_deref().and_then(parse_hdr_xmp)
-        != xmp_after.as_deref().and_then(parse_hdr_xmp)
+    if xmp_before.as_deref().and_then(parse_hdr_xmp) != xmp_after.as_deref().and_then(parse_hdr_xmp)
     {
         return Err(Error::MetadataMismatch("HEIF HDR XMP"));
     }
@@ -1195,22 +1215,33 @@ pub(crate) fn verify_heif_hdr_preserved(before: &[u8], after: &[u8]) -> Result<(
             // XMP or a codec configuration referenced by a derived image.
             let source_items = crate::heif_io::items(before, 0)?;
             let target_items = crate::heif_io::items(after, 0)?;
-            ids.extend(source_items.iter().filter(|item| {
-                item.provenance.evidence != "HEIF primary XMP item"
-            }).filter_map(|item| item.container_item_id));
+            ids.extend(
+                source_items
+                    .iter()
+                    .filter(|item| item.provenance.evidence != "HEIF primary XMP item")
+                    .filter_map(|item| item.container_item_id),
+            );
             ids.sort_unstable();
             ids.dedup();
             for id in ids {
-                let original = source_items.iter().find(|item| item.container_item_id == Some(id));
-                let rewritten = target_items.iter().find(|item| item.container_item_id == Some(id));
+                let original = source_items
+                    .iter()
+                    .find(|item| item.container_item_id == Some(id));
+                let rewritten = target_items
+                    .iter()
+                    .find(|item| item.container_item_id == Some(id));
                 match (original, rewritten) {
                     (Some(original), Some(rewritten)) => {
                         if original.vendor_role != rewritten.vendor_role
                             || original.extents.len() != rewritten.extents.len()
-                            || original.extents.iter().zip(&rewritten.extents).any(|(a, b)| {
-                                before.get(a.lower_bound as usize..a.upper_bound as usize)
-                                    != after.get(b.lower_bound as usize..b.upper_bound as usize)
-                            })
+                            || original
+                                .extents
+                                .iter()
+                                .zip(&rewritten.extents)
+                                .any(|(a, b)| {
+                                    before.get(a.lower_bound as usize..a.upper_bound as usize)
+                                        != after.get(b.lower_bound as usize..b.upper_bound as usize)
+                                })
                         {
                             return Err(Error::MetadataMismatch("HEIF HDR item payload"));
                         }
@@ -1224,9 +1255,17 @@ pub(crate) fn verify_heif_hdr_preserved(before: &[u8], after: &[u8]) -> Result<(
     }
     fn iprp(data: &[u8]) -> Result<Option<&[u8]>, Error> {
         let top = scan_top_level_boxes(data).map_err(|_| Error::InvalidStill)?;
-        let meta = top.boxes.iter().find(|b| b.kind.as_bytes() == b"meta").ok_or(Error::InvalidStill)?;
-        let children = parse_boxes(data, meta.data_start + 4..meta.data_end).map_err(|_| Error::InvalidStill)?;
-        Ok(children.iter().find(|b| b.kind.as_bytes() == b"iprp").map(|b| &data[b.box_range()]))
+        let meta = top
+            .boxes
+            .iter()
+            .find(|b| b.kind.as_bytes() == b"meta")
+            .ok_or(Error::InvalidStill)?;
+        let children = parse_boxes(data, meta.data_start + 4..meta.data_end)
+            .map_err(|_| Error::InvalidStill)?;
+        Ok(children
+            .iter()
+            .find(|b| b.kind.as_bytes() == b"iprp")
+            .map(|b| &data[b.box_range()]))
     }
     if iprp(before)? != iprp(after)? {
         return Err(Error::MetadataMismatch("HEIF HDR item properties"));

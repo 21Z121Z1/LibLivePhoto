@@ -615,7 +615,10 @@ fn rejects_in_bounds_mpf_entry_that_truncates_the_gainmap() {
     let (base, still_len) = {
         let photo = MotionPhoto::parse(Input::SingleFile(&source), ParseOptions::strict()).unwrap();
         let summary = photo.hdr_summary().unwrap();
-        (summary.jpeg_mpf.unwrap().tiff_base as usize, photo.still_bytes().unwrap().len())
+        (
+            summary.jpeg_mpf.unwrap().tiff_base as usize,
+            photo.still_bytes().unwrap().len(),
+        )
     };
     // Shorten the second entry by two bytes, keeping its SOI and range in bounds.
     let size_pos = base + 50 + 16 + 4;
@@ -628,5 +631,8 @@ fn rejects_in_bounds_mpf_entry_that_truncates_the_gainmap() {
     let photo = MotionPhoto::parse(Input::SingleFile(&source), ParseOptions::compatible()).unwrap();
     assert!(photo.validate_hdr_fidelity().is_err());
     assert!(photo.strip_to_still().is_err());
-    assert!(photo.plan(TargetProfile::AndroidJpeg, WritePolicy::default()).execute().is_err());
+    assert!(photo
+        .plan(TargetProfile::AndroidJpeg, WritePolicy::default())
+        .execute()
+        .is_err());
 }
