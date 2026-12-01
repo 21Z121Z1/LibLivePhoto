@@ -159,7 +159,6 @@ impl VivoFooter {
             return Err(invalid("invalid vivo ID separator"));
         }
         let raw_id = &tail47[4..32];
-        // `MediaExtendInfo.c()` zero-pads IDs shorter than 28 bytes; accept trailing NULs on read.
         let trimmed_len = raw_id
             .iter()
             .rposition(|&b| b != 0)
@@ -171,7 +170,6 @@ impl VivoFooter {
         let identifier =
             String::from_utf8(id_bytes.to_vec()).map_err(|_| invalid("invalid ID encoding"))?;
 
-        // Check for optional 12-byte refocusAlgoSource block immediately before the 47-byte tail.
         let (refocus_algo_source, tail_start) = if data.len() >= 59 {
             let pre12 = &data[data.len() - 59..tail47_start];
             if pre12[0..3] == [0, 0, 0] && pre12[3] != 0 && pre12[4..12] == [0; 8] {
@@ -183,7 +181,6 @@ impl VivoFooter {
             (None, tail47_start)
         };
 
-        // Check for `"cameralbum!"` JSON block immediately before `tail_start`.
         if tail_start >= 15 && &data[tail_start - 11..tail_start] == MARKER {
             let mark = tail_start - 11;
             let json_end = mark - 4;
@@ -222,7 +219,6 @@ impl VivoFooter {
             });
         }
 
-        // Legacy 47/59-byte tail without JSON block.
         let mut fields = Map::new();
         fields.insert("com.android.camera.livephoto".into(), json!(identifier));
         if let Some(src) = refocus_algo_source {
@@ -261,7 +257,6 @@ impl VivoFooter {
             }
             let body =
                 serde_json::to_vec(&self.fields).map_err(|_| invalid("footer serialization"))?;
-            // `z60/g.java:606` and `z60/i.java:29` enforce `length < 10240`.
             if body.len() >= MAX_JSON_LEN {
                 return Err(Error::InputLimit);
             }
@@ -665,8 +660,6 @@ fn prepare_movie_for_append(original: &[u8]) -> Result<Vec<u8>> {
         b.kind.as_bytes() == b"uuid"
             && (payload.starts_with(BOX_UUID_EXT_STREAM) || payload.starts_with(BOX_UUID_EXT_INFO))
     };
-    // Drop superseded tail boxes. Keep the offsets of any following boxes when
-    // vivo metadata occurs inside the movie instead.
     let last = boxes
         .iter()
         .rposition(|b| !is_vivo_metadata(b))
@@ -676,7 +669,6 @@ fn prepare_movie_for_append(original: &[u8]) -> Result<Vec<u8>> {
         if is_vivo_metadata(b) {
             movie[b.box_start + 4..b.box_start + 8].copy_from_slice(b"free");
         }
-        // A size-zero last box would absorb appended boxes. Materialize its size.
         if original[b.box_start..b.box_start + 4] == [0; 4] {
             let size = u32::try_from(b.data_end - b.box_start).map_err(|_| Error::InputLimit)?;
             movie[b.box_start..b.box_start + 4].copy_from_slice(&size.to_be_bytes());
@@ -1163,7 +1155,6 @@ pub fn write_vivo_single_file(
     if photo.still().mime != "image/jpeg" {
         return Err(invalid("vivo single-file writer requires a JPEG still"));
     }
-    // Remove the previous embedded movie before reading still extension data.
     let (raw_still, items) = crate::jpeg_write::prepare_motion_still(photo.still_bytes()?)?;
     let original_movie = photo.motion_video_bytes()?;
     let (still_footer, still_streams, body_end) = extract_extend_data(raw_still, false)?;

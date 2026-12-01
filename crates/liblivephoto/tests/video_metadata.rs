@@ -121,7 +121,7 @@ fn scoring_extraction_bounds_total_samples_records_and_copied_payload() {
         Err(MotionPhotoReadError::InputLimit)
     ));
     let mut large = empty.to_vec();
-    large.resize(1024 * 1024, 0xaa); // Opaque trailing bytes are preserved too.
+    large.resize(1024 * 1024, 0xaa);
     let samples = vec![(large.as_slice(), 1); 17];
     let many_bytes = common::metadata_movie(b"mett", config, &samples, 0);
     assert!(matches!(

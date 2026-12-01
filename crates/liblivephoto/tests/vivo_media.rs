@@ -110,8 +110,6 @@ fn extended_box_headers_and_footer_ranges_stay_inside_the_enclosing_box() {
     assert!(wrapper.lower_bound < footer.extent.lower_bound);
     assert_eq!(footer.extent.upper_bound, wrapper.upper_bound);
     let mut bad = common::vivo_footer_box();
-    // A known UUID without its observed vivo prefix cannot import a JSON prefix
-    // from outside the wrapper or silently become an arbitrary CameraAlbum tail.
     bad.drain(24..28);
     let len = bad.len() as u32;
     bad[..4].copy_from_slice(&len.to_be_bytes());
@@ -158,7 +156,6 @@ fn malformed_markers_lengths_counts_and_aggregate_budgets_fail_before_partial_re
         .unwrap()
         .streams
         .is_empty());
-    // Recognized BMFF length overflow is a bounded unsupported layout.
     let mut bad = base;
     bad[..4].copy_from_slice(&1u32.to_be_bytes());
     bad[8..16].copy_from_slice(&u64::MAX.to_be_bytes());

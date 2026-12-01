@@ -53,8 +53,6 @@ impl MotionPhoto<'_> {
     pub fn strip_to_still(&self) -> ReadResult<Vec<u8>> {
         let asset = self.asset();
         if asset.layout == PhysicalLayout::PairedFiles {
-            // A pair is already two files. Only an Apple pair carries the
-            // validated association contract; caller-declared pairs do not.
             if asset.format != AssetFormat::AppleLivePhoto {
                 return Err(MotionPhotoReadError::UnsupportedLayout(
                     "demux of a caller-declared pair",
@@ -72,8 +70,6 @@ impl MotionPhoto<'_> {
             ));
         }
         if asset.dialect == VendorDialect::SamsungSef && asset.still.mime != "image/jpeg" {
-            // Samsung SEF embeds the movie in a directory that a HEIF still
-            // cannot be separated from without rewriting boxes.
             return Err(MotionPhotoReadError::UnsupportedLayout("Samsung SEF strip"));
         }
         if asset.still.mime == "image/jpeg" {
@@ -113,9 +109,6 @@ fn strip_jpeg(photo: &MotionPhoto<'_>) -> ReadResult<Vec<u8>> {
 /// [`MotionPhoto::strip_to_still`] does for a parsed asset.
 pub(crate) fn strip_jpeg_bytes(still: &[u8], items: &[MotionPhotoItem]) -> ReadResult<Vec<u8>> {
     let eoi = jpeg_image_end(still, 0).map_err(|_| MotionPhotoReadError::InvalidStill)?;
-    // Keep the still encoding plus every directory-declared auxiliary image
-    // that directly follows EOI. Everything else is an undeclared vendor
-    // trailer and is truncated.
     let mut keep_end = eoi;
     for item in items.iter().skip(1) {
         if item.semantic.eq_ignore_ascii_case("MotionPhoto") {
@@ -128,8 +121,6 @@ pub(crate) fn strip_jpeg_bytes(still: &[u8], items: &[MotionPhotoItem]) -> ReadR
             .filter(|end| *end <= still.len())
             .ok_or(MotionPhotoReadError::InvalidStill)?;
     }
-    // Images referenced by MPF are part of the still even when the XMP
-    // directory omits them (for example an auxiliary gain map).
     if let Some(referenced_end) = mpf_referenced_end(still)? {
         keep_end = keep_end.max(referenced_end.min(still.len()));
     }

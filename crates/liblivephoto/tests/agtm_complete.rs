@@ -5,14 +5,14 @@ fn words(values: &[u16]) -> Vec<u8> {
     values.iter().flat_map(|v| v.to_be_bytes()).collect()
 }
 fn shared_curve() -> Vec<u8> {
-    let mut bytes = vec![0, 0x40, 0x27, 0x10, 0x2f]; // baseline 1, two rules, custom space, shared mix/curve.
+    let mut bytes = vec![0, 0x40, 0x27, 0x10, 0x2f];
     bytes.extend(words(&[
         35400, 14600, 8500, 39850, 6550, 2300, 15635, 16450,
     ]));
     bytes.extend(words(&[20000]));
-    bytes.push(0xe9); // custom mix, six flags 101001.
+    bytes.push(0xe9);
     bytes.extend(words(&[100, 2000, 65535]));
-    bytes.push(8); // two x values; explicit slopes.
+    bytes.push(8);
     bytes.extend(words(&[0, 1000, 0, 10000, 18000, 27000]));
     bytes.extend(words(&[5000, 1000, 2000, 18000, 9000]));
     bytes
@@ -57,11 +57,11 @@ fn all_shared_rules_custom_chromaticities_mix_values_and_slopes_are_parsed() {
 }
 
 fn maximum_curves() -> Vec<u8> {
-    let mut bytes = vec![0, 0x40, 0x27, 0x10, 0x40]; // four independent rules, preset space 0.
+    let mut bytes = vec![0, 0x40, 0x27, 0x10, 0x40];
     for index in 0..4 {
         bytes.extend(words(&[20000 + index * 1000]));
         bytes.push((index % 3) as u8 * 64);
-        bytes.push(0xfc); // 32 points, PCHIP.
+        bytes.push(0xfc);
         bytes.extend(words(&(0..32).map(|i| i * 1000).collect::<Vec<_>>()));
         bytes.extend(words(&(0..32).map(|i| i * 500).collect::<Vec<_>>()));
     }
@@ -95,7 +95,7 @@ fn overlapping_agtm_samples_have_aggregate_count_payload_and_curve_budgets() {
     let allowed = common::overlapping_metadata_movie(b"it35", &config, &[0, 0], 4096);
     assert_eq!(extract_agtm_from_video(&allowed, at).unwrap().len(), 4096);
     let mut large = vec![0, 0];
-    large.resize(65_536, 0xaa); // Preserved extension bytes count in every sample.
+    large.resize(65_536, 0xaa);
     for (payload, count) in [(vec![0, 0], 4097), (large, 257), (maximum_curves(), 497)] {
         let movie = common::overlapping_metadata_movie(b"it35", &config, &payload, count);
         assert_eq!(metadata_packets(&movie, 2).unwrap().len(), count);
@@ -112,7 +112,7 @@ fn complete_decoder_rejects_truncation_and_unknown_versions_without_fabrication(
     for prefix in 0..bytes.len() {
         assert!(decode_agtm(&bytes[..prefix]).is_err());
     }
-    assert!(decode_agtm(&[0, 0x40, 0x27, 0x10, 0x50]).is_err()); // >4 rules.
+    assert!(decode_agtm(&[0, 0x40, 0x27, 0x10, 0x50]).is_err());
     assert!(decode_agtm(&[0x20, 0]).is_err());
     assert!(decode_agtm(&[0, 0x80, 0, 0]).is_err());
     assert!(matches!(

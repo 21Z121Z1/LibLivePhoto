@@ -9,9 +9,6 @@ use std::{fs::File, io::Write, path::Path};
 const MAX_METADATA: usize = 16 * 1024 * 1024;
 const MAX_JSON_TOKENS: usize = 262_144;
 
-// Bound the generic JSON tree before serde allocates it. Large raw hex strings
-// remain permitted; many tiny values, keys or duplicate members do not evade
-// this aggregate budget. serde still performs all syntax and depth validation.
 fn check_json_budget(bytes: &[u8]) -> Result<(), Error> {
     let (mut quoted, mut escaped, mut tokens) = (false, false, 0usize);
     for &byte in bytes {
@@ -105,8 +102,6 @@ impl MetadataCollection {
             return Err(Error::InvalidResource);
         }
         let block = self.blocks.get(index).ok_or(Error::InvalidResource)?;
-        // These fields are public and can be constructed without ByteRange::new.
-        // Validate the entire block before writing even its first extent.
         if block
             .extents
             .iter()
@@ -559,7 +554,7 @@ impl MetadataEngine {
                             {
                                 diagnostics.push(format!("vivo_media: {error}"));
                             }
-                            Err(_) => {} // Unrelated vendor trailers are not vivo declarations.
+                            Err(_) => {}
                         }
                     }
                 }
@@ -693,8 +688,6 @@ impl MetadataEngine {
             }
         }
         if options.allows("samsung_sef") || options.allows("samsung_video_inventory") {
-            // Inventory is available even when no unique primary is parseable.
-            // Its candidates are observations, never a verified motion declaration.
             match crate::inspect_samsung_videos(data) {
                 Ok(Some(inventory)) => native(
                     "samsung_video_inventory",

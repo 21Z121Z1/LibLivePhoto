@@ -1,4 +1,3 @@
-//! Reference-test adapter for independent raw AGTM vectors.
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let path = std::env::args()
         .nth(1)

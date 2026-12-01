@@ -53,9 +53,6 @@ fn mismatch(message: &'static str) -> Error {
     Error::MetadataMismatch(message)
 }
 
-// Validate small JSON's structural budget and duplicate keys before Value's map
-// can discard a conflicting declaration. String keys are decoded, so Unicode
-// escape aliases cannot evade equality. serde still validates the full grammar.
 pub(crate) fn json_fields(bytes: &[u8]) -> Result<Value, Error> {
     if bytes.len() > 65536 {
         return Err(Error::InputLimit);

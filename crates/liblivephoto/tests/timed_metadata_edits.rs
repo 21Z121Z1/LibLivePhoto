@@ -99,7 +99,6 @@ fn unsupported_rates_and_negative_media_starts_fail_even_outside_the_edit() {
             extract_agtm_from_video(&movie, MediaTime::new(9, 1).unwrap()),
             Err(MotionPhotoReadError::UnsupportedLayout(_))
         ));
-        // Raw packet inspection does not pretend to interpret the edit rate.
         assert_eq!(metadata_packets(&movie, 2).unwrap()[0].bytes, FIRST);
     }
 }
@@ -129,7 +128,6 @@ fn edit_count_does_not_multiply_sample_work_or_bypass_aggregate_sample_budget() 
     ));
     let movie = common::overlapping_metadata_movie(b"it35", CONFIG, FIRST, 250);
     let edited = with_edits(movie, 1000, &vec![(1, 0, 1, 0); 4096]);
-    // 1,024,000 possible sample/edit pairs, but only one interval is selected.
     assert_eq!(at(&edited, 4095).len(), 250);
     assert!(at(&edited, 4096).is_empty());
 }

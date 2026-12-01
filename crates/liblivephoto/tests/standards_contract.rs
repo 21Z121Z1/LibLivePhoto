@@ -16,8 +16,6 @@ fn primary_length_omission_is_supported_but_positive_length_is_a_profile_limit()
     }
     let positive = original.replacen("Item:Length=\"0\"", "Item:Length=\"1\"", 1);
     let input = [common::jpeg(&positive), movie].concat();
-    // The specification expects zero but does not make it a universal MUST.
-    // This is our supported declaration subset, not a full conformance verdict.
     assert!(MotionPhoto::parse(Input::SingleFile(&input), ParseOptions::strict()).is_err());
 }
 
@@ -71,8 +69,6 @@ use common::{
 
 #[test]
 fn heif_mirror_axes_and_order_match_asymmetric_coordinate_landmarks() {
-    // Coordinates are centered x-right/y-down. Axis0 exchanges top/bottom,
-    // axis1 left/right; composition follows item-property association order.
     for (properties, expected) in [
         (vec![common::boxed(b"imir", &[0])], [1, 0, 0, -1]),
         (vec![common::boxed(b"imir", &[1])], [-1, 0, 0, 1]),

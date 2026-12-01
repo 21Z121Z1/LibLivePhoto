@@ -11,8 +11,6 @@ fn heif_writer_declares_quicktime_for_a_caller_supplied_quicktime_movie() {
     let original = fs::read(root.join("motion-photo/samsung/heif-ultrahdr-01.heic")).unwrap();
     let photo =
         MotionPhoto::parse(Input::SingleFile(&original), ParseOptions::compatible()).unwrap();
-    // This is a synthetic association using a real still container, not a claim
-    // that the source camera produced QuickTime or this presentation timestamp.
     let mut movie = common::movie(1000, 1);
     movie[8..12].copy_from_slice(b"qt  ");
     movie[16..20].copy_from_slice(b"qt  ");

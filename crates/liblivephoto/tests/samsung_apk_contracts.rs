@@ -57,8 +57,6 @@ fn samsung_xmp_microseconds_keep_absence_zero_and_fractional_time_distinct() {
         let xmp = format!(
             r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmlns:Camera="http://ns.google.com/photos/1.0/camera/"{property}/></rdf:RDF></x:xmpmeta>"#
         );
-        // Direct SEF records and their directory move together. Backward
-        // offsets stay valid; no vendor pointer or time field is invented.
         let source = [common::jpeg(&xmp), sef[4..].to_vec()].concat();
         let photo =
             MotionPhoto::parse(Input::SingleFile(&source), ParseOptions::compatible()).unwrap();

@@ -294,8 +294,6 @@ pub fn inspect_oplus_metadata(data: &[u8]) -> Result<Option<OplusMetadata>, Erro
                 video_end = Some(usize::try_from(length).map_err(|_| Error::InvalidResource)?);
             } else if tail.len() > 68 {
                 let boundary = tail.len() - 68;
-                // Treat this as a fixed footer only if its candidate preceding
-                // bytes are a complete BMFF, avoiding blind deletion of 60 bytes.
                 if liblivephoto_format::isobmff::parse_boxes(tail, 0..boundary).is_ok() {
                     video_end = Some(boundary);
                     result.checksum_bytes = Some(tail[boundary..boundary + 60].to_vec());
