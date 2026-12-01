@@ -1268,6 +1268,21 @@ pub fn write_vivo_single_file(
             return Err(invalid("round-trip embedded MP4 vivoMediaExtInfo mismatch"));
         }
     }
+    // The promoted writer guarantees the strict host layout: one JPEG, the
+    // embedded movie ending at EOF, no undeclared tail bytes and no legacy
+    // MicroVideo mix. Enforce it internally so callers and tests can rely on
+    // the same report the Xiaomi target asserts.
+    let invariants = reparsed.layout_invariants()?;
+    if !invariants.is_canonical_single_file() {
+        return Err(Error::UnsupportedLayout(
+            "vivo single-file output is not a canonical single file",
+        ));
+    }
+    if invariants.legacy_micro_video_fields {
+        return Err(invalid(
+            "vivo single-file output declares legacy MicroVideo fields",
+        ));
+    }
 
     let mut files = vec![OutputFile {
         role: ResourceRole::PrimaryStill,

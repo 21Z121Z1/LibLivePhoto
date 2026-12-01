@@ -86,6 +86,17 @@ pub const DEFAULT_OLIVE_PHOTO_VERSION: i64 = 2;
 pub const DEFAULT_MOTION_PHOTO_OWNER: &str = "oplus";
 /// Default EXIF 8-byte ASCII character-code prefix for `UserComment` (`0x9286`).
 const EXIF_ASCII_PREFIX: &[u8; 8] = b"ASCII\0\0\0";
+/// RDF namespace used when a synthesized XMP packet has nowhere to inherit one.
+const RDF: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
+/// Maximum XMP packet length accepted inside a JPEG APP1 segment by the OPPO
+/// OLive writer.
+///
+/// The Gallery SDK writer (`OLIVE.JpegOLiveWriter`, `ki/a.c()` in the
+/// ColorOS 17024084 APK) refuses to build an APP1 XMP segment whose packet is
+/// larger than 65502 bytes and fails the whole write. The limit keeps the
+/// complete APP1 marker segment inside the 65535-byte JPEG ceiling; this
+/// writer returns a `ConversionBlocked` error instead of truncating the XMP.
+pub const MAX_APP1_XMP_PACKET_LEN: usize = 65_502;
 
 /// Known OPlus EXIF `UserComment` tagflag prefixes, ordered longest-first.
 pub const OPLUS_TAGFLAG_PREFIXES: &[&str] =
@@ -166,28 +177,50 @@ pub fn parse_oplus_tagflags(raw: &[u8]) -> Option<OplusTagFlags> {
 pub fn merge_olive_tagflag(raw: Option<&[u8]>) -> Vec<u8> {
     if let Some(existing) = raw {
         if let Some(parsed) = parse_oplus_tagflags(existing) {
-            let merged = parsed.flags | OPLUS_TAGFLAG_OLIVE;
-            let digits = merged.to_string();
-            let pad = parsed.digit_count.saturating_sub(digits.len());
-            let mut replacement = String::with_capacity(parsed.prefix.len() + pad + digits.len());
-            replacement.push_str(&parsed.prefix);
-            for _ in 0..pad {
-                replacement.push('0');
-            }
-            replacement.push_str(&digits);
-
-            let mut out = Vec::with_capacity(
-                existing.len() - (parsed.token_end - parsed.token_start) + replacement.len(),
-            );
-            out.extend_from_slice(&existing[..parsed.token_start]);
-            out.extend_from_slice(replacement.as_bytes());
-            out.extend_from_slice(&existing[parsed.token_end..]);
-            return out;
+            return rewrite_oplus_tagflags(existing, &parsed, parsed.flags | OPLUS_TAGFLAG_OLIVE);
         }
     }
 
     let mut out = EXIF_ASCII_PREFIX.to_vec();
     out.extend_from_slice(format!("oplus_{OPLUS_TAGFLAG_OLIVE}").as_bytes());
+    out
+}
+
+/// Clear bit 23 (`OPLUS_TAGFLAG_OLIVE`) from an OPlus decimal tagflag token.
+///
+/// Returns `None` when `raw` has no OPlus tagflag token or bit 23 is already
+/// clear, so callers can leave the `UserComment` untouched. Existing bits, the
+/// original prefix, zero padding and surrounding bytes are preserved.
+pub(crate) fn clear_olive_tagflag(raw: &[u8]) -> Option<Vec<u8>> {
+    let parsed = parse_oplus_tagflags(raw)?;
+    if !parsed.has_olive_flag() {
+        return None;
+    }
+    Some(rewrite_oplus_tagflags(
+        raw,
+        &parsed,
+        parsed.flags & !OPLUS_TAGFLAG_OLIVE,
+    ))
+}
+
+/// Rewrite the parsed decimal token in place with `flags`, keeping the prefix
+/// and zero-padding width of the original token.
+fn rewrite_oplus_tagflags(existing: &[u8], parsed: &OplusTagFlags, flags: u64) -> Vec<u8> {
+    let digits = flags.to_string();
+    let pad = parsed.digit_count.saturating_sub(digits.len());
+    let mut replacement = String::with_capacity(parsed.prefix.len() + pad + digits.len());
+    replacement.push_str(&parsed.prefix);
+    for _ in 0..pad {
+        replacement.push('0');
+    }
+    replacement.push_str(&digits);
+
+    let mut out = Vec::with_capacity(
+        existing.len() - (parsed.token_end - parsed.token_start) + replacement.len(),
+    );
+    out.extend_from_slice(&existing[..parsed.token_start]);
+    out.extend_from_slice(replacement.as_bytes());
+    out.extend_from_slice(&existing[parsed.token_end..]);
     out
 }
 
@@ -291,6 +324,48 @@ fn collect_unmapped_files(
     Ok((sidecars, dropped))
 }
 
+/// Predicted XMP packet the JPEG writer will install for `description`.
+///
+/// Mirrors `crate::jpeg_write::write_xmp`: an existing APP1 XMP packet is
+/// rewritten, otherwise the EXIF Tag 700 packet is rewritten, otherwise a new
+/// packet is wrapped around the description. Used only to enforce
+/// [`MAX_APP1_XMP_PACKET_LEN`] before any byte is spliced.
+fn predicted_xmp_packet_len(
+    jpeg: &[u8],
+    description: &str,
+    replace_private: bool,
+) -> Result<usize> {
+    if let Some(packet) = crate::jpeg_write::read_xmp(jpeg)? {
+        return Ok(crate::jpeg_write::rewrite_packet(packet, description, replace_private)?.len());
+    }
+    let tag700 = liblivephoto_format::jpeg_exif_tiff(jpeg)
+        .map_err(|_| Error::InvalidStill)?
+        .and_then(|tiff| liblivephoto_format::exif_xmp(&tiff).ok().flatten());
+    match tag700 {
+        Some(packet) => {
+            Ok(crate::jpeg_write::rewrite_packet(&packet, description, replace_private)?.len())
+        }
+        None => {
+            let wrapper = format!(
+                r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="{RDF}">{description}</rdf:RDF></x:xmpmeta>"#
+            );
+            Ok(wrapper.len())
+        }
+    }
+}
+
+/// Fail with an explicit `ConversionBlocked` when the XMP packet would exceed
+/// the OPPO OLive APP1 ceiling. The XMP is never silently truncated.
+fn ensure_xmp_packet_fits(jpeg: &[u8], description: &str, replace_private: bool) -> Result<()> {
+    let length = predicted_xmp_packet_len(jpeg, description, replace_private)?;
+    if length > MAX_APP1_XMP_PACKET_LEN {
+        return Err(Error::ConversionBlocked(vec![format!(
+            "APP1 XMP packet is {length} bytes; the OPPO OLive profile accepts at most {MAX_APP1_XMP_PACKET_LEN} bytes and will not truncate it"
+        )]));
+    }
+    Ok(())
+}
+
 /// Write an experimental OPlus / ColorOS single-file Motion Photo 1.0 JPEG.
 ///
 /// Operations are performed on the still JPEG before appending the unchanged
@@ -388,11 +463,9 @@ pub fn write_oplus_jpeg(
         &items,
         &oplus_xmp.xmp_attributes(),
     )?;
-    still = crate::jpeg_write::write_xmp(
-        &still,
-        &description,
-        photo.asset().layout == crate::PhysicalLayout::PairedFiles,
-    )?;
+    let replace_private = photo.asset().layout == crate::PhysicalLayout::PairedFiles;
+    ensure_xmp_packet_fits(&still, &description, replace_private)?;
+    still = crate::jpeg_write::write_xmp(&still, &description, replace_private)?;
 
     // 3. Enforce XMP before MPF and synthesize a 1-entry still-only MPF when absent.
     if options.ensure_xmp_before_mpf {

@@ -131,6 +131,60 @@ fn protocol_returns_exact_bytes_and_explicit_plan_failures() {
     assert!(blocked.metadata["blockers"].is_array());
 }
 #[test]
+fn vendor_build_targets_are_exposed_through_the_protocol() {
+    let still = include_bytes!("data/web/public/demo/cover.jpg");
+    let movie = include_bytes!("data/web/public/demo/motion.mp4");
+    for (target, expected_files) in [
+        ("oplus-jpeg", 1),
+        ("vivo-jpeg", 1),
+        ("xiaomi-jpeg", 1),
+        ("google-jpeg", 1),
+    ] {
+        let built = process(
+            &json!({"action":"build","inputKind":"parts","time":{"value":"13","timescale":16},"target":target})
+                .to_string(),
+            still,
+            movie,
+        );
+        assert!(built.success, "{target}: {:?}", built.metadata);
+        assert_eq!(built.files.len(), expected_files, "{target}");
+        assert_eq!(
+            built.metadata["target"],
+            format!("{:?}", target_profile(target))
+        );
+        assert_eq!(
+            built.metadata["consumerAcceptance"].as_str(),
+            Some("Unverified"),
+            "{target}"
+        );
+    }
+    let pair = process(
+        &json!({"action":"build","inputKind":"parts","time":{"value":"13","timescale":16},"target":"vivo-pair","pairId":"motionphoto00010001000000000"})
+            .to_string(),
+        still,
+        movie,
+    );
+    assert!(pair.success, "{:?}", pair.metadata);
+    assert_eq!(pair.files.len(), 2);
+    let no_pair = process(
+        &json!({"action":"build","inputKind":"parts","time":{"value":"13","timescale":16},"target":"vivo-pair"})
+            .to_string(),
+        still,
+        movie,
+    );
+    assert!(!no_pair.success);
+}
+
+fn target_profile(name: &str) -> liblivephoto::TargetProfile {
+    match name {
+        "oplus-jpeg" => liblivephoto::TargetProfile::OplusJpeg,
+        "vivo-jpeg" => liblivephoto::TargetProfile::VivoJpeg,
+        "xiaomi-jpeg" => liblivephoto::TargetProfile::XiaomiJpeg,
+        "google-jpeg" => liblivephoto::TargetProfile::AndroidJpeg,
+        _ => unreachable!(),
+    }
+}
+#[test]
 fn request_type_errors_and_metadata_only_inputs_are_clear() {
     let still = include_bytes!("data/web/public/demo/cover.jpg");
     let bad = process(

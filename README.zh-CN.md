@@ -97,9 +97,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 | Apple 实况照片（JPEG/HEIF + MOV、`.pvt`） | 支持 | 支持 | `apple`、`apple-pvt` |
 | 三星 SEF JPEG（106/107） | 支持 | 支持 | `samsung-jpeg-sef` |
 | 旧版 Google MicroVideo | 支持 | 支持 | 转为 Android 动态照片 |
-| OPlus、小米、vivo、荣耀扩展 | 部分支持 | 部分支持 | 标准目标，或通过 `experimental-vendors` 使用 OPlus、vivo 写入器 |
+| OPlus / vivo / 小米 JPEG | 支持对应布局 | 支持 | `oplus-jpeg`、`vivo-jpeg`、`vivo-pair`、`xiaomi-jpeg` |
+| 荣耀、华为、魅族、中兴扩展 | 部分支持 | 部分支持 | 标准目标 |
 
 输入布局和各写入目标的要求见[格式支持](docs/FORMAT_SUPPORT.zh-CN.md)。
+
+厂商 JPEG 目标在默认构建中可用；`vivo-pair` 需要调用方提供配对标识。`TargetProfile::recommended_for_manufacturer` 提供基于厂商与静图 MIME 的推荐，不代表真实设备相册验收。
 
 ## 使用边界
 

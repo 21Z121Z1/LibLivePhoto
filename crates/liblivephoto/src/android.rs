@@ -28,9 +28,7 @@ pub(crate) struct ParsedXmp {
     pub(crate) items: Vec<MotionPhotoItem>,
     pub(crate) meizu_live: Option<(i32, u64)>,
     meizu_cover_ms: Option<i32>,
-    #[cfg(feature = "experimental-vendors")]
     pub(crate) oplus_controls: crate::experimental_oplus::OplusXmpMetadata,
-    #[cfg(feature = "experimental-vendors")]
     pub(crate) vivo_xmp: crate::experimental_vivo::VivoXmpMetadata,
 }
 
@@ -130,13 +128,11 @@ fn attributes(
             let local = local.as_ref();
             let prefix = match namespace.as_ref() {
                 MEIZU_CAMERA if matches!(local, "LivePhoto" | "LiveCover") => "Meizu",
-                #[cfg(feature = "experimental-vendors")]
                 crate::jpeg_write::VIVO_CAMERA
                     if crate::jpeg_write::vivo_motion_property(local) =>
                 {
                     "VCamera"
                 }
-                #[cfg(feature = "experimental-vendors")]
                 crate::jpeg_write::OPLUS_CAMERA
                 | "http://ns.oppo.com/photos/1.0/camera/"
                 | "http://ns.oplus.com/photo/1.0/camera/"
@@ -221,7 +217,6 @@ fn parse_description(parsed: &mut ParsedXmp, attrs: &BTreeMap<String, String>) -
     {
         parsed.meizu_cover_ms = Some(cover);
     }
-    #[cfg(feature = "experimental-vendors")]
     {
         let vivo = &mut parsed.vivo_xmp;
         vivo.motion_photo_version =
@@ -232,7 +227,6 @@ fn parse_description(parsed: &mut ParsedXmp, attrs: &BTreeMap<String, String>) -
             vivo.media_kit_version = Some(kit);
         }
     }
-    #[cfg(feature = "experimental-vendors")]
     {
         let controls = &mut parsed.oplus_controls;
         let integer = |key| first_i64(attrs, &[key]);

@@ -59,14 +59,15 @@ pub use metadata_samples::*;
 pub use video_metadata::*;
 pub use vivo_consistency::*;
 pub use vivo_media::*;
-#[cfg(feature = "experimental-vendors")]
 #[path = "vendor/oplus/writer.rs"]
-pub mod experimental_oplus;
-#[cfg(feature = "experimental-vendors")]
+pub mod oplus_writer;
+/// Compatibility alias for the pre-M3 experimental module path.
+pub use oplus_writer as experimental_oplus;
 #[path = "vendor/vivo.rs"]
-pub mod experimental_vivo;
-#[cfg(feature = "experimental-vendors")]
-pub use experimental_vivo::VivoXmpMetadata;
+pub mod vivo_writer;
+/// Compatibility alias for the pre-M3 experimental module path.
+pub use vivo_writer as experimental_vivo;
+pub use vivo_writer::VivoXmpMetadata;
 #[path = "vendor/oplus/topology.rs"]
 mod topology;
 mod tracks;

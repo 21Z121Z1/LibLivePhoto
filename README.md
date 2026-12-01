@@ -99,9 +99,12 @@ Reports are JSON on stdout, including resources, photo time, and container-level
 | Apple Live Photo (JPEG/HEIF + MOV, `.pvt`) | Yes | Yes | `apple`, `apple-pvt` |
 | Samsung SEF JPEG (106/107) | Yes | Yes | `samsung-jpeg-sef` |
 | Legacy Google MicroVideo | Yes | Yes | Convert to Android Motion Photo |
-| OPlus, Xiaomi, vivo, and Honor extensions | Partial | Partial | Standard targets, or OPlus and vivo writers with `experimental-vendors` |
+| OPlus / vivo / Xiaomi JPEG | Supported layouts | Yes | `oplus-jpeg`, `vivo-jpeg`, `vivo-pair`, `xiaomi-jpeg` |
+| Honor, Huawei, Meizu and ZTE extensions | Partial | Partial | Standard targets |
 
 For input layouts and target requirements, see [Format support](docs/FORMAT_SUPPORT.md).
+
+Vendor JPEG targets are available in the default build; `vivo-pair` requires a caller-supplied pairing identifier. `TargetProfile::recommended_for_manufacturer` recommends a target by manufacturer and still MIME, not verified device Gallery acceptance.
 
 ## Notes and boundaries
 
