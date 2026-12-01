@@ -71,6 +71,10 @@ impl Temp {
     pub fn path(&self) -> &Path {
         &self.0
     }
+
+    pub fn keep(mut self) -> PathBuf {
+        std::mem::take(&mut self.0)
+    }
 }
 
 impl Drop for Temp {

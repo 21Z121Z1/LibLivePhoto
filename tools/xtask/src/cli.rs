@@ -70,6 +70,27 @@ const SPECS: &[Spec] = &[
         values: &["--compiler-java-home"],
         positionals: 0,
     },
+    Spec {
+        name: "test-syntax-contracts",
+        synopsis: "",
+        flags: &[],
+        values: &[],
+        positionals: 0,
+    },
+    Spec {
+        name: "fixtures",
+        synopsis: "[--fetch] [--root DIR] [--manifest FILE]",
+        flags: &["--fetch"],
+        values: &["--root", "--manifest"],
+        positionals: 0,
+    },
+    Spec {
+        name: "test-google-differential-contract",
+        synopsis: "[--reference-source DIR --reference-build DIR]",
+        flags: &[],
+        values: &["--reference-source", "--reference-build"],
+        positionals: 0,
+    },
 ];
 
 pub fn parse() -> Result<Option<Args>, Usage> {

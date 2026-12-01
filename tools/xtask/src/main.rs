@@ -5,8 +5,12 @@ mod acceptance;
 mod cli;
 mod consumer;
 mod crates;
+mod fixtures;
+mod google;
+mod media;
 mod sha256;
 mod support;
+mod syntax;
 
 use std::process::ExitCode;
 
@@ -32,6 +36,18 @@ fn run() -> support::Result<()> {
         "external-consumer" => consumer::run(&root, args.path("--packages").as_deref()),
         "test-c-abi" => abi::run(&root),
         "test-java" => abi::java(&root, args.one("--compiler-java-home")),
+        "test-syntax-contracts" => syntax::run(&root),
+        "fixtures" => fixtures::run(
+            &root,
+            args.path("--root"),
+            args.path("--manifest"),
+            args.flag("--fetch"),
+        ),
+        "test-google-differential-contract" => google::test(
+            &root,
+            args.path("--reference-source").as_deref(),
+            args.path("--reference-build").as_deref(),
+        ),
         _ => unreachable!("validated command"),
     }
 }
