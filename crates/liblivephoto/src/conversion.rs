@@ -402,7 +402,7 @@ impl<'a> MotionPhoto<'a> {
             .presentation_time()
             .is_some_and(|t| t.rescale_exact(1_000_000).is_none())
         {
-            blockers.push("target XMP time requires an exact integer microsecond value".into());
+            blockers.push("Android XMP time requires an exact integer microsecond value".into());
         }
         if target.is_vendor_writer() {
             if let Some(time) = self

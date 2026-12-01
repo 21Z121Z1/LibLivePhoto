@@ -336,7 +336,7 @@ mod tests {
     fn streaming_probe_writes_a_valid_llp1_envelope() {
         let bytes = std::fs::read(concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../liblivephoto/tests/data/web/public/demo/motion-photo.jpg"
+            "/tests/data/web/public/demo/motion-photo.jpg"
         ))
         .unwrap();
         let mut output = Vec::new();
@@ -354,7 +354,7 @@ mod tests {
     fn streaming_unknown_action_returns_failure_envelope() {
         let bytes = std::fs::read(concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../liblivephoto/tests/data/web/public/demo/motion-photo.jpg"
+            "/tests/data/web/public/demo/motion-photo.jpg"
         ))
         .unwrap();
         let mut output = Vec::new();

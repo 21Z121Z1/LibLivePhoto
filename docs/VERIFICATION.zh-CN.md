@@ -1,81 +1,49 @@
-# 验证记录
-
-当前发布检查与工具链约定见[发布说明](../RELEASING.zh-CN.md)，manifest 已声明 Rust 1.88。
-维护者已完成实机验证，范围说明见[兼容性记录](../COMPATIBILITY.zh-CN.md#实机验证)。
-下面的命令记录保留其原始提交和执行时点。
+# 验证
 
 [English](VERIFICATION.md)
 
-这些内容原先写在中英文首页上。它们是某一次写文档时留下的实测，不是长期承诺。这次为了好读而改首页，没有把下面的命令再跑一遍。
+[工作区清单](../Cargo.toml)声明的最低 Rust 版本是 1.88。打包和发布检查见[发布流程](RELEASING.zh-CN.md)，实机结果见[兼容性](COMPATIBILITY.zh-CN.md#实机验证)。
 
-当时的首页是提交 `af75e81`（`docs(readme): add a bilingual landing page for the preview`），经 `8842459` 合入 `main`。下面引用的 CI 属于 `main` 上的 `042a188efc2f9c10638a571c3fec57b5032d5870`。
+## 检查演示文件
 
-## 当前首页的依据
-
-首页的格式支持表只是概览，没有新增兼容性测试。读取、提取和写入的范围依据 `FORMAT_SUPPORT.md`、`crates/liblivephoto/src/conversion.rs` 中的 `TargetProfile`，以及 `crates/liblivephoto-interface/src/lib.rs` 中的命令分发和目标名称。示例命令对照了 `crates/liblivephoto-cli/src/main.rs` 和 `crates/liblivephoto-cli/tests/commands.rs`；素材文件名、时间和授权信息来自 `web/public/demo/provenance.json`。
-
-共享接口的 128 MiB 限额来自 `liblivephoto_interface::MAX_INPUT`，Android 服务的 32 MiB 限额来自 `MotionPhotoService.MAX_INPUT_BYTES`。格式表中的真实设备、Apple「照片」和厂商相册验收均无验证证据。本次 README 改写核对了源码与命令参数，但没有重新运行 Rust 或各平台测试。
-
-## 包的身份
-
-`Cargo.toml` 里的包版本是 0.1.0。`cargo build --locked -p liblivephoto-cli` 之后，`./target/debug/llp version` 打印了 `"version": "0.1.0"` 和 `"success": true`。`git tag` 没有任何标签。向 crates.io API 查询 crate 名 `liblivephoto` 得到 HTTP 404，那次查询没有找到同名的可安装包。
-
-## 工具链
-
-`Cargo.toml` 没有写 `rust-version`。那台机器上，rustc 1.87.0 编不过 `liblivephoto`、`liblivephoto-cli` 和 `liblivephoto-native` 的锁定构建，因为 `slice::as_chunks` 当时还不稳定。调用点在 `crates/liblivephoto-format/src/exif_raw.rs`。同一套锁定构建在 rustc 1.88.0 和 rustc 1.99.1 上通过。除了单独注明的地方，下面的命令用的是 rustc 1.99.1。这是构建日志，不是仓库声明的最低版本。
-
-## 在演示文件上跑过的命令
-
-输入是 `web/public/demo`。`provenance.json` 标明 CC0，并写明不含私人拍摄素材。文件里记下的照片时间是 `13/16`。
-
-`cargo run --locked -p liblivephoto --example inspect -- web/public/demo/motion-photo.jpg` 打印了 `format=AndroidMotionPhoto`、`dialect=AndroidStandard`、4 个资源、1 条轨道，以及 `MediaTime { value: 812500, timescale: 1000000 }`。主视频资源是 19670 字节。
+在仓库根目录运行，使用尚不存在的输出目录。[演示素材来源](../web/public/demo/provenance.json)记录了生成方式和 CC0-1.0 许可。
 
 ```sh
-cargo run --locked -p liblivephoto-cli -- extract web/public/demo/motion-photo.jpg --video --out /tmp/llp-extract
-cmp web/public/demo/motion.mp4 /tmp/llp-extract/resource-1.mp4 && echo match
+cargo build --locked -p liblivephoto-cli
+./target/debug/llp version
+./target/debug/llp extract web/public/demo/motion-photo.jpg --video --out llp-demo-extracted
+cmp web/public/demo/motion.mp4 llp-demo-extracted/resource-1.mp4
+./target/debug/llp build web/public/demo/cover.jpg --movie web/public/demo/motion.mp4 --time 13/16 --target google-jpeg --out llp-demo-built
+./target/debug/llp check llp-demo-built/assetMP.jpg
 ```
 
-抽取以退出码 0 结束。`resource-1.mp4` 为 19670 字节，与 `web/public/demo/motion.mp4` 逐字节相同。对这个样本，抽出的视频就是原来的视频字节。
+Android 样本含 4 项资源和 1 条视频轨道，照片时间为 `812500/1000000`。提取结果是原始的 19,670 字节影片。构建 Google JPEG 时保留编码视频，改写静图容器的元数据。`ResourceRanges`、`StillContainer`、`MotionContainer` 和 `Tracks` 检查输出结构。结果字段见 [CLI 参考](CLI.zh-CN.md)。
 
-```sh
-cargo run --locked -p liblivephoto-cli -- build web/public/demo/cover.jpg --movie web/public/demo/motion.mp4 --time 13/16 --target google-jpeg --out /tmp/llp-built
-cargo run --locked -p liblivephoto-cli -- check /tmp/llp-built/asset-0.jpg
-```
+同一份带时间的输入会被三星目标拒绝，返回 `SEF target has no supported exact presentation-time mapping; use Android or PreserveSource`。见[三星格式规则](FORMAT_SUPPORT.zh-CN.md#动态照片布局)。
 
-构建报告里有 `"canExecute": true`、`"target": "AndroidJpeg"` 和 `"consumerAcceptance": "Unverified"`。视频处置是 `Preserved`。静图处置是 `Rewritten`，因为写入器会换掉容器元数据。随后 `llp check` 对 `ResourceRanges`、`StillContainer`、`MotionContainer` 和 `Tracks` 报告 `"valid": true`。当前 Google 目标构建输出 `assetMP.jpg`，不再使用 `asset-0.jpg`。
+## 运行提取检查
 
-Samsung SEF 转换示例以退出码 1 结束：
-
-```sh
-cargo run --locked -p liblivephoto --example convert -- samsung-jpeg-sef /tmp/llp-samsung web/public/demo/motion-photo.jpg
-```
-
-错误文本是 `SEF target has no supported exact presentation-time mapping; use Android or PreserveSource`。
-
-那次没有向 `llp` 提交过分片文件。
-
-## Java
-
-`python3 scripts/test_java.py` 会构建 `liblivephoto-native`，用 `javac --release 8` 编译 Java 源码，并对 `web/public/demo` 运行 `org.liblivephoto.NativeSmoke`。OpenJDK 21.0.12.1 配 rustc 1.99.1 时，脚本打印了 `"smoke": "passed"`。
-
-## Android、Swift 和 WASM
-
-这些命令没有在那台机器上跑。CI 结果属于 `main` 的提交 `042a188efc2f9c10638a571c3fec57b5032d5870`。
-
-`scripts/build_android.py` 会写出 `android/build/liblivephoto-android.aar`。`MotionPhotoService.MAX_INPUT_BYTES` 是 32 MiB，`MetadataParserService` 跑在隔离进程里。那台机器没有 Android SDK，所以脚本没在那里执行。[Android native services](https://github.com/21Z121Z1/LibLivePhoto/actions/runs/41029330060) 的作业 `sdk-and-services` 在该提交上成功。作业会构建 AAR，并跑一台自有的 API 35 x86_64 模拟器。模拟器结果不能当作厂商相册已经验收。
-
-Swift 包在 `apple` 目录。`Package.swift` 声明 Swift tools 5.9、macOS 13、iOS 16，库名是 `LibLivePhotoApple`。那台机器没装 Swift。同一提交上，[Apple adapter and local web](https://github.com/21Z121Z1/LibLivePhoto/actions/runs/41029330012) 的作业 `apple` 成功。作业会跑 `swift test --package-path apple`，以及 iOS 模拟器验收。模拟器结果不能当作「照片」已经验收。
-
-WASM 演示在 `web`。同一工作流里的作业 `web` 成功。它使用 `wasm32-unknown-unknown`、`wasm-bindgen-cli` 0.2.104 和 Node 24，然后跑 Node 测试和 Chrome 浏览器测试。那台机器的 Node 是 v22.23.4，那些 Web 命令没有在那里执行。
-
-## 重新生成收据
-
-在仓库根目录运行，并传入一个新目录。`evidence/` 已被 Git 忽略，收据不会进入版本库。CI 会把该目录作为构件上传。
+指定一个新的证据目录。脚本构建 `llp`，记录检出提交和二进制哈希，执行进程归属、核心库、桥接层、共享接口和 CLI 测试，并重放[响应限额](bounded-extraction.zh-CN.md)和已有的累计限额修复。清理临时工作区前会记录退出码与日志哈希。
 
 ```sh
 python3 scripts/verify_extraction.py run --evidence evidence/local/verify-extraction
 ```
 
-脚本会构建 `llp`，核对当前检出的提交，运行库、接口和 CLI 测试，然后运行 `replay_extraction_budget.py` 与 `replay_historical_budgets.py`。差分脚本、`scripts/test_syntax_contracts.py` 和 `scripts/fuzz.sh` 也写到 `evidence/local`。它们不修改已跟踪的文件。
+[验证工作流](../.github/workflows/verify.yml)上传回执和日志。它还在 Rust 1.88 上测试工作区，在稳定版 Rust 上检查格式与 lint，在 Linux、macOS 和 Windows 上验证 SDK，并运行严格的厂商样本测试和 sanitizer 检查。语法、差分和模糊测试脚本将报告各自写入 `evidence/local/`。
 
-较早的研究笔记和以提交 SHA 命名的收据在分支 [`archive/evidence-20261030`](https://github.com/21Z121Z1/LibLivePhoto/tree/archive/evidence-20261030/evidence)，提交 `2fb54887aba91c0fbb607120038b93afc7dca8f0`。索引见[研究笔记](research.zh-CN.md)。
+## 平台检查
+
+| 目标 | 检查 |
+| --- | --- |
+| Java | `python3 scripts/test_java.py` 构建原生库，用 `javac --release 8` 编译 Java，再用演示文件运行 `org.liblivephoto.NativeSmoke`。已记录的本地运行使用 OpenJDK 21.0.12.1。 |
+| Android | [构建并测试 APK](../android/README.zh-CN.md#安装-apk-后测试)。CI 构建 AAR，在 API 35 x86_64 模拟器上验证安装后的服务。 |
+| Swift | [构建并测试适配层](../apple/README.zh-CN.md#模拟器测试)。CI 运行 `swift test --package-path apple` 和 iOS 模拟器验收。 |
+| WASM | [构建并测试 Web 绑定](../web/README.zh-CN.md)。CI 使用 `wasm32-unknown-unknown`、`wasm-bindgen-cli` 0.2.104、Node 24 和 Chrome。 |
+
+提交 `042a188` 的 Android 与 Apple/Web 工作流均有成功记录。[研究索引](research.zh-CN.md)收录以往的测量和参考输入。[Android 运行记录](https://github.com/21Z121Z1/LibLivePhoto/actions/runs/41029330060) · [Apple 与 Web 运行记录](https://github.com/21Z121Z1/LibLivePhoto/actions/runs/41029330012)
+
+## 撰写验证记录
+
+英文说明采用 ASD-STE100 Issue 9 的写作原则。一个概念使用一个术语，首次使用前先定义。要求用 **must**，建议用 **should**。用简短的主动句，每句交代一件技术事项。
+
+区分标准要求、厂商行为、观测、推断和假设。记录测试名称与运行环境，具体说明比较的字节、样本或时间值。中文说明遵循同样的证据口径。

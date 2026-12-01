@@ -1,5 +1,5 @@
-//! Owned synthetic controls for the signed Samsung component observations in
-//! Static Samsung package observations live on branch archive/evidence-20261030 at evidence/SAMSUNG_APK_ROUND7.md. No vendor APK or implementation is linked.
+//! Repository-owned fixtures for selecting declared Samsung SEF records.
+//! [Static component observations](https://github.com/21Z121Z1/LibLivePhoto/blob/2fb54887aba91c0fbb607120038b93afc7dca8f0/evidence/SAMSUNG_APK_ROUND7.md).
 mod common;
 use liblivephoto::*;
 
