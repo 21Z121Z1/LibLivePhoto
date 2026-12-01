@@ -14,7 +14,16 @@ import java.util.concurrent.atomic.*;
 
 /** Same core as CLI/JNI, with bounded asynchronous FD IPC. No storage permission. */
 public abstract class MotionPhotoService extends Service {
+    /** Legacy byte-snapshot limits remain explicit; streaming descriptors use the larger budget. */
     public static final int MAX_INPUT_BYTES = 32 * 1024 * 1024;
+    public static final long MAX_STREAM_INPUT_BYTES = 2L * 1024 * 1024 * 1024;
+    public static final Set<String> STREAMING_ACTIONS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList("probe", "extract", "demux", "strip")));
+    // Preserve the existing snapshot protocol (including resource IDs, vendor
+    // selection and paired inputs) for small legacy extract requests.
+    static boolean useStreaming(String action, long primaryLength, boolean hasMovie) {
+        if ("probe".equals(action)) return true;
+        return STREAMING_ACTIONS.contains(action) && !hasMovie && primaryLength > MAX_INPUT_BYTES;
+    }
     private final AtomicLong nextId = new AtomicLong(1);
     private final ConcurrentHashMap<Long, Work> active = new ConcurrentHashMap<>();
     private final ThreadPoolExecutor executor = new ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS,
@@ -42,9 +51,9 @@ public abstract class MotionPhotoService extends Service {
         return fd == null ? null : Binder.getCallingPid() == android.os.Process.myPid()
                 ? ParcelFileDescriptor.dup(fd.getFileDescriptor()) : fd;
     }
-    private static void range(ParcelFileDescriptor fd, long offset, long length) {
+    private static void range(ParcelFileDescriptor fd, long offset, long length, long limit) {
         if (fd == null) { if (offset != 0 || length != 0) throw new IllegalArgumentException("range without input"); }
-        else if (offset < 0 || length <= 0 || length > MAX_INPUT_BYTES || offset > Long.MAX_VALUE - length)
+        else if (offset < 0 || length <= 0 || length > limit || offset > Long.MAX_VALUE - length)
             throw new IllegalArgumentException("invalid input range/budget");
     }
 
@@ -61,11 +70,14 @@ public abstract class MotionPhotoService extends Service {
                     throw new IllegalArgumentException("request, callback and pipe are required (64 KiB request limit)");
                 String action = new JSONObject(request).getString("action");
                 if (!allows(action)) throw new IllegalArgumentException("operation is unavailable in this service: " + action);
-                range(p, po, pl); range(m, mo, ml);
-                if (pl + ml > MAX_INPUT_BYTES) throw new IllegalArgumentException("aggregate service input limit is 32 MiB");
+                boolean streaming = useStreaming(action, pl, m != null);
+                long limit = streaming ? MAX_STREAM_INPUT_BYTES : MAX_INPUT_BYTES;
+                if (streaming && (p == null || m != null)) throw new IllegalArgumentException("streaming actions require one primary input");
+                range(p, po, pl, limit); range(m, mo, ml, limit);
+                if (pl + ml > limit) throw new IllegalArgumentException(streaming ? "aggregate streaming input limit is 2 GiB" : "aggregate service input limit is 32 MiB");
                 if (!OsConstants.S_ISFIFO(Os.fstat(out.getFileDescriptor()).st_mode))
                     throw new IllegalArgumentException("output must be a pipe; file publication belongs to the client");
-                Work work = new Work(nextId.getAndIncrement(), request, p, po, pl, m, mo, ml, out, callback);
+                Work work = new Work(nextId.getAndIncrement(), request, action, streaming, p, po, pl, m, mo, ml, out, callback);
                 active.put(work.id, work);
                 try { callback.asBinder().linkToDeath(work, 0); executor.execute(work); }
                 catch (Exception e) { work.cancel("service queue full or callback died"); throw e; }
@@ -86,13 +98,14 @@ public abstract class MotionPhotoService extends Service {
 
     private final class Work implements Runnable, IBinder.DeathRecipient {
         final long id, po, pl, mo, ml;
-        final String request;
+        final String request, action;
+        final boolean streaming;
         final ParcelFileDescriptor primary, movie, output;
         final IOperationCallback callback;
         final AtomicBoolean terminal = new AtomicBoolean(), cleaned = new AtomicBoolean();
-        Work(long id, String request, ParcelFileDescriptor p, long po, long pl,
+        Work(long id, String request, String action, boolean streaming, ParcelFileDescriptor p, long po, long pl,
              ParcelFileDescriptor m, long mo, long ml, ParcelFileDescriptor out, IOperationCallback callback) {
-            this.id=id;this.request=request;primary=p;this.po=po;this.pl=pl;movie=m;this.mo=mo;this.ml=ml;output=out;this.callback=callback;
+            this.id=id;this.request=request;this.action=action;this.streaming=streaming;this.primary=p;this.po=po;this.pl=pl;movie=m;this.mo=mo;this.ml=ml;output=out;this.callback=callback;
         }
         public void binderDied() { cancel("client process died"); }
         void cleanup() {
@@ -117,6 +130,28 @@ public abstract class MotionPhotoService extends Service {
                     try { callback.progress(id, phase, n, total); }
                     catch (RemoteException e) { throw new CancellationException("callback disconnected"); }
                 };
+                if (streaming) {
+                    NativeEngine engine = new NativeEngine();
+                    boolean success;
+                    try {
+                        if ("probe".equals(action)) {
+                            NativeResult probe = engine.probeFd(request, primary.getFd(), po, pl);
+                            try (OutputStream out = new ParcelFileDescriptor.AutoCloseOutputStream(output)) { probe.writeEnvelope(out); }
+                            success = probe.success;
+                        } else {
+                            int status = engine.processStreamFd(request, primary.getFd(), po, pl, output.getFd());
+                            try (OutputStream ignored = new ParcelFileDescriptor.AutoCloseOutputStream(output)) { }
+                            success = status == 0;
+                        }
+                    } catch (Exception | LinkageError e) {
+                        try (OutputStream out = new ParcelFileDescriptor.AutoCloseOutputStream(output)) {
+                            NativeResult.failure(e.getClass().getSimpleName() + ": " + e.getMessage()).writeEnvelope(out);
+                        } catch (IOException ignored) { }
+                        success = false;
+                    }
+                    if (terminal.compareAndSet(false, true)) callback.finished(id, success, success ? "complete" : "streaming diagnostics");
+                    return;
+                }
                 // AutoCloseInputStream owns only the service's IPC copies.
                 try (FileInputStream p = primary == null ? null : new ParcelFileDescriptor.AutoCloseInputStream(primary);
                      FileInputStream m = movie == null ? null : new ParcelFileDescriptor.AutoCloseInputStream(movie)) {

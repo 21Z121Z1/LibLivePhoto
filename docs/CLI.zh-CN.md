@@ -10,6 +10,7 @@ llp parse motion.jpg
 llp check motion.jpg
 llp metadata ordinary.heic
 llp extract motion.jpg --still --video --xmp --out new-extracted
+llp probe motion.jpg
 llp xmp motion.jpg
 llp demux motion.jpg --out new-demuxed
 llp strip motion.jpg --out new-still
@@ -18,7 +19,7 @@ llp strip motion.jpg --out new-still
 ## 输入和选项
 
 - `--movie PATH` 提供第二个文件。`parse` 对两个文件校验 Apple 配对，包括标识符是否一致。用 `--parts` 关联独立的静图和视频。两个文件交给 `build` 时默认按独立素材处理，`apple-pvt` 目标默认按 Apple 配对处理。
-- 输入读入内存，两份文件合计最多 128 MiB。用 `-` 读取标准输入，用 `--range OFFSET:LENGTH` 或 `--movie-range OFFSET:LENGTH` 限定文件读取区间。报告中的资源区间相对于读入的字节，`inputRanges` 另列文件偏移和长度。
+- 旧快照路径将输入读入内存，两份文件合计最多 128 MiB。用 `-` 读取标准输入，用 `--range OFFSET:LENGTH` 或 `--movie-range OFFSET:LENGTH` 限定文件读取区间。报告中的资源区间相对于读入的字节，`inputRanges` 另列文件偏移和长度。
 - `--time VALUE/SCALE` 使用有符号 64 位整数和非零的无符号 32 位时间刻度。要求整数微秒的目标必须能精确表示输入时间，例如 1/3 秒会阻止生成 Android 动态照片。
 - `--strict` 启用严格解析。`--disable-3p` 禁用第三方处理器。可重复使用 `--enable-provider NAME`，只启用指定的第三方处理器。
 - `--options-json JSON` 设置共享请求字段，同名字段以 CLI 参数为准。`action` 由子命令决定。传入共享接口的请求 JSON 上限为 1 MiB。
@@ -89,3 +90,5 @@ llp conformance profile.icc --options-json '{"profile":"icc-structure-v4.4"}'
 `icc-structure-v4.4` 接收原始 ICC 字节，检查 4.4 外层结构，报告不支持的版本，并以原始数据保留未知和私有载荷。解析和视频配置检查可读取 AAC-LC/PCE 声道声明及支持的 QuickTime 条目版本 0/1 `wave`/`esds` 结构。配置规则及公开文本中 AAC 的 44 kHz/44100 Hz 表述见[核心集成](CORE_INTEGRATION.zh-CN.md)。
 
 `xmp` 支持原始 XMP 和 JPEG、HEIF、AVIF、SEF 容器。`demux` / `strip` 清理动态照片元数据与视频，不重编码静图，保留 GainMap、EXIF、ICC 并重映射 MPF。`parse` / `check` 提供容器级 `videoSummary`，`check` 还提供 `layoutInvariants`；阈值由宿主决定。
+
+`llp probe` 使用 `Read + Seek`，报告识别结果、格式、方言、区间、文件大小及 `bytesRead`。受支持的本地单文件 `parse`、`check`、`extract`、`demux`、`strip` 在超过 32 MiB 时走流式路径，标记 `streamed: true`；视频按 64 KiB 块复制。流式报告与原快照报告不完全相同，且不支持任意资源 ID 选择。

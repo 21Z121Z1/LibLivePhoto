@@ -72,3 +72,5 @@ Android 目录将主品牌为 `qt  ` 的视频声明为 `video/quicktime`，MP4 
 示例会打印计划，用库的读取器校验输出，并逐个写入新目录。侧车文件名包含资源 ID，`report.txt` 记录资源的处理结果。用 `llp build --target apple-pvt` 可将 Apple 配对和版本 1 的补充 plist 打成一个目录。见 [CLI 生成目标](CLI.zh-CN.md#生成目标)。
 
 Android 写入器默认使用 `GCamera:`，读取兼容同一 URI 的其他前缀。`llp check` 的 `layoutInvariants` 报告视频 EOF 对齐、尾随字节、GainMap/MPF 顺序和新旧字段混写；厂商源文件不必满足写出约定。
+
+流式入口 `probe_reader`、`extract_video_to`、`demux_to`、`strip_to_still_to` 和 `parse_movie_info_reader` 具有独立文件与元数据预算。Android `probe` 使用描述符；超过 32 MiB 的受支持单文件导出可走 2 GiB 描述符路径，小文件仍保留原有快照提取语义。客户端 160 MiB 响应预算不变。设备相册兼容性不由流式测试证明。

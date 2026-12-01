@@ -356,3 +356,32 @@ fn demux_and_strip_publish_clean_stills_that_are_not_motion_photos() {
         "stripped still parsed as motion"
     );
 }
+
+#[test]
+fn probe_cli_streams_local_files_and_reports_bounded_reads() {
+    let result = run(&["probe", s(&demo("motion-photo.jpg"))]);
+    assert_eq!(
+        result.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&result.stdout)
+    );
+    let value: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
+    let probe = &value["metadata"]["probe"];
+    assert_eq!(probe["isMotionPhoto"], true, "{value}");
+    let size: u64 = probe["fileSize"].as_str().unwrap().parse().unwrap();
+    let read: u64 = probe["bytesRead"].as_str().unwrap().parse().unwrap();
+    assert!(read > 0 && read < size * 4, "{value}");
+    let result = run(&["probe", s(&demo("cover.jpg"))]);
+    assert_eq!(
+        result.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&result.stdout)
+    );
+    let value: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert_eq!(
+        value["metadata"]["probe"]["isMotionPhoto"], false,
+        "{value}"
+    );
+}

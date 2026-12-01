@@ -88,7 +88,8 @@ impl MotionPhoto<'_> {
     }
 }
 
-fn ensure_not_motion(still: &[u8]) -> ReadResult<()> {
+/// Reject a rewritten still that a consumer would still recognize as motion.
+pub(crate) fn ensure_not_motion(still: &[u8]) -> ReadResult<()> {
     match MotionPhoto::parse(Input::SingleFile(still), ParseOptions::compatible()) {
         Err(MotionPhotoReadError::Unrecognized) => Ok(()),
         Err(error) => Err(error),
@@ -100,7 +101,18 @@ fn ensure_not_motion(still: &[u8]) -> ReadResult<()> {
 fn strip_jpeg(photo: &MotionPhoto<'_>) -> ReadResult<Vec<u8>> {
     let data = photo.still_bytes()?;
     let (body, items) = jpeg_write::prepare_motion_still(data)?;
-    let eoi = jpeg_image_end(body, 0).map_err(|_| MotionPhotoReadError::InvalidStill)?;
+    strip_jpeg_bytes(body, &items)
+}
+
+/// Byte-level JPEG still rewrite shared with the streaming export path.
+///
+/// `still` is the still container image with no motion payload attached and
+/// `items` is its XMP `Container:Directory` in declaration order. The encoded
+/// image is kept verbatim; only the still's own metadata and the auxiliary
+/// images that directly follow EOI survive, exactly as
+/// [`MotionPhoto::strip_to_still`] does for a parsed asset.
+pub(crate) fn strip_jpeg_bytes(still: &[u8], items: &[MotionPhotoItem]) -> ReadResult<Vec<u8>> {
+    let eoi = jpeg_image_end(still, 0).map_err(|_| MotionPhotoReadError::InvalidStill)?;
     // Keep the still encoding plus every directory-declared auxiliary image
     // that directly follows EOI. Everything else is an undeclared vendor
     // trailer and is truncated.
@@ -113,18 +125,18 @@ fn strip_jpeg(photo: &MotionPhoto<'_>) -> ReadResult<Vec<u8>> {
             usize::try_from(item.length).map_err(|_| MotionPhotoReadError::InvalidStill)?;
         keep_end = keep_end
             .checked_add(length)
-            .filter(|end| *end <= body.len())
+            .filter(|end| *end <= still.len())
             .ok_or(MotionPhotoReadError::InvalidStill)?;
     }
     // Images referenced by MPF are part of the still even when the XMP
     // directory omits them (for example an auxiliary gain map).
-    if let Some(referenced_end) = mpf_referenced_end(body)? {
-        keep_end = keep_end.max(referenced_end.min(body.len()));
+    if let Some(referenced_end) = mpf_referenced_end(still)? {
+        keep_end = keep_end.max(referenced_end.min(still.len()));
     }
-    let still = body
+    let still = still
         .get(..keep_end)
         .ok_or(MotionPhotoReadError::InvalidStill)?;
-    let description = still_description(&items);
+    let description = still_description(items);
     let output = jpeg_write::write_xmp(still, &description, true)?;
     jpeg_image_end(&output, 0).map_err(|_| MotionPhotoReadError::InvalidStill)?;
     ensure_not_motion(&output)?;
@@ -133,8 +145,13 @@ fn strip_jpeg(photo: &MotionPhoto<'_>) -> ReadResult<Vec<u8>> {
 
 fn strip_heif(photo: &MotionPhoto<'_>) -> ReadResult<Vec<u8>> {
     let data = photo.still_bytes()?;
+    strip_heif_bytes(data)
+}
+
+/// Byte-level HEIF/AVIF still rewrite shared with the streaming export path.
+pub(crate) fn strip_heif_bytes(still: &[u8]) -> ReadResult<Vec<u8>> {
     let description = format!(r#"<rdf:Description xmlns:rdf="{RDF}" xmlns:GCamera="{GCAMERA}"/>"#);
-    let output = heif_io::replace_xmp(data, &description)?;
+    let output = heif_io::replace_xmp(still, &description)?;
     let scan = scan_top_level_boxes(&output).map_err(|_| MotionPhotoReadError::InvalidStill)?;
     if scan
         .boxes

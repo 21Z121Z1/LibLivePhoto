@@ -8,6 +8,8 @@
 //! Fragmented movies (moof / mvex) are outside this contract and reported as
 //! FormatError::Unsupported.
 
+use std::io::{Read, Seek, SeekFrom};
+
 use crate::cursor::{Cursor, Endian};
 use crate::error::{FormatError, Result};
 use crate::fourcc::FourCC;
@@ -17,6 +19,11 @@ use super::model::BoxHeader;
 
 /// Upper bound for one embedded movie payload (256 MiB).
 const MAX_MOVIE_BYTES: usize = 256 * 1024 * 1024;
+/// Upper bound for one streaming `ftyp` payload (1 KiB). The major brand and
+/// the compatible-brand list are tiny; anything larger is not a movie header.
+const MAX_FTYP_BYTES: usize = 1024;
+/// Upper bound for one top-level box list, matching the in-memory parser.
+const MAX_TOP_LEVEL_BOXES: usize = 65536;
 const MAX_TRACKS: usize = 256;
 const MAX_EDITS: usize = 4096;
 const MAX_SAMPLE_ENTRIES: usize = 256;
@@ -104,10 +111,7 @@ fn fragmented(kind: &[u8; 4]) -> FormatError {
     }
 }
 
-fn parse_ftyp(data: &[u8], header: &BoxHeader) -> Result<(String, u32, Vec<String>)> {
-    let payload = data
-        .get(header.payload_range())
-        .ok_or_else(|| FormatError::invalid("ftyp", "payload is outside the input"))?;
+fn parse_ftyp_payload(payload: &[u8]) -> Result<(String, u32, Vec<String>)> {
     if payload.len() < 8 {
         return Err(FormatError::invalid(
             "ftyp",
@@ -467,31 +471,215 @@ pub fn parse_movie_info(data: &[u8]) -> Result<MovieInfo> {
     {
         return Err(fragmented(b"moof"));
     }
+    let ftyp_payload = match find(&top_level, b"ftyp") {
+        Some(ftyp) => Some(
+            data.get(ftyp.payload_range())
+                .ok_or_else(|| FormatError::invalid("ftyp", "payload is outside the input"))?,
+        ),
+        None => None,
+    };
+    let moov = find(&top_level, b"moov")
+        .ok_or_else(|| FormatError::invalid("movie", "moov box is missing"))?;
+    let moov_bytes = data
+        .get(moov.box_range())
+        .ok_or_else(|| FormatError::invalid("moov", "box is outside the input"))?;
+    let mdat_start = find(&top_level, b"mdat").map(|mdat| mdat.box_start);
+    let moov_before_mdat = mdat_start.is_some_and(|start| moov.box_start < start);
+    parse_movie_info_parts(
+        ftyp_payload,
+        moov_bytes,
+        data.len() as u64,
+        moov_before_mdat,
+    )
+}
 
-    let (major_brand, minor_version, compatible_brands) = match find(&top_level, b"ftyp") {
-        Some(ftyp) => {
-            let (major, minor, brands) = parse_ftyp(data, ftyp)?;
+/// Parse declared movie structure by seeking through the top-level boxes.
+///
+/// The reader must be positioned at the first byte of the movie. Only the
+/// `ftyp` payload (at most 1 KiB) and the `moov` box (at most `max_moov_bytes`)
+/// are read; the payload of `mdat` and every other box is skipped with a seek,
+/// so a multi-gigabyte movie costs a bounded amount of I/O. Top-level `moof`
+/// and in-`moov` `mvex` boxes are reported as fragmented movies.
+///
+/// `MovieInfo::size_bytes` is the total length from the reader's start position
+/// to its end, exactly like the in-memory parser reports the input length. A
+/// caller that needs movie-relative sizes for a movie embedded in a larger file
+/// should present a reader bounded to the movie range (the core crate's
+/// streaming export does this with a range adapter).
+pub fn parse_movie_info_reader<R: Read + Seek>(
+    reader: &mut R,
+    max_moov_bytes: usize,
+) -> Result<MovieInfo> {
+    let start = reader
+        .stream_position()
+        .map_err(|error| reader_io_error("movie reader position", error, 0, 0, 0))?;
+    let end = reader
+        .seek(SeekFrom::End(0))
+        .map_err(|error| reader_io_error("movie reader length", error, start, 0, 0))?;
+    if end < start {
+        return Err(FormatError::invalid(
+            "movie",
+            "reader end precedes the movie start position",
+        ));
+    }
+    let mut position = start;
+    let mut box_count = 0usize;
+    let mut ftyp_payload: Option<Vec<u8>> = None;
+    let mut moov_bytes: Option<Vec<u8>> = None;
+    let mut moov_start = 0u64;
+    let mut mdat_start: Option<u64> = None;
+    while position < end {
+        box_count += 1;
+        if box_count > MAX_TOP_LEVEL_BOXES {
+            return Err(FormatError::invalid(
+                "top-level ISOBMFF box list",
+                format!("box count exceeds {}", MAX_TOP_LEVEL_BOXES),
+            ));
+        }
+        let remaining = end - position;
+        if remaining < 8 {
+            return Err(FormatError::invalid(
+                "top-level ISOBMFF box",
+                "box header is truncated",
+            ));
+        }
+        let mut header = [0u8; 8];
+        read_exact_at(reader, position, &mut header, end)?;
+        let size32 = u32::from_be_bytes(
+            header[..4]
+                .try_into()
+                .map_err(|_| FormatError::invalid("top-level ISOBMFF box", "size is truncated"))?,
+        );
+        let kind: [u8; 4] = header[4..]
+            .try_into()
+            .map_err(|_| FormatError::invalid("top-level ISOBMFF box", "type is truncated"))?;
+        let (size, header_size) = match size32 {
+            // A zero size means the box extends to the end of the input,
+            // matching the in-memory parser.
+            0 => (remaining, 8u64),
+            1 => {
+                if remaining < 16 {
+                    return Err(FormatError::invalid(
+                        "top-level ISOBMFF box",
+                        "largesize header is truncated",
+                    ));
+                }
+                let mut largesize = [0u8; 8];
+                read_exact_at(reader, position + 8, &mut largesize, end)?;
+                let size = u64::from_be_bytes(largesize);
+                if size < 16 {
+                    return Err(FormatError::invalid(
+                        "top-level ISOBMFF box",
+                        format!("box declares size {size}, smaller than its 16-byte header"),
+                    ));
+                }
+                (size, 16u64)
+            }
+            value => {
+                let size = u64::from(value);
+                if size < 8 {
+                    return Err(FormatError::invalid(
+                        "top-level ISOBMFF box",
+                        format!("box declares size {size}, smaller than its 8-byte header"),
+                    ));
+                }
+                (size, 8u64)
+            }
+        };
+        let box_end = position
+            .checked_add(size)
+            .ok_or_else(|| FormatError::overflow("ISOBMFF box size"))?;
+        if box_end > end {
+            return Err(FormatError::invalid(
+                "top-level ISOBMFF box",
+                format!("box ends at {box_end}, the input ends at {end}"),
+            ));
+        }
+        match &kind {
+            b"ftyp" => {
+                if ftyp_payload.is_some() {
+                    return Err(FormatError::invalid("ftyp", "duplicate ftyp box"));
+                }
+                let payload_len = usize::try_from(size - header_size)
+                    .map_err(|_| FormatError::overflow("ftyp payload size"))?;
+                if payload_len > MAX_FTYP_BYTES {
+                    return Err(FormatError::Unsupported {
+                        context: "ftyp payload size",
+                        value: payload_len as u64,
+                    });
+                }
+                let mut payload = vec![0u8; payload_len];
+                read_exact_at(reader, position + header_size, &mut payload, end)?;
+                ftyp_payload = Some(payload);
+            }
+            b"moov" => {
+                if moov_bytes.is_some() {
+                    return Err(FormatError::invalid("moov", "duplicate moov box"));
+                }
+                if size > max_moov_bytes as u64 {
+                    return Err(FormatError::Unsupported {
+                        context: "moov box size",
+                        value: size,
+                    });
+                }
+                let moov_len =
+                    usize::try_from(size).map_err(|_| FormatError::overflow("moov box size"))?;
+                let mut buffer = vec![0u8; moov_len];
+                read_exact_at(reader, position, &mut buffer, end)?;
+                moov_start = position;
+                moov_bytes = Some(buffer);
+            }
+            b"moof" => return Err(fragmented(b"moof")),
+            b"mdat" => {
+                mdat_start.get_or_insert(position);
+            }
+            _ => {}
+        }
+        position = box_end;
+    }
+    let moov_bytes =
+        moov_bytes.ok_or_else(|| FormatError::invalid("movie", "moov box is missing"))?;
+    let moov_before_mdat = mdat_start.is_some_and(|start| moov_start < start);
+    parse_movie_info_parts(
+        ftyp_payload.as_deref(),
+        &moov_bytes,
+        end - start,
+        moov_before_mdat,
+    )
+}
+
+/// Shared assembly step for both parsers. `moov` is the complete moov box
+/// (header included) so every nested offset is relative to that buffer;
+/// `size_bytes` is supplied by the caller's framing.
+fn parse_movie_info_parts(
+    ftyp_payload: Option<&[u8]>,
+    moov: &[u8],
+    size_bytes: u64,
+    moov_before_mdat: bool,
+) -> Result<MovieInfo> {
+    let (major_brand, minor_version, compatible_brands) = match ftyp_payload {
+        Some(payload) => {
+            let (major, minor, brands) = parse_ftyp_payload(payload)?;
             (Some(major), minor, brands)
         }
         None => (None, 0, Vec::new()),
     };
-    let moov = find(&top_level, b"moov")
-        .ok_or_else(|| FormatError::invalid("movie", "moov box is missing"))?;
-    let moov_children = parse_boxes(data, moov.payload_range())?;
+    let top_level = parse_boxes(moov, 0..moov.len())?;
+    let moov_header = top_level
+        .first()
+        .filter(|header| top_level.len() == 1 && header.kind.as_bytes() == b"moov")
+        .ok_or_else(|| FormatError::invalid("moov", "buffer does not hold one moov box"))?;
+    let moov_children = parse_boxes(moov, moov_header.payload_range())?;
     if find(&moov_children, b"mvex").is_some() {
         return Err(fragmented(b"mvex"));
     }
-
     let (movie_timescale, movie_duration) = match find(&moov_children, b"mvhd") {
         Some(mvhd) => {
-            let (timescale, duration) = parse_mvhd(data, mvhd)?;
+            let (timescale, duration) = parse_mvhd(moov, mvhd)?;
             (Some(timescale), Some(duration))
         }
         None => (None, None),
     };
-    let mdat_start = find(&top_level, b"mdat").map(|mdat| mdat.box_start);
-    let moov_before_mdat = mdat_start.is_some_and(|start| moov.box_start < start);
-
     let mut tracks = Vec::new();
     for header in &moov_children {
         if header.kind.as_bytes() != b"trak" {
@@ -503,11 +691,10 @@ pub fn parse_movie_info(data: &[u8]) -> Result<MovieInfo> {
                 format!("track count exceeds {}", MAX_TRACKS),
             ));
         }
-        tracks.push(parse_track(data, header, movie_timescale)?);
+        tracks.push(parse_track(moov, header, movie_timescale)?);
     }
-
     Ok(MovieInfo {
-        size_bytes: data.len() as u64,
+        size_bytes,
         major_brand,
         minor_version,
         compatible_brands,
@@ -516,6 +703,39 @@ pub fn parse_movie_info(data: &[u8]) -> Result<MovieInfo> {
         movie_duration,
         tracks,
     })
+}
+
+fn read_exact_at<R: Read + Seek>(
+    reader: &mut R,
+    position: u64,
+    buffer: &mut [u8],
+    input_end: u64,
+) -> Result<()> {
+    reader
+        .seek(SeekFrom::Start(position))
+        .map_err(|error| reader_io_error("movie reader seek", error, position, 0, input_end))?;
+    reader
+        .read_exact(buffer)
+        .map_err(|error| reader_io_error("movie reader", error, position, buffer.len(), input_end))
+}
+
+fn reader_io_error(
+    context: &'static str,
+    error: std::io::Error,
+    offset: u64,
+    needed: usize,
+    end: u64,
+) -> FormatError {
+    if error.kind() == std::io::ErrorKind::UnexpectedEof {
+        FormatError::UnexpectedEof {
+            context,
+            offset: usize::try_from(offset).unwrap_or(usize::MAX),
+            needed,
+            end: usize::try_from(end).unwrap_or(usize::MAX),
+        }
+    } else {
+        FormatError::invalid(context, format!("I/O error: {error}"))
+    }
 }
 
 /// Map a tkhd matrix to the clockwise display rotation it declares.
@@ -1197,5 +1417,189 @@ mod tests {
         ]
         .concat();
         assert!(parse_movie_info(&too_many_edits).is_err());
+    }
+
+    struct CountingReader<R> {
+        inner: R,
+        bytes_read: u64,
+    }
+
+    impl<R: Read> Read for CountingReader<R> {
+        fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+            let read = self.inner.read(buffer)?;
+            self.bytes_read += read as u64;
+            Ok(read)
+        }
+    }
+
+    impl<R: Seek> Seek for CountingReader<R> {
+        fn seek(&mut self, position: SeekFrom) -> std::io::Result<u64> {
+            self.inner.seek(position)
+        }
+    }
+
+    fn streamed_info(data: &[u8]) -> (MovieInfo, u64) {
+        let mut reader = CountingReader {
+            inner: std::io::Cursor::new(data),
+            bytes_read: 0,
+        };
+        let info =
+            parse_movie_info_reader(&mut reader, 64 * 1024 * 1024).expect("reader movie parses");
+        (info, reader.bytes_read)
+    }
+
+    fn basic_movie() -> Vec<u8> {
+        [
+            ftyp(),
+            moov(&[
+                mvhd(0, 1000, 3000),
+                video_track(1, identity_matrix(), 720 << 16, 480 << 16, 1920, 1080, None),
+            ]),
+        ]
+        .concat()
+    }
+
+    #[test]
+    fn reader_version_matches_the_memory_version() {
+        let ftyp_box = ftyp();
+        let moov_box = moov(&[
+            mvhd(0, 1000, 3000),
+            video_track(1, identity_matrix(), 720 << 16, 480 << 16, 1920, 1080, None),
+        ]);
+        let movie = [ftyp_box.clone(), moov_box.clone(), mdat()].concat();
+        let memory = parse_movie_info(&movie).unwrap();
+        let (streamed, bytes_read) = streamed_info(&movie);
+        assert_eq!(streamed, memory);
+        assert_eq!(streamed.size_bytes, movie.len() as u64);
+        // ftyp and moov are read in full; the moov header is scanned once and
+        // then read again as part of the complete box, and mdat contributes
+        // only its 8-byte header.
+        assert_eq!(
+            bytes_read,
+            (ftyp_box.len() + moov_box.len() + 16) as u64,
+            "only ftyp, moov and box headers may be read: ftyp {} moov {} movie {}",
+            ftyp_box.len(),
+            moov_box.len(),
+            movie.len()
+        );
+
+        // moov after mdat: the reader sees the same order.
+        let after = [ftyp(), mdat(), moov(&[mvhd(0, 1000, 3000)])].concat();
+        let (streamed, _) = streamed_info(&after);
+        assert_eq!(streamed, parse_movie_info(&after).unwrap());
+        assert!(!streamed.moov_before_mdat);
+    }
+
+    #[test]
+    fn reader_version_skips_large_mdat_payloads_and_honors_the_start_position() {
+        let movie = [basic_movie(), boxed(b"mdat", &vec![0x5a; 4 * 1024 * 1024])].concat();
+        let (streamed, bytes_read) = streamed_info(&movie);
+        assert_eq!(streamed, parse_movie_info(&movie).unwrap());
+        assert!(
+            bytes_read < 64 * 1024,
+            "reader must not read the {}-byte input payload",
+            movie.len()
+        );
+
+        // A reader positioned at the movie start reports movie-relative sizes.
+        let movie = basic_movie();
+        let memory = parse_movie_info(&movie).unwrap();
+        let mut prefixed = vec![0xa5u8; 13];
+        prefixed.extend_from_slice(&movie);
+        let mut cursor = std::io::Cursor::new(prefixed);
+        cursor.seek(SeekFrom::Start(13)).unwrap();
+        let streamed = parse_movie_info_reader(&mut cursor, 64 * 1024 * 1024).unwrap();
+        assert_eq!(streamed, memory);
+    }
+
+    #[test]
+    fn reader_version_handles_a_zero_sized_last_box() {
+        let mut size_zero_moov = moov(&[mvhd(0, 1000, 3000)]);
+        size_zero_moov[..4].copy_from_slice(&0u32.to_be_bytes());
+        let movie = [ftyp(), size_zero_moov].concat();
+        let (streamed, _) = streamed_info(&movie);
+        assert_eq!(streamed, parse_movie_info(&movie).unwrap());
+        assert_eq!(streamed.size_bytes, movie.len() as u64);
+    }
+
+    #[test]
+    fn reader_version_rejects_malformed_movies() {
+        let movie = [ftyp(), moov(&[mvhd(0, 1000, 3000)]), mdat()].concat();
+        for cut in [0usize, 4, 10, movie.len() - 1] {
+            assert!(
+                parse_movie_info_reader(&mut std::io::Cursor::new(&movie[..cut]), 1 << 20).is_err(),
+                "cut {cut}"
+            );
+        }
+        let without_moov = [ftyp(), mdat()].concat();
+        assert!(
+            parse_movie_info_reader(&mut std::io::Cursor::new(&without_moov), 1 << 20).is_err()
+        );
+
+        let mut short_box = movie.clone();
+        short_box[..4].copy_from_slice(&4u32.to_be_bytes());
+        assert!(parse_movie_info_reader(&mut std::io::Cursor::new(&short_box), 1 << 20).is_err());
+
+        let mut overrun = movie.clone();
+        overrun[..4].copy_from_slice(&(movie.len() as u32 + 8).to_be_bytes());
+        assert!(parse_movie_info_reader(&mut std::io::Cursor::new(&overrun), 1 << 20).is_err());
+
+        let mut zero_largesize = Vec::new();
+        zero_largesize.extend_from_slice(&1u32.to_be_bytes());
+        zero_largesize.extend_from_slice(b"ftyp");
+        zero_largesize.extend_from_slice(&0u64.to_be_bytes());
+        zero_largesize.extend_from_slice(&[0u8; 8]);
+        assert!(
+            parse_movie_info_reader(&mut std::io::Cursor::new(&zero_largesize), 1 << 20).is_err()
+        );
+
+        let duplicate = [ftyp(), moov(&[mvhd(0, 1000, 0)]), moov(&[mvhd(0, 1000, 0)])].concat();
+        assert!(parse_movie_info_reader(&mut std::io::Cursor::new(&duplicate), 1 << 20).is_err());
+
+        let moof_movie = [
+            ftyp(),
+            moov(&[mvhd(0, 1000, 0)]),
+            boxed(b"moof", b"fragment"),
+        ]
+        .concat();
+        assert!(matches!(
+            parse_movie_info_reader(&mut std::io::Cursor::new(&moof_movie), 1 << 20),
+            Err(FormatError::Unsupported { .. })
+        ));
+
+        let mvex_movie = [
+            ftyp(),
+            moov(&[mvhd(0, 1000, 0), boxed(b"mvex", b"data")]),
+            mdat(),
+        ]
+        .concat();
+        assert!(matches!(
+            parse_movie_info_reader(&mut std::io::Cursor::new(&mvex_movie), 1 << 20),
+            Err(FormatError::Unsupported { .. })
+        ));
+
+        // One more top-level box than the deterministic box-count bound.
+        let mut many_boxes = ftyp();
+        for _ in 0..MAX_TOP_LEVEL_BOXES {
+            many_boxes.extend_from_slice(&8u32.to_be_bytes());
+            many_boxes.extend_from_slice(b"free");
+        }
+        assert!(parse_movie_info_reader(&mut std::io::Cursor::new(&many_boxes), 1 << 20).is_err());
+    }
+
+    #[test]
+    fn reader_version_bounds_ftyp_and_moov_buffers() {
+        let big_ftyp = boxed(b"ftyp", &vec![0u8; MAX_FTYP_BYTES + 1]);
+        let movie = [big_ftyp, moov(&[mvhd(0, 1000, 0)]), mdat()].concat();
+        assert!(matches!(
+            parse_movie_info_reader(&mut std::io::Cursor::new(&movie), 1 << 20),
+            Err(FormatError::Unsupported { .. })
+        ));
+
+        let movie = [ftyp(), moov(&[mvhd(0, 1000, 3000)]), mdat()].concat();
+        assert!(matches!(
+            parse_movie_info_reader(&mut std::io::Cursor::new(&movie), 16),
+            Err(FormatError::Unsupported { .. })
+        ));
     }
 }

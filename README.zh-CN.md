@@ -62,6 +62,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 命令会在 `--out` 指定的路径创建目录。
 
+### 有界流式探测
+
+```sh
+./target/debug/llp probe web/public/demo/motion-photo.jpg
+```
+
+`probe` 通过可 seek 文件读取有界容器结构，报告格式、方言、静图/视频区间、文件大小和实际读取字节数。对于支持的单文件操作，本地文件超过 32 MiB 时可使用流式路径。
+
 ### 解包与读取 XMP
 
 ```sh
@@ -96,7 +104,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 ## 使用边界
 
 - 轨道重封装要求输入为非分片 MP4 或 MOV，且不含顶层 `sidx` 盒。
-- 解析在内存中完成。`llp` 和共享接口的输入总量上限为 128 MiB，Android 服务为 32 MiB。
+- 旧内存快照路径上限为 128 MiB，Android 服务为 32 MiB。受支持的单文件流式路径上限为 2 GiB；元数据与客户端响应预算仍独立。
 - 0.1 系列正式支持 Rust 核心库和 `llp`。
   C/JNI、Android AAR、Swift、WASM 绑定和 `xdremux-compat` 仍处于实验阶段。
 

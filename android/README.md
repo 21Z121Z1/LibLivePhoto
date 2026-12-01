@@ -45,16 +45,18 @@ Use `MotionPhotoClient.Source.range(fd, offset, length)` for a slice of the inpu
 
 | Service | Requests in addition to `version` |
 | --- | --- |
-| `MetadataParserService` | `parse`, `metadata`, `extract-metadata`, `classify-metadata`, `xmp`, `agtm` |
+| `MetadataParserService` | `probe`, `parse`, `metadata`, `extract-metadata`, `classify-metadata`, `xmp`, `agtm` |
 | `MotionPhotoBuilderService` | `build` |
 | `MotionPhotoCheckerService` | `check` |
-| `MotionPhotoExtractorService` | `extract`, `extract-metadata`, `agtm` |
+| `MotionPhotoExtractorService` | `demux`, `strip`, `extract`, `extract-metadata`, `agtm` |
 
 Build from two independent inputs with `new Request("build").inputKind("parts").target("google-jpeg").time(new ExactTime(13, 16))`. Use `new Request("extract").option("video", true).option("still", false).option("xmp", false)` for just the video. Request options, including provider filters, follow the [shared interface](../docs/NATIVE_SDK.md).
 
+`MotionPhotoClient.probe`, `demux`, `strip` and `extractVideo` provide convenience methods. JNI exposes `NativeEngine.probeFd` and `processStreamFd` (Unix/Android descriptors). Reads preserve the host cursor; video is copied in chunks, and still rewriting can require bounded buffering. The 2 GiB input budget does not increase the client response limit: use the Rust CLI for exports exceeding 160 MiB. Smaller files retain the existing extraction contract, including vendor selection and resource IDs.
+
 ## Limits and lifetime
 
-- Each service accepts 32 MiB of combined input, up to 65,536 UTF-16 code units of request JSON, one running job, and two queued jobs. Input reads require a seekable descriptor. Binder carries request, progress, and status messages. The LLP1 response travels through a reliable pipe with a 160 MiB client limit.
+- Legacy snapshot requests accept 32 MiB of combined input; `probe` and supported single-file exports above 32 MiB use the descriptor path, with a 2 GiB input cap, up to 65,536 UTF-16 code units of request JSON, one running job, and two queued jobs. Input reads require a seekable descriptor. Binder carries request, progress, and status messages. The LLP1 response travels through a reliable pipe with a 160 MiB client limit.
 - Read `NativeResult.success` and `metadata` before writing output. The service accepts a pipe for output and the host writes files from the decoded result. Connection, IPC, and truncated responses complete the future exceptionally.
 - Cancel to stop queued work or reads and discard late results. A synchronous Rust operation can finish after cancellation. Closing the client cancels its active operations, and callback-process death cancels service work. Dispatch progress and results to your UI thread if needed.
 

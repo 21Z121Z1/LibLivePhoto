@@ -64,6 +64,14 @@ Reports are JSON on stdout, including resources, photo time, and container-level
 
 `--out` creates a new directory.
 
+### Bounded streaming probe
+
+```sh
+./target/debug/llp probe web/public/demo/motion-photo.jpg
+```
+
+`probe` reads bounded container structures from a seekable file and reports format, dialect, still/movie ranges, file size and bytes read. Supported single-file operations can stream local files above 32 MiB.
+
 ### Demux and read XMP
 
 ```sh
@@ -99,8 +107,7 @@ For input layouts and target requirements, see [Format support](docs/FORMAT_SUPP
 
 - Track remuxing requires a nonfragmented MP4 or MOV without a top-level
   `sidx` box.
-- `llp` and the shared interface accept up to 128 MiB of combined input in memory.
-  Android services cap combined input at 32 MiB.
+- Legacy snapshot input is capped at 128 MiB, or 32 MiB for Android services. Supported single-file streaming paths allow up to 2 GiB; metadata and client response budgets remain separate.
 - The Rust core and `llp` are the supported interfaces in the 0.1 series.
   C/JNI, Android AAR, Swift, WASM, and `xdremux-compat` are experimental.
 

@@ -10,6 +10,7 @@ llp parse motion.jpg
 llp check motion.jpg
 llp metadata ordinary.heic
 llp extract motion.jpg --still --video --xmp --out new-extracted
+llp probe motion.jpg
 llp xmp motion.jpg
 llp demux motion.jpg --out new-demuxed
 llp strip motion.jpg --out new-still
@@ -18,7 +19,7 @@ llp strip motion.jpg --out new-still
 ## Inputs and options
 
 - `--movie PATH` supplies the second file. Two-file `parse` checks Apple pairing, including matching identifiers. Use `--parts` to associate independent files. `build` defaults to parts for two files, or to Apple pairing for `apple-pvt`.
-- Inputs are read into memory with a combined limit of 128 MiB. Use `-` for stdin or `--range OFFSET:LENGTH` and `--movie-range OFFSET:LENGTH` for bounded file reads. Reported extents are relative to the selected input bytes. `inputRanges` gives the file offsets and lengths separately.
+- Snapshot inputs are read into memory with a combined limit of 128 MiB. Use `-` for stdin or `--range OFFSET:LENGTH` and `--movie-range OFFSET:LENGTH` for bounded file reads. Reported extents are relative to the selected input bytes. `inputRanges` gives the file offsets and lengths separately.
 - `--time VALUE/SCALE` takes a signed 64-bit integer and a nonzero unsigned 32-bit scale. Targets that store integer microseconds require an exact value. For example, 1/3 second blocks an Android build.
 - `--strict` requires strict source parsing. `--disable-3p` disables third-party handlers. Repeat `--enable-provider NAME` to restrict which third-party handlers can run.
 - `--options-json JSON` sets shared request fields. CLI flags override those fields. The subcommand sets `action`. Request JSON passed to the shared interface is capped at 1 MiB.
@@ -89,3 +90,5 @@ llp conformance profile.icc --options-json '{"profile":"icc-structure-v4.4"}'
 Pass raw ICC bytes to `icc-structure-v4.4`. It checks the 4.4 envelope and reports unsupported versions, retaining unknown and private payloads as raw data. Inspection and video profile queries expose AAC-LC/PCE channel declarations and supported QuickTime entry-version 0/1 `wave`/`esds` forms. Profile rules, including the published AAC 44 kHz/44100 Hz wording, are documented in [Core integration](CORE_INTEGRATION.md).
 
 `xmp` accepts raw XMP and JPEG, HEIF, AVIF and SEF containers. `demux` / `strip` remove motion metadata and video without re-encoding the still, preserving GainMap, EXIF and ICC and remapping MPF. `parse` / `check` provide container-level `videoSummary`; `check` also provides `layoutInvariants`. Threshold policy belongs to the host.
+
+`llp probe` uses `Read + Seek`, reporting recognition, format, dialect, ranges, file size and `bytesRead`. Supported local single-file `parse`, `check`, `extract`, `demux` and `strip` requests above 32 MiB use the streaming path and report `streamed: true`; video copying uses 64 KiB chunks. Streaming reports differ from snapshot reports and do not support arbitrary resource ID selection.
