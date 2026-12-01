@@ -1,0 +1,1246 @@
+{
+  "schemaVersion": 1,
+  "source": {
+    "repository": "https://github.com/21Z121Z1/XDRemux",
+    "revision": "ca2703d56c8224f4cc95ccbaefa2f49640b5caec",
+    "root": "fixtures",
+    "permission": "fixtures/LICENSE.md"
+  },
+  "samples": [
+    {
+      "vendor": "oppo",
+      "relativePath": "oppo/motion-photo/coloros15-ultrahdr-01.jpg",
+      "sourcePath": "motion-photo/oppo/coloros15-ultrahdr-01.jpg",
+      "bytes": 15165684,
+      "sha256": "83a4f9f3c978f541e1255bff3bd89cffe0da182aef5558c1d9d081c41f4cdb01",
+      "container": "jpeg",
+      "observed": {
+        "demux": {
+          "movieSha256": "691608851d63a902d47783c60f44e70242bc0845c46f0a80eee1b9cd286444d4"
+        },
+        "hdr": {
+          "hdrgmXmp": true,
+          "iso21496": false,
+          "mpf": true
+        },
+        "parse": {
+          "auxiliaryImages": 1,
+          "dialect": "Oplus",
+          "format": "AndroidMotionPhoto",
+          "layout": "AppendedResources",
+          "movieBytes": 9950197,
+          "movieMime": "video/mp4",
+          "presentationTime": [
+            1469600,
+            1000000
+          ],
+          "stillMime": "image/jpeg"
+        },
+        "probe": {
+          "bytesRead": "327748",
+          "dialect": "Oplus",
+          "fileSize": "15165684",
+          "format": "AndroidMotionPhoto",
+          "isMotionPhoto": true,
+          "layout": "AppendedResources",
+          "movieMime": "video/mp4",
+          "presentationTime": {
+            "timescale": 1000000,
+            "value": "1469600"
+          },
+          "stillMime": "image/jpeg",
+          "stillRange": {
+            "end": "5212915",
+            "start": "0"
+          },
+          "videoRange": {
+            "end": "15163112",
+            "start": "5212915"
+          }
+        },
+        "strip": {
+          "bytes": 5212416,
+          "hdr": {
+            "hdrgmXmp": true,
+            "iso21496": false,
+            "mpf": true
+          },
+          "sha256": "5efd4e634f53ab9aded879b82a01d5188d50605e444436f15dbf507e4a312a32"
+        }
+      }
+    },
+    {
+      "vendor": "oppo",
+      "relativePath": "oppo/motion-photo/coloros15-ultrahdr-02.jpg",
+      "sourcePath": "motion-photo/oppo/coloros15-ultrahdr-02.jpg",
+      "bytes": 13359471,
+      "sha256": "3f5cc79c1cf26f18acf22522964e7b8e009bf35b36c4c509d7618b1fd7cd6707",
+      "container": "jpeg",
+      "observed": {
+        "demux": {
+          "movieSha256": "293d54b9db58d6df4acc9ce4543d88d26db0927a82bbc89db1cf4d7afd50015e"
+        },
+        "hdr": {
+          "hdrgmXmp": true,
+          "iso21496": false,
+          "mpf": true
+        },
+        "parse": {
+          "auxiliaryImages": 1,
+          "dialect": "Oplus",
+          "format": "AndroidMotionPhoto",
+          "layout": "AppendedResources",
+          "movieBytes": 8746565,
+          "movieMime": "video/mp4",
+          "presentationTime": [
+            1433190,
+            1000000
+          ],
+          "stillMime": "image/jpeg"
+        },
+        "probe": {
+          "bytesRead": "327748",
+          "dialect": "Oplus",
+          "fileSize": "13359471",
+          "format": "AndroidMotionPhoto",
+          "isMotionPhoto": true,
+          "layout": "AppendedResources",
+          "movieMime": "video/mp4",
+          "presentationTime": {
+            "timescale": 1000000,
+            "value": "1433190"
+          },
+          "stillMime": "image/jpeg",
+          "stillRange": {
+            "end": "4610334",
+            "start": "0"
+          },
+          "videoRange": {
+            "end": "13356899",
+            "start": "4610334"
+          }
+        },
+        "strip": {
+          "bytes": 4609835,
+          "hdr": {
+            "hdrgmXmp": true,
+            "iso21496": false,
+            "mpf": true
+          },
+          "sha256": "5792fbf42a934485e0bf967c41eab2918f6b0f4dfddf23950a80e07de2a5d853"
+        }
+      }
+    },
+    {
+      "vendor": "oppo",
+      "relativePath": "oppo/motion-photo/coloros15-ultrahdr-03.jpg",
+      "sourcePath": "motion-photo/oppo/coloros15-ultrahdr-03.jpg",
+      "bytes": 30680658,
+      "sha256": "20afbcfb3f6fbcd7ea7b2ca306b8208dbfd10eaeb7a9fb91cf86a5a9b21c3920",
+      "container": "jpeg",
+      "observed": {
+        "demux": {
+          "movieSha256": "9ea803d579a9f3c1c29c8514bd8bc7b4cf9ab2cec58d6bfc9241b26bdb560d10"
+        },
+        "hdr": {
+          "hdrgmXmp": true,
+          "iso21496": false,
+          "mpf": true
+        },
+        "parse": {
+          "auxiliaryImages": 1,
+          "dialect": "Oplus",
+          "format": "AndroidMotionPhoto",
+          "layout": "AppendedResources",
+          "movieBytes": 11312366,
+          "movieMime": "video/mp4",
+          "presentationTime": [
+            1666600,
+            1000000
+          ],
+          "stillMime": "image/jpeg"
+        },
+        "probe": {
+          "bytesRead": "327752",
+          "dialect": "Oplus",
+          "fileSize": "30680658",
+          "format": "AndroidMotionPhoto",
+          "isMotionPhoto": true,
+          "layout": "AppendedResources",
+          "movieMime": "video/mp4",
+          "presentationTime": {
+            "timescale": 1000000,
+            "value": "1666600"
+          },
+          "stillMime": "image/jpeg",
+          "stillRange": {
+            "end": "19365654",
+            "start": "0"
+          },
+          "videoRange": {
+            "end": "30678020",
+            "start": "19365654"
+          }
+        },
+        "strip": {
+          "bytes": 19365153,
+          "hdr": {
+            "hdrgmXmp": true,
+            "iso21496": false,
+            "mpf": true
+          },
+          "sha256": "846f77347f4b8fccc7f52ac526419430e91b62439fb0ead4fc70e00ec13d36c5"
+        }
+      }
+    },
+    {
+      "vendor": "oppo",
+      "relativePath": "oppo/motion-photo/coloros16-dualstream-ultrahdr-01.jpg",
+      "sourcePath": "motion-photo/oppo/coloros16-dualstream-ultrahdr-01.jpg",
+      "bytes": 24929781,
+      "sha256": "5b555b0fffcec9ffb64a082a0532822431b59fc0490b677cc557e9810b764e70",
+      "container": "jpeg",
+      "observed": {
+        "demux": {
+          "movieSha256": "9d9d2ae3d3b303badeafe07d76103ffac423a27b1717965e792aa1b0641a3471"
+        },
+        "hdr": {
+          "hdrgmXmp": true,
+          "iso21496": false,
+          "mpf": true
+        },
+        "parse": {
+          "auxiliaryImages": 1,
+          "dialect": "Oplus",
+          "format": "AndroidMotionPhoto",
+          "layout": "AppendedResources",
+          "movieBytes": 16382706,
+          "movieMime": "video/mp4",
+          "presentationTime": [
+            1533287,
+            1000000
+          ],
+          "stillMime": "image/jpeg"
+        },
+        "probe": {
+          "bytesRead": "329369",
+          "dialect": "AndroidStandard",
+          "fileSize": "24929781",
+          "format": "AndroidMotionPhoto",
+          "isMotionPhoto": true,
+          "layout": "AppendedResources",
+          "movieMime": "video/mp4",
+          "presentationTime": {
+            "timescale": 1000000,
+            "value": "1533287"
+          },
+          "stillMime": "image/jpeg",
+          "stillRange": {
+            "end": "6809684",
+            "start": "0"
+          },
+          "videoRange": {
+            "end": "23192390",
+            "start": "6809684"
+          }
+        },
+        "strip": {
+          "bytes": 6809183,
+          "hdr": {
+            "hdrgmXmp": true,
+            "iso21496": false,
+            "mpf": true
+          },
+          "sha256": "22e661c49b6d9c1ccbfe72a655fd51256664246af4e473e5fd67f30310b5e96e"
+        }
+      }
+    },
+    {
+      "vendor": "oppo",
+      "relativePath": "oppo/motion-photo/coloros16-dualstream-ultrahdr-02.jpg",
+      "sourcePath": "motion-photo/oppo/coloros16-dualstream-ultrahdr-02.jpg",
+      "bytes": 29199130,
+      "sha256": "15c19972c3328da9c4bfb8ad9134f92764c6c51827853f8118d5d2d986e967ff",
+      "container": "jpeg",
+      "benchmark": "R_OPPO",
+      "observed": {
+        "demux": {
+          "movieSha256": "2fad275a6b689d0abc839420278251aa94ea78081f454f384a01720bc270802c"
+        },
+        "hdr": {
+          "hdrgmXmp": true,
+          "iso21496": true,
+          "mpf": true
+        },
+        "parse": {
+          "auxiliaryImages": 1,
+          "dialect": "Oplus",
+          "format": "AndroidMotionPhoto",
+          "layout": "AppendedResources",
+          "movieBytes": 13638978,
+          "movieMime": "video/mp4",
+          "presentationTime": [
+            1298732,
+            1000000
+          ],
+          "stillMime": "image/jpeg"
+        },
+        "probe": {
+          "bytesRead": "327768",
+          "dialect": "AndroidStandard",
+          "fileSize": "29199130",
+          "format": "AndroidMotionPhoto",
+          "isMotionPhoto": true,
+          "layout": "AppendedResources",
+          "movieMime": "video/mp4",
+          "presentationTime": {
+            "timescale": 1000000,
+            "value": "1298732"
+          },
+          "stillMime": "image/jpeg",
+          "stillRange": {
+            "end": "13591436",
+            "start": "0"
+          },
+          "videoRange": {
+            "end": "27230414",
+            "start": "13591436"
+          }
+        },
+        "strip": {
+          "bytes": 13590935,
+          "hdr": {
+            "hdrgmXmp": true,
+            "iso21496": true,
+            "mpf": true
+          },
+          "sha256": "d799b3ba03a7c5907b2f71bba98125c147a88db07489e251d76ea2e9e34bcd13"
+        }
+      }
+    },
+    {
+      "vendor": "xiaomi",
+      "relativePath": "xiaomi/motion-photo/android-v1-ultrahdr-01.jpg",
+      "sourcePath": "motion-photo/xiaomi/android-v1-ultrahdr-01.jpg",
+      "bytes": 10550148,
+      "sha256": "18f5d5b9243dec290626b446f6812d7bf41399bdc66d7feb794e562a9ffca4dc",
+      "container": "jpeg",
+      "benchmark": "R_Xiaomi",
+      "observed": {
+        "demux": {
+          "movieSha256": "224323a0ce9578045662dc498b6c8d1f56c0405b0e8ff188e27a5cab4266c59b"
+        },
+        "hdr": {
+          "hdrgmXmp": true,
+          "iso21496": true,
+          "mpf": true
+        },
+        "parse": {
+          "auxiliaryImages": 1,
+          "dialect": "AndroidStandard",
+          "format": "AndroidMotionPhoto",
+          "layout": "AppendedResources",
+          "movieBytes": 1008272,
+          "movieMime": "video/mp4",
+          "presentationTime": [
+            430574,
+            1000000
+          ],
+          "stillMime": "image/jpeg"
+        },
+        "probe": {
+          "bytesRead": "327896",
+          "dialect": "AndroidStandard",
+          "fileSize": "10550148",
+          "format": "AndroidMotionPhoto",
+          "isMotionPhoto": true,
+          "layout": "AppendedResources",
+          "movieMime": "video/mp4",
+          "presentationTime": {
+            "timescale": 1000000,
+            "value": "430574"
+          },
+          "stillMime": "image/jpeg",
+          "stillRange": {
+            "end": "9541876",
+            "start": "0"
+          },
+          "videoRange": {
+            "end": "10550148",
+            "start": "9541876"
+          }
+        },
+        "strip": {
+          "bytes": 9541628,
+          "hdr": {
+            "hdrgmXmp": true,
+            "iso21496": true,
+            "mpf": true
+          },
+          "sha256": "ea3e9f9f92a1e8902cfc3ce0b616831d59461cb6c1756356db4eae16d584beb2"
+        }
+      }
+    },
+    {
+      "vendor": "samsung",
+      "relativePath": "samsung/motion-photo/jpeg-ultrahdr-01.jpg",
+      "sourcePath": "motion-photo/samsung/jpeg-ultrahdr-01.jpg",
+      "bytes": 6842570,
+      "sha256": "d95c3bfe772d681c3b7b4c33ab39f6a9da46517b3e88209fe263843dfa49cfa4",
+      "container": "jpeg",
+      "benchmark": "R_Samsung_JPEG",
+      "observed": {
+        "demux": {
+          "movieSha256": "0407f99a341a85014d432b906fbe3a5377bdb1e674a0b2f80b0cc2ff6af3e4c4"
+        },
+        "hdr": {
+          "hdrgmXmp": true,
+          "iso21496": true,
+          "mpf": true
+        },
+        "parse": {
+          "auxiliaryImages": 1,
+          "dialect": "SamsungSef",
+          "format": "AndroidMotionPhoto",
+          "layout": "AppendedResources",
+          "movieBytes": 4153453,
+          "movieMime": "video/mp4",
+          "presentationTime": [
+            1573888,
+            1000000
+          ],
+          "stillMime": "image/jpeg"
+        },
+        "probe": {
+          "bytesRead": "329963",
+          "dialect": "SamsungSef",
+          "fileSize": "6842570",
+          "format": "AndroidMotionPhoto",
+          "isMotionPhoto": true,
+          "layout": "AppendedResources",
+          "movieMime": "video/mp4",
+          "presentationTime": {
+            "timescale": 1000000,
+            "value": "1573888"
+          },
+          "stillMime": "image/jpeg",
+          "stillRange": {
+            "end": "2689001",
+            "start": "0"
+          },
+          "videoRange": {
+            "end": "6842454",
+            "start": "2689001"
+          }
+        },
+        "strip": {
+          "bytes": 2185217,
+          "hdr": {
+            "hdrgmXmp": true,
+            "iso21496": true,
+            "mpf": true
+          },
+          "sha256": "c91a4e4ec687c1724f1f3286a2ebfd41829c4fd14096f8fd124dae125a24edb8"
+        }
+      }
+    },
+    {
+      "vendor": "samsung",
+      "relativePath": "samsung/motion-photo/jpeg-ultrahdr-02.jpg",
+      "sourcePath": "motion-photo/samsung/jpeg-ultrahdr-02.jpg",
+      "bytes": 3752096,
+      "sha256": "c9e97669689fcc975f3d511cc15274b047c6b340d12c434fd04ceaa249bfee9b",
+      "container": "jpeg",
+      "observed": {
+        "demux": {
+          "movieSha256": "0a493de33786dc3bec94c28590930f036caef5b39350efecb77ef32e1d9e4107"
+        },
+        "hdr": {
+          "hdrgmXmp": true,
+          "iso21496": true,
+          "mpf": true
+        },
+        "parse": {
+          "auxiliaryImages": 1,
+          "dialect": "SamsungSef",
+          "format": "AndroidMotionPhoto",
+          "layout": "AppendedResources",
+          "movieBytes": 1061521,
+          "movieMime": "video/mp4",
+          "presentationTime": [
+            1585246,
+            1000000
+          ],
+          "stillMime": "image/jpeg"
+        },
+        "probe": {
+          "bytesRead": "329883",
+          "dialect": "SamsungSef",
+          "fileSize": "3752096",
+          "format": "AndroidMotionPhoto",
+          "isMotionPhoto": true,
+          "layout": "AppendedResources",
+          "movieMime": "video/mp4",
+          "presentationTime": {
+            "timescale": 1000000,
+            "value": "1585246"
+          },
+          "stillMime": "image/jpeg",
+          "stillRange": {
+            "end": "2690459",
+            "start": "0"
+          },
+          "videoRange": {
+            "end": "3751980",
+            "start": "2690459"
+          }
+        },
+        "strip": {
+          "bytes": 2223382,
+          "hdr": {
+            "hdrgmXmp": true,
+            "iso21496": true,
+            "mpf": true
+          },
+          "sha256": "276c759cc3c1d039cc2e5dc738a1ec4bb07ace2c0c8dc3b90d0c9944bb4fba99"
+        }
+      }
+    },
+    {
+      "vendor": "samsung",
+      "relativePath": "samsung/motion-photo/heif-ultrahdr-01.heic",
+      "sourcePath": "motion-photo/samsung/heif-ultrahdr-01.heic",
+      "bytes": 5786707,
+      "sha256": "06eb244bc69ae464bd7b0a60b769f4fc3429dc543451481f5331586a7536b8d0",
+      "container": "heic",
+      "benchmark": "R_Samsung_HEIC",
+      "observed": {
+        "demux": {
+          "error": "Samsung SEF strip"
+        },
+        "hdr": {
+          "auxC": 1,
+          "localLhdr": false,
+          "localUhdr": false,
+          "metaError": null,
+          "tmapItem": true
+        },
+        "parse": {
+          "auxiliaryImages": 55,
+          "dialect": "SamsungSef",
+          "format": "AndroidMotionPhoto",
+          "layout": "BmffVideoBox",
+          "movieBytes": 3949505,
+          "movieMime": "video/mp4",
+          "presentationTime": [
+            1540401,
+            1000000
+          ],
+          "stillMime": "image/heic"
+        },
+        "probe": {
+          "bytesRead": "334063",
+          "dialect": "SamsungSef",
+          "fileSize": "5786707",
+          "format": "AndroidMotionPhoto",
+          "isMotionPhoto": true,
+          "layout": "BmffVideoBox",
+          "movieMime": "video/mp4",
+          "presentationTime": {
+            "timescale": 1000000,
+            "value": "1540401"
+          },
+          "stillMime": "image/heic",
+          "stillRange": {
+            "end": "1232154",
+            "start": "0"
+          },
+          "videoRange": {
+            "end": "5181667",
+            "start": "1232162"
+          }
+        },
+        "strip": {
+          "error": "Samsung SEF strip"
+        }
+      }
+    },
+    {
+      "vendor": "samsung",
+      "relativePath": "samsung/motion-photo/heif-ultrahdr-01-duplicate-r002.heic",
+      "sourcePath": "motion-photo/samsung/heif-ultrahdr-01-duplicate-r002.heic",
+      "bytes": 5786707,
+      "sha256": "06eb244bc69ae464bd7b0a60b769f4fc3429dc543451481f5331586a7536b8d0",
+      "container": "heic",
+      "observed": {
+        "demux": {
+          "error": "Samsung SEF strip"
+        },
+        "hdr": {
+          "auxC": 1,
+          "localLhdr": false,
+          "localUhdr": false,
+          "metaError": null,
+          "tmapItem": true
+        },
+        "parse": {
+          "auxiliaryImages": 55,
+          "dialect": "SamsungSef",
+          "format": "AndroidMotionPhoto",
+          "layout": "BmffVideoBox",
+          "movieBytes": 3949505,
+          "movieMime": "video/mp4",
+          "presentationTime": [
+            1540401,
+            1000000
+          ],
+          "stillMime": "image/heic"
+        },
+        "probe": {
+          "bytesRead": "334063",
+          "dialect": "SamsungSef",
+          "fileSize": "5786707",
+          "format": "AndroidMotionPhoto",
+          "isMotionPhoto": true,
+          "layout": "BmffVideoBox",
+          "movieMime": "video/mp4",
+          "presentationTime": {
+            "timescale": 1000000,
+            "value": "1540401"
+          },
+          "stillMime": "image/heic",
+          "stillRange": {
+            "end": "1232154",
+            "start": "0"
+          },
+          "videoRange": {
+            "end": "5181667",
+            "start": "1232162"
+          }
+        },
+        "strip": {
+          "error": "Samsung SEF strip"
+        }
+      }
+    },
+    {
+      "vendor": "samsung",
+      "relativePath": "samsung/motion-photo/heif-ultrahdr-02.heic",
+      "sourcePath": "motion-photo/samsung/heif-ultrahdr-02.heic",
+      "bytes": 6062700,
+      "sha256": "d33f502276f0d8e8a0f49c9f5674ed1728812f7432f355a5a3325007fc780f1f",
+      "container": "heic",
+      "observed": {
+        "demux": {
+          "error": "Samsung SEF strip"
+        },
+        "hdr": {
+          "auxC": 1,
+          "localLhdr": false,
+          "localUhdr": false,
+          "metaError": null,
+          "tmapItem": true
+        },
+        "parse": {
+          "auxiliaryImages": 55,
+          "dialect": "SamsungSef",
+          "format": "AndroidMotionPhoto",
+          "layout": "BmffVideoBox",
+          "movieBytes": 4369778,
+          "movieMime": "video/mp4",
+          "presentationTime": [
+            2518658,
+            1000000
+          ],
+          "stillMime": "image/heic"
+        },
+        "probe": {
+          "bytesRead": "334063",
+          "dialect": "SamsungSef",
+          "fileSize": "6062700",
+          "format": "AndroidMotionPhoto",
+          "isMotionPhoto": true,
+          "layout": "BmffVideoBox",
+          "movieMime": "video/mp4",
+          "presentationTime": {
+            "timescale": 1000000,
+            "value": "2518658"
+          },
+          "stillMime": "image/heic",
+          "stillRange": {
+            "end": "1217171",
+            "start": "0"
+          },
+          "videoRange": {
+            "end": "5586957",
+            "start": "1217179"
+          }
+        },
+        "strip": {
+          "error": "Samsung SEF strip"
+        }
+      }
+    },
+    {
+      "vendor": "samsung",
+      "relativePath": "samsung/motion-photo/heif-ultrahdr-02-duplicate-r003.heic",
+      "sourcePath": "motion-photo/samsung/heif-ultrahdr-02-duplicate-r003.heic",
+      "bytes": 6062700,
+      "sha256": "d33f502276f0d8e8a0f49c9f5674ed1728812f7432f355a5a3325007fc780f1f",
+      "container": "heic",
+      "observed": {
+        "demux": {
+          "error": "Samsung SEF strip"
+        },
+        "hdr": {
+          "auxC": 1,
+          "localLhdr": false,
+          "localUhdr": false,
+          "metaError": null,
+          "tmapItem": true
+        },
+        "parse": {
+          "auxiliaryImages": 55,
+          "dialect": "SamsungSef",
+          "format": "AndroidMotionPhoto",
+          "layout": "BmffVideoBox",
+          "movieBytes": 4369778,
+          "movieMime": "video/mp4",
+          "presentationTime": [
+            2518658,
+            1000000
+          ],
+          "stillMime": "image/heic"
+        },
+        "probe": {
+          "bytesRead": "334063",
+          "dialect": "SamsungSef",
+          "fileSize": "6062700",
+          "format": "AndroidMotionPhoto",
+          "isMotionPhoto": true,
+          "layout": "BmffVideoBox",
+          "movieMime": "video/mp4",
+          "presentationTime": {
+            "timescale": 1000000,
+            "value": "2518658"
+          },
+          "stillMime": "image/heic",
+          "stillRange": {
+            "end": "1217171",
+            "start": "0"
+          },
+          "videoRange": {
+            "end": "5586957",
+            "start": "1217179"
+          }
+        },
+        "strip": {
+          "error": "Samsung SEF strip"
+        }
+      }
+    },
+    {
+      "vendor": "vivo",
+      "relativePath": "vivo/motion-photo/android-v1-sdr-01.jpg",
+      "sourcePath": "motion-photo/vivo/android-v1-sdr-01.jpg",
+      "bytes": 6031584,
+      "sha256": "f71104787d3ce236e5543a71cfc50f8208fd9acbaeef057178350dfbacecd277",
+      "container": "jpeg",
+      "benchmark": "R_vivo",
+      "observed": {
+        "demux": {
+          "movieSha256": "6ef0caac66c61ba9dd3bbab4e9ff1b4088959225b303089c717e4c625581e25e"
+        },
+        "hdr": {
+          "hdrgmXmp": false,
+          "iso21496": false,
+          "mpf": false
+        },
+        "parse": {
+          "auxiliaryImages": 0,
+          "dialect": "AndroidStandard",
+          "format": "AndroidMotionPhoto",
+          "layout": "AppendedResources",
+          "movieBytes": 2723622,
+          "movieMime": "video/mp4",
+          "presentationTime": [
+            1333944,
+            1000000
+          ],
+          "stillMime": "image/jpeg"
+        },
+        "probe": {
+          "bytesRead": "327812",
+          "dialect": "AndroidStandard",
+          "fileSize": "6031584",
+          "format": "AndroidMotionPhoto",
+          "isMotionPhoto": true,
+          "layout": "AppendedResources",
+          "movieMime": "video/mp4",
+          "presentationTime": {
+            "timescale": 1000000,
+            "value": "1333944"
+          },
+          "stillMime": "image/jpeg",
+          "stillRange": {
+            "end": "3307962",
+            "start": "0"
+          },
+          "videoRange": {
+            "end": "6031584",
+            "start": "3307962"
+          }
+        },
+        "strip": {
+          "bytes": 3306969,
+          "hdr": {
+            "hdrgmXmp": false,
+            "iso21496": false,
+            "mpf": false
+          },
+          "sha256": "adaed79252d66fcaab2bbb3e9b1e4e47af5ac0362c231fd3517d4ef43dc118ae"
+        }
+      }
+    },
+    {
+      "vendor": "vivo",
+      "relativePath": "vivo/motion-photo/android-v1-sdr-02.jpg",
+      "sourcePath": "motion-photo/vivo/android-v1-sdr-02.jpg",
+      "bytes": 9638904,
+      "sha256": "7a00f4a63b51abfde5d1a93bc08053b3f4f28222b2234212da030ab8ed12d321",
+      "container": "jpeg",
+      "observed": {
+        "demux": {
+          "movieSha256": "0573c5f0ce7581305edc2c05db330eaa929e11a9914d31d465dc86a89b318677"
+        },
+        "hdr": {
+          "hdrgmXmp": false,
+          "iso21496": false,
+          "mpf": false
+        },
+        "parse": {
+          "auxiliaryImages": 0,
+          "dialect": "AndroidStandard",
+          "format": "AndroidMotionPhoto",
+          "layout": "AppendedResources",
+          "movieBytes": 6602430,
+          "movieMime": "video/mp4",
+          "presentationTime": [
+            838055,
+            1000000
+          ],
+          "stillMime": "image/jpeg"
+        },
+        "probe": {
+          "bytesRead": "327744",
+          "dialect": "AndroidStandard",
+          "fileSize": "9638904",
+          "format": "AndroidMotionPhoto",
+          "isMotionPhoto": true,
+          "layout": "AppendedResources",
+          "movieMime": "video/mp4",
+          "presentationTime": {
+            "timescale": 1000000,
+            "value": "838055"
+          },
+          "stillMime": "image/jpeg",
+          "stillRange": {
+            "end": "3036474",
+            "start": "0"
+          },
+          "videoRange": {
+            "end": "9638904",
+            "start": "3036474"
+          }
+        },
+        "strip": {
+          "bytes": 3035483,
+          "hdr": {
+            "hdrgmXmp": false,
+            "iso21496": false,
+            "mpf": false
+          },
+          "sha256": "8d6774581586504cf727b0acdd101dd02997976a25a26e745533e3831776ea81"
+        }
+      }
+    },
+    {
+      "vendor": "oppo",
+      "relativePath": "oppo/proxdr/find-x6-pro/lhdr-v1-01.heic",
+      "sourcePath": "proxdr/oppo/find-x6-pro/lhdr-v1-01.heic",
+      "bytes": 3622833,
+      "sha256": "0900d6c0c18a6a174fb603da928b132a822074c2629e829a9871c570e3c641fe",
+      "container": "heic",
+      "observed": {
+        "demux": null,
+        "hdr": {
+          "auxC": 0,
+          "localLhdr": false,
+          "localUhdr": false,
+          "metaError": null,
+          "tmapItem": false
+        },
+        "parse": {
+          "error": "input is not a supported motion asset"
+        },
+        "probe": {
+          "error": "Motion Photo video payload is not a valid ISO BMFF stream"
+        },
+        "strip": null
+      }
+    },
+    {
+      "vendor": "oppo",
+      "relativePath": "oppo/proxdr/find-x7-ultra/lhdr-v2-01.heic",
+      "sourcePath": "proxdr/oppo/find-x7-ultra/lhdr-v2-01.heic",
+      "bytes": 2296401,
+      "sha256": "a3e9d965e500d00d48acd1402139d157225b838fb7839215a9902b158960778a",
+      "container": "heic",
+      "observed": {
+        "demux": null,
+        "hdr": {
+          "auxC": 0,
+          "localLhdr": false,
+          "localUhdr": false,
+          "metaError": null,
+          "tmapItem": false
+        },
+        "parse": {
+          "error": "input is not a supported motion asset"
+        },
+        "probe": {
+          "error": "Motion Photo video payload is not a valid ISO BMFF stream"
+        },
+        "strip": null
+      }
+    },
+    {
+      "vendor": "oppo",
+      "relativePath": "oppo/proxdr/find-x7-ultra/lhdr-v2-02.heic",
+      "sourcePath": "proxdr/oppo/find-x7-ultra/lhdr-v2-02.heic",
+      "bytes": 3186291,
+      "sha256": "3732e3389f4e2489dd3f4865b0728d481a2ccfb450b21d3a2299f611fb4b48ea",
+      "container": "heic",
+      "observed": {
+        "demux": null,
+        "hdr": {
+          "auxC": 0,
+          "localLhdr": false,
+          "localUhdr": false,
+          "metaError": null,
+          "tmapItem": false
+        },
+        "parse": {
+          "error": "input is not a supported motion asset"
+        },
+        "probe": {
+          "error": "Motion Photo video payload is not a valid ISO BMFF stream"
+        },
+        "strip": null
+      }
+    },
+    {
+      "vendor": "oppo",
+      "relativePath": "oppo/proxdr/find-x7-ultra/lhdr-v2-03.heic",
+      "sourcePath": "proxdr/oppo/find-x7-ultra/lhdr-v2-03.heic",
+      "bytes": 2360609,
+      "sha256": "a96a764482ba722c42b0aa002b0f07c3064eb154b078303c835587e9204b874c",
+      "container": "heic",
+      "observed": {
+        "demux": null,
+        "hdr": {
+          "auxC": 0,
+          "localLhdr": false,
+          "localUhdr": false,
+          "metaError": null,
+          "tmapItem": false
+        },
+        "parse": {
+          "error": "input is not a supported motion asset"
+        },
+        "probe": {
+          "error": "Motion Photo video payload is not a valid ISO BMFF stream"
+        },
+        "strip": null
+      }
+    },
+    {
+      "vendor": "oppo",
+      "relativePath": "oppo/proxdr/find-x7-ultra/lhdr-v2-04.heic",
+      "sourcePath": "proxdr/oppo/find-x7-ultra/lhdr-v2-04.heic",
+      "bytes": 855743,
+      "sha256": "a1a1cb1d72603e55de82ffa042e4b49f1f11e6c3f25d32ae00b901b8e670060c",
+      "container": "heic",
+      "observed": {
+        "demux": null,
+        "hdr": {
+          "auxC": 0,
+          "localLhdr": false,
+          "localUhdr": false,
+          "metaError": null,
+          "tmapItem": false
+        },
+        "parse": {
+          "error": "input is not a supported motion asset"
+        },
+        "probe": {
+          "error": "Motion Photo video payload is not a valid ISO BMFF stream"
+        },
+        "strip": null
+      }
+    },
+    {
+      "vendor": "oppo",
+      "relativePath": "oppo/proxdr/find-x7-ultra/lhdr-v2-05.heic",
+      "sourcePath": "proxdr/oppo/find-x7-ultra/lhdr-v2-05.heic",
+      "bytes": 595691,
+      "sha256": "31e69ab119010140a8ca3e0a81fe8539c8c63d3ed98503826f1b52a08b740270",
+      "container": "heic",
+      "observed": {
+        "demux": null,
+        "hdr": {
+          "auxC": 0,
+          "localLhdr": false,
+          "localUhdr": false,
+          "metaError": null,
+          "tmapItem": false
+        },
+        "parse": {
+          "error": "input is not a supported motion asset"
+        },
+        "probe": {
+          "error": "Motion Photo video payload is not a valid ISO BMFF stream"
+        },
+        "strip": null
+      }
+    },
+    {
+      "vendor": "oppo",
+      "relativePath": "oppo/proxdr/find-x7-ultra/lhdr-v2-xpan-01.heic",
+      "sourcePath": "proxdr/oppo/find-x7-ultra/lhdr-v2-xpan-01.heic",
+      "bytes": 2281962,
+      "sha256": "fd52e2c15efd1d44feed63c42d57a49b4d6507cc6fb6c3e5005816c915e1e3e6",
+      "container": "heic",
+      "observed": {
+        "demux": null,
+        "hdr": {
+          "auxC": 0,
+          "localLhdr": false,
+          "localUhdr": false,
+          "metaError": null,
+          "tmapItem": false
+        },
+        "parse": {
+          "error": "input is not a supported motion asset"
+        },
+        "probe": {
+          "error": "Motion Photo video payload is not a valid ISO BMFF stream"
+        },
+        "strip": null
+      }
+    },
+    {
+      "vendor": "oppo",
+      "relativePath": "oppo/proxdr/find-x9-ultra/uhdr-hr-01.heic",
+      "sourcePath": "proxdr/oppo/find-x9-ultra/uhdr-hr-01.heic",
+      "bytes": 4931736,
+      "sha256": "115e5a782be83ae66b4aa862fc556207be5d99e424fd6aea1e03b7267a926cc4",
+      "container": "heic",
+      "observed": {
+        "demux": null,
+        "hdr": {
+          "auxC": 0,
+          "localLhdr": false,
+          "localUhdr": true,
+          "metaError": null,
+          "tmapItem": false
+        },
+        "parse": {
+          "error": "input is not a supported motion asset"
+        },
+        "probe": {
+          "error": "Motion Photo video payload is not a valid ISO BMFF stream"
+        },
+        "strip": null
+      }
+    },
+    {
+      "vendor": "oppo",
+      "relativePath": "oppo/proxdr/find-x9-ultra/uhdr-hr-02.heic",
+      "sourcePath": "proxdr/oppo/find-x9-ultra/uhdr-hr-02.heic",
+      "bytes": 6558770,
+      "sha256": "6aad270c37dd8328e73987c02254e053813c180e64f65bb91f5cd1c225c5abf5",
+      "container": "heic",
+      "observed": {
+        "demux": null,
+        "hdr": {
+          "auxC": 0,
+          "localLhdr": false,
+          "localUhdr": true,
+          "metaError": null,
+          "tmapItem": false
+        },
+        "parse": {
+          "error": "input is not a supported motion asset"
+        },
+        "probe": {
+          "error": "Motion Photo video payload is not a valid ISO BMFF stream"
+        },
+        "strip": null
+      }
+    },
+    {
+      "vendor": "oppo",
+      "relativePath": "oppo/proxdr/find-x9-ultra/uhdr-master-v1-01.heic",
+      "sourcePath": "proxdr/oppo/find-x9-ultra/uhdr-master-v1-01.heic",
+      "bytes": 6039652,
+      "sha256": "58f33fecf2ae91edee2fd78ef9db36be8ffdf47c40bb5c3a07589b0b23d17a70",
+      "container": "heic",
+      "observed": {
+        "demux": null,
+        "hdr": {
+          "auxC": 0,
+          "localLhdr": false,
+          "localUhdr": true,
+          "metaError": null,
+          "tmapItem": false
+        },
+        "parse": {
+          "error": "input is not a supported motion asset"
+        },
+        "probe": {
+          "error": "Motion Photo video payload is not a valid ISO BMFF stream"
+        },
+        "strip": null
+      }
+    },
+    {
+      "vendor": "oppo",
+      "relativePath": "oppo/proxdr/find-x9-ultra/uhdr-master-v2-01.heic",
+      "sourcePath": "proxdr/oppo/find-x9-ultra/uhdr-master-v2-01.heic",
+      "bytes": 5398336,
+      "sha256": "26485e91714591a1cc6fdab971726de1843c09134bf655fd47af9b1eeb945572",
+      "container": "heic",
+      "observed": {
+        "demux": null,
+        "hdr": {
+          "auxC": 0,
+          "localLhdr": false,
+          "localUhdr": true,
+          "metaError": null,
+          "tmapItem": false
+        },
+        "parse": {
+          "error": "input is not a supported motion asset"
+        },
+        "probe": {
+          "error": "Motion Photo video payload is not a valid ISO BMFF stream"
+        },
+        "strip": null
+      }
+    },
+    {
+      "vendor": "oppo",
+      "relativePath": "oppo/proxdr/find-x9-ultra/uhdr-master-v2-02.heic",
+      "sourcePath": "proxdr/oppo/find-x9-ultra/uhdr-master-v2-02.heic",
+      "bytes": 6605773,
+      "sha256": "5533ddf2250cc62b8dead86051952b7b4c9a7e3d78879a5c81dc3b9ee27580f4",
+      "container": "heic",
+      "observed": {
+        "demux": null,
+        "hdr": {
+          "auxC": 0,
+          "localLhdr": false,
+          "localUhdr": true,
+          "metaError": null,
+          "tmapItem": false
+        },
+        "parse": {
+          "error": "input is not a supported motion asset"
+        },
+        "probe": {
+          "error": "Motion Photo video payload is not a valid ISO BMFF stream"
+        },
+        "strip": null
+      }
+    },
+    {
+      "vendor": "oppo",
+      "relativePath": "oppo/proxdr/find-x9-ultra/uhdr-portrait-01.heic",
+      "sourcePath": "proxdr/oppo/find-x9-ultra/uhdr-portrait-01.heic",
+      "bytes": 8041362,
+      "sha256": "32a2c5df1d3ca14e64d24ad291bc68067edcaaec6a7f9fc760d331bbd6576cbc",
+      "container": "heic",
+      "benchmark": "R_OPPO_HEIC",
+      "observed": {
+        "demux": null,
+        "hdr": {
+          "auxC": 0,
+          "localLhdr": false,
+          "localUhdr": true,
+          "metaError": null,
+          "tmapItem": false
+        },
+        "parse": {
+          "error": "input is not a supported motion asset"
+        },
+        "probe": {
+          "error": "Motion Photo video payload is not a valid ISO BMFF stream"
+        },
+        "strip": null
+      }
+    },
+    {
+      "vendor": "oppo",
+      "relativePath": "oppo/proxdr/find-x9-ultra/uhdr-portrait-02.heic",
+      "sourcePath": "proxdr/oppo/find-x9-ultra/uhdr-portrait-02.heic",
+      "bytes": 6628513,
+      "sha256": "e91fdf543ad851b5c552faa7b0d6e12104f7dd82e1a9bb0d5ffbd4383b1bad03",
+      "container": "heic",
+      "observed": {
+        "demux": null,
+        "hdr": {
+          "auxC": 0,
+          "localLhdr": false,
+          "localUhdr": true,
+          "metaError": null,
+          "tmapItem": false
+        },
+        "parse": {
+          "error": "input is not a supported motion asset"
+        },
+        "probe": {
+          "error": "Motion Photo video payload is not a valid ISO BMFF stream"
+        },
+        "strip": null
+      }
+    }
+  ],
+  "skipped": [
+    {
+      "sourcePath": "LICENSE.md",
+      "status": "SKIPPED",
+      "reason": "Upstream fixture documentation or permission notice"
+    },
+    {
+      "sourcePath": "LICENSE.zh-CN.md",
+      "status": "SKIPPED",
+      "reason": "Upstream fixture documentation or permission notice"
+    },
+    {
+      "sourcePath": "README.en.md",
+      "status": "SKIPPED",
+      "reason": "Upstream fixture documentation or permission notice"
+    },
+    {
+      "sourcePath": "README.md",
+      "status": "SKIPPED",
+      "reason": "Upstream fixture documentation or permission notice"
+    },
+    {
+      "sourcePath": "SHA256SUMS",
+      "status": "SKIPPED",
+      "reason": "Upstream integrity index"
+    }
+  ]
+}

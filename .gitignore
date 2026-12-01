@@ -1,6 +1,7 @@
 /target/
 **/target/
 /fixtures/cache/
+/fixtures/real-samples/*/
 /fuzz/corpus/
 /fuzz/artifacts/
 /evidence/*
