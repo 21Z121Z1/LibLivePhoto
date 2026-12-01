@@ -221,3 +221,52 @@ pub fn which(programs: &[&str]) -> Option<PathBuf> {
             .find(|path| path.is_file())
     })
 }
+
+pub fn claim_directory(path: &Path) -> Result<PathBuf> {
+    claim_with(path, |leaf| fs::create_dir(leaf))
+}
+
+pub fn claim_with(path: &Path, create: impl FnOnce(&Path) -> io::Result<()>) -> Result<PathBuf> {
+    let absolute = std::env::current_dir()?.join(path);
+    let parent = absolute.parent().ok_or_else(|| exists_error(&absolute))?;
+    fs::create_dir_all(parent)?;
+    match create(&absolute) {
+        Ok(()) => Ok(canonical(absolute)?),
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
+            Err(exists_error(&absolute).into())
+        }
+        Err(error) => Err(error.into()),
+    }
+}
+
+fn exists_error(path: &Path) -> crate::cli::Usage {
+    crate::cli::Usage(format!(
+        "evidence directory already exists; choose a new directory: {}",
+        path.display()
+    ))
+}
+
+pub fn logged_status(command: &mut Command, file: &File, seconds: u64) -> Result<ExitStatus> {
+    let result = timed_status(
+        command
+            .stdin(Stdio::null())
+            .stdout(file.try_clone()?)
+            .stderr(file.try_clone()?),
+        seconds,
+    );
+    command.stdout(Stdio::inherit()).stderr(Stdio::inherit());
+    result
+}
+
+pub fn exit_status(status: ExitStatus) -> Result<i32> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::ExitStatusExt;
+        if let Some(signal) = status.signal() {
+            return Ok(-signal);
+        }
+    }
+    status
+        .code()
+        .ok_or_else(|| "missing process exit status".into())
+}

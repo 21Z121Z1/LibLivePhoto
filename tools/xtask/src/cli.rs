@@ -31,6 +31,28 @@ impl Args {
     pub fn path(&self, name: &str) -> Option<PathBuf> {
         self.one(name).map(PathBuf::from)
     }
+    pub fn many(&self, name: &str) -> &[String] {
+        self.options.get(name).map_or(&[], Vec::as_slice)
+    }
+
+    pub fn required(&self, name: &str) -> Result<&str, Usage> {
+        self.one(name)
+            .ok_or_else(|| Usage(format!("{name} is required")))
+    }
+
+    pub fn only(&self, allowed: &[&str]) -> Result<(), Usage> {
+        if let Some(name) = self
+            .options
+            .keys()
+            .find(|name| !allowed.contains(&name.as_str()))
+        {
+            return Err(Usage(format!(
+                "unexpected option {name:?} for {}",
+                self.positionals[0]
+            )));
+        }
+        Ok(())
+    }
 }
 
 struct Spec {
@@ -90,6 +112,13 @@ const SPECS: &[Spec] = &[
         flags: &[],
         values: &["--reference-source", "--reference-build"],
         positionals: 0,
+    },
+    Spec {
+        name: "verify-extraction",
+        synopsis: "run|launch|doctor|drive|cleanup --evidence DIR\n  xtask verify-extraction replay-budget|replay-history --evidence DIR [--source DIR] [--case E1|E2|E3]\n  xtask verify-extraction test-ownership\n  xtask verify-extraction registry --version X.Y.Z --manifest FILE --receipt FILE",
+        flags: &[],
+        values: &["--evidence", "--source", "--case", "--version", "--manifest", "--receipt"],
+        positionals: 1,
     },
 ];
 

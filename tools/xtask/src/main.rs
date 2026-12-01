@@ -5,9 +5,13 @@ mod acceptance;
 mod cli;
 mod consumer;
 mod crates;
+mod extraction;
 mod fixtures;
 mod google;
+mod history;
 mod media;
+mod registry;
+mod replay;
 mod sha256;
 mod support;
 mod syntax;
@@ -48,6 +52,7 @@ fn run() -> support::Result<()> {
             args.path("--reference-source").as_deref(),
             args.path("--reference-build").as_deref(),
         ),
+        "verify-extraction" => extraction::run(&root, &args),
         _ => unreachable!("validated command"),
     }
 }
