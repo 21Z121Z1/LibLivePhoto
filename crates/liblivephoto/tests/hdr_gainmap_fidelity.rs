@@ -687,7 +687,7 @@ fn repairs_stale_primary_mpf_size_without_changing_gainmap() {
 fn gainmap_before_declared_trailing_padding_matches_mpf() {
     let (source, gainmap, movie) = build_ultrahdr_with_trailing_padding(31);
     let still = &source[..source.len() - movie.len()];
-    let hdr = inspect_still_hdr_summary(still, "image/jpeg", None).unwrap();
+    let hdr = inspect_still_hdr_summary(still, "image/jpeg", None);
     let mpf = hdr.jpeg_mpf.unwrap();
     assert_eq!(mpf.integrity.gainmap_directory_length_matches, Some(true));
     let range = mpf.entries[1].absolute_range.unwrap();
