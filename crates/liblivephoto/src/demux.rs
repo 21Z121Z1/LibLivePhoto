@@ -117,6 +117,21 @@ pub(crate) fn strip_jpeg_bytes(still: &[u8], items: &[MotionPhotoItem]) -> ReadR
     // that directly follows EOI. Everything else is an undeclared vendor
     // trailer and is truncated.
     let mut keep_end = eoi;
+    let declared_padding = items.first().map_or(0, |item| item.padding);
+    let auxiliary_length = items.iter().skip(1)
+        .filter(|item| !item.semantic.eq_ignore_ascii_case("MotionPhoto"))
+        .try_fold(0u64, |sum, item| sum.checked_add(item.length))
+        .ok_or(MotionPhotoReadError::InvalidStill)?;
+    let retained_padding = if (eoi as u64).checked_add(auxiliary_length)
+        .and_then(|end| end.checked_add(declared_padding)) == Some(still.len() as u64)
+        && auxiliary_length > 0
+    {
+        declared_padding
+    } else {
+        0
+    };
+    keep_end = keep_end.checked_add(usize::try_from(retained_padding).map_err(|_| MotionPhotoReadError::InvalidStill)?)
+        .ok_or(MotionPhotoReadError::InvalidStill)?;
     for item in items.iter().skip(1) {
         if item.semantic.eq_ignore_ascii_case("MotionPhoto") {
             continue;
@@ -136,8 +151,9 @@ pub(crate) fn strip_jpeg_bytes(still: &[u8], items: &[MotionPhotoItem]) -> ReadR
     let still = still
         .get(..keep_end)
         .ok_or(MotionPhotoReadError::InvalidStill)?;
-    let description = still_description(items);
+    let description = still_description(items, retained_padding);
     let output = jpeg_write::write_xmp(still, &description, true)?;
+    crate::hdr::verify_jpeg_hdr_preserved(still, &output)?;
     jpeg_image_end(&output, 0).map_err(|_| MotionPhotoReadError::InvalidStill)?;
     ensure_not_motion(&output)?;
     Ok(output)
@@ -168,7 +184,7 @@ pub(crate) fn strip_heif_bytes(still: &[u8]) -> ReadResult<Vec<u8>> {
 
 /// New XMP for a stripped still: no MotionPhoto/MicroVideo property, no
 /// MotionPhoto directory item, and no private vendor live-photo fields.
-fn still_description(items: &[MotionPhotoItem]) -> String {
+fn still_description(items: &[MotionPhotoItem], padding: u64) -> String {
     let auxiliary: Vec<&MotionPhotoItem> = items
         .iter()
         .skip(1)
@@ -186,7 +202,7 @@ fn still_description(items: &[MotionPhotoItem]) -> String {
         r#"<rdf:Description xmlns:rdf="{RDF}" xmlns:GCamera="{GCAMERA}" xmlns:Container="{CONTAINER}" xmlns:Item="{ITEM}">"#
     );
     description.push_str(&format!(
-        r#"<Container:Directory><rdf:Seq><rdf:li rdf:parseType="Resource"><Container:Item Item:Mime="{primary_mime}" Item:Semantic="Primary" Item:Length="0" Item:Padding="0"/></rdf:li>"#
+        r#"<Container:Directory><rdf:Seq><rdf:li rdf:parseType="Resource"><Container:Item Item:Mime="{primary_mime}" Item:Semantic="Primary" Item:Length="0" Item:Padding="{padding}"/></rdf:li>"#
     ));
     for item in auxiliary {
         let mime = quick_xml::escape::escape(&item.mime);

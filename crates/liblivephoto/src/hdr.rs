@@ -57,6 +57,8 @@ pub struct MpfIntegrityReport {
     pub entries_in_bounds: bool,
     /// Every secondary MPF entry (`index > 0`, `size > 0`) starts with JPEG SOI (`FF D8`).
     pub secondary_images_start_with_soi: bool,
+    /// Every entry describes one complete, non-overlapping JPEG image; null for a header-only probe.
+    pub complete_nonoverlapping_images: Option<bool>,
     /// When XMP declares a positive `Item:Semantic="GainMap"` length and MPF has secondary
     /// entries, whether a secondary entry matches that declared length and lies before video.
     pub gainmap_directory_length_matches: Option<bool>,
@@ -190,6 +192,7 @@ impl HdrGainMapSummary {
                 "integrity": {
                     "entriesInBounds": mpf.integrity.entries_in_bounds,
                     "secondaryImagesStartWithSoi": mpf.integrity.secondary_images_start_with_soi,
+                    "completeNonoverlappingImages": mpf.integrity.complete_nonoverlapping_images,
                     "gainMapDirectoryLengthMatches": mpf.integrity.gainmap_directory_length_matches,
                 },
             })),
@@ -230,6 +233,14 @@ impl HdrGainMapSummary {
 impl MotionPhoto<'_> {
     /// Inspect read-only HDR, Gain Map, JPEG MPF, ISO 21496-1, and HEIF `tmap`/`auxC`
     /// declarations on this asset's still container without modifying any byte.
+    pub fn validate_hdr_fidelity(&self) -> Result<(), Error> {
+        let still = self.still_bytes()?;
+        if self.still().mime == "image/jpeg" {
+            validate_jpeg_hdr(still)?;
+        }
+        Ok(())
+    }
+
     pub fn hdr_summary(&self) -> Result<HdrGainMapSummary, Error> {
         let still = self.still_bytes()?;
         let mime = &self.still().mime;
@@ -278,7 +289,12 @@ pub fn inspect_still_hdr_summary(
         .and_then(|info| info.directory_gainmap_length);
 
     let (jpeg_mpf, iso_21496_1, heif_gain_map) = if mime == "image/jpeg" {
-        let mpf = parse_jpeg_mpf(still, directory_gainmap_length);
+        let mut mpf = parse_jpeg_mpf(still, directory_gainmap_length);
+        if directory_gainmap_length.is_some() {
+            if let Some(index) = &mut mpf {
+                index.integrity.gainmap_directory_length_matches = Some(validate_jpeg_hdr(still).is_ok());
+            }
+        }
         let iso = detect_jpeg_iso_21496_1(still, mpf.as_ref());
         // Secondary GainMap JPEG may carry its own APP1 XMP with hdrgm:Version when
         // the primary XMP only declares Container:Directory GainMap.
@@ -301,10 +317,7 @@ pub fn inspect_still_hdr_summary(
             || info.apple_hdr_gain_map_version.is_some()
             || info.oplus_hdr_version.is_some()
     }) || iso_21496_1.is_some()
-        || heif_gain_map.as_ref().is_some_and(|h| !h.is_empty())
-        || jpeg_mpf
-            .as_ref()
-            .is_some_and(|m| m.entries.len() > 1 && m.integrity.secondary_images_start_with_soi);
+        || heif_gain_map.as_ref().is_some_and(|h| !h.is_empty());
 
     HdrGainMapSummary {
         container_mime: mime.to_owned(),
@@ -382,6 +395,26 @@ pub fn parse_jpeg_mpf(still: &[u8], directory_gainmap_length: Option<u64>) -> Op
         ByteRange::new(mpf_seg.range.start as u64, mpf_seg.range.end as u64).ok()?;
     let tiff_base = (mpf_seg.payload.start + 4) as u64;
     let tiff = &still[mpf_seg.payload.start + 4..mpf_seg.payload.end];
+    parse_mpf_index(
+        tiff,
+        segment_range,
+        tiff_base,
+        still.len() as u64,
+        Some(still),
+        directory_gainmap_length,
+    )
+}
+
+/// Decode just the bounded APP2 index. A probe cannot certify image entropy
+/// or the exact EOI; completeNonoverlappingImages is null in that case.
+pub(crate) fn parse_mpf_index(
+    tiff: &[u8],
+    segment_range: ByteRange,
+    tiff_base: u64,
+    still_len: u64,
+    still: Option<&[u8]>,
+    directory_gainmap_length: Option<u64>,
+) -> Option<JpegMpfInfo> {
     let little_endian = match tiff.get(..4) {
         Some(b"II*\0") => true,
         Some(b"MM\0*") => false,
@@ -393,29 +426,35 @@ pub fn parse_jpeg_mpf(still: &[u8], directory_gainmap_length: Option<u64>) -> Op
         return None;
     }
 
+    let mut seen_entries = false;
     let mut version = None;
     let mut number_of_images = None;
     let mut entries = Vec::new();
     for i in 0..count {
         let entry_pos = ifd.checked_add(2 + i * 12)?;
         let tag = read_u16(tiff, entry_pos, little_endian)?;
+        let field_type = read_u16(tiff, entry_pos + 2, little_endian)?;
         let field_count = read_u32(tiff, entry_pos + 4, little_endian)?;
         let value_or_offset = read_u32(tiff, entry_pos + 8, little_endian)?;
         match tag {
-            MPF_VERSION_TAG if field_count == 4 => {
+            MPF_VERSION_TAG if field_type == 7 && field_count == 4 => {
                 if let Some(raw) = tiff.get(entry_pos + 8..entry_pos + 12) {
                     if raw.iter().all(|b| b.is_ascii_graphic()) {
                         version = Some(String::from_utf8_lossy(raw).into_owned());
                     }
                 }
             }
-            MPF_NUMBER_OF_IMAGES_TAG if field_count == 1 => {
+            MPF_NUMBER_OF_IMAGES_TAG if field_type == 4 && field_count == 1 => {
                 number_of_images = Some(value_or_offset);
             }
             MPF_ENTRY_TAG => {
+                if seen_entries || field_type != 7 {
+                    return None;
+                }
+                seen_entries = true;
                 let len = usize::try_from(field_count).ok()?;
                 let start = usize::try_from(value_or_offset).ok()?;
-                if len == 0 || !len.is_multiple_of(16) || len > 65536 {
+                if len == 0 || !len.is_multiple_of(16) || len / 16 > MAX_MPF_ENTRIES {
                     return None;
                 }
                 let end = start.checked_add(len)?;
@@ -426,7 +465,15 @@ pub fn parse_jpeg_mpf(still: &[u8], directory_gainmap_length: Option<u64>) -> Op
                     let attributes = read_u32(tiff, pos, little_endian)?;
                     let size = read_u32(tiff, pos + 4, little_endian)?;
                     let relative_offset = read_u32(tiff, pos + 8, little_endian)?;
-                    let (absolute_range, in_bounds, starts_with_soi) = if size == 0 {
+                    // Historical writers sometimes leave the primary size at zero.
+                    // Recover the primary range from its actual EOI; never infer a secondary.
+                    let effective_size = if idx == 0 && size == 0 && relative_offset == 0 {
+                        still.and_then(|bytes| liblivephoto_format::jpeg_image_end(bytes, 0).ok())
+                            .map_or(0, |end| end as u64)
+                    } else {
+                        u64::from(size)
+                    };
+                    let (absolute_range, in_bounds, starts_with_soi) = if effective_size == 0 {
                         (None, true, false)
                     } else {
                         let abs_start = if relative_offset == 0 {
@@ -434,14 +481,13 @@ pub fn parse_jpeg_mpf(still: &[u8], directory_gainmap_length: Option<u64>) -> Op
                         } else {
                             tiff_base.checked_add(u64::from(relative_offset))?
                         };
-                        let abs_end = abs_start.checked_add(u64::from(size))?;
+                        let abs_end = abs_start.checked_add(effective_size)?;
                         let range = ByteRange::new(abs_start, abs_end).ok();
-                        let ok_bounds = abs_end <= still.len() as u64;
+                        let ok_bounds = abs_end <= still_len;
                         let soi = ok_bounds
-                            && usize::try_from(abs_start)
-                                .ok()
-                                .and_then(|s| still.get(s..s + 2))
-                                == Some(&[0xff, 0xd8]);
+                            && still.and_then(|bytes| {
+                                usize::try_from(abs_start).ok().and_then(|s| bytes.get(s..s + 2))
+                            }) == Some(&[0xff, 0xd8]);
                         (range, ok_bounds, soi)
                     };
                     entries.push(JpegMpfEntry {
@@ -459,19 +505,33 @@ pub fn parse_jpeg_mpf(still: &[u8], directory_gainmap_length: Option<u64>) -> Op
         }
     }
 
-    let entries_in_bounds = entries.iter().all(|e| e.in_bounds);
+    let entries_in_bounds = !entries.is_empty()
+        && entries.iter().all(|e| e.in_bounds && e.absolute_range.is_some());
     let secondary_images_start_with_soi = entries
         .iter()
         .filter(|e| e.index > 0 && e.size > 0)
         .all(|e| e.starts_with_soi);
-    let gainmap_directory_length_matches = match directory_gainmap_length.filter(|&len| len > 0) {
-        Some(declared) if entries.iter().any(|e| e.index > 0 && e.size > 0) => Some(
-            entries
-                .iter()
-                .any(|e| e.index > 0 && u64::from(e.size) == declared && e.in_bounds),
-        ),
-        _ => None,
-    };
+    let mut ranges: Vec<_> = entries.iter().filter_map(|e| e.absolute_range).collect();
+    ranges.sort_by_key(|r| r.lower_bound);
+    let complete_nonoverlapping_images = still.map(|still| entries_in_bounds
+        && number_of_images == u32::try_from(entries.len()).ok()
+        && entries.first().is_some_and(|e| e.relative_offset == 0)
+        && entries.iter().skip(1).all(|e| e.relative_offset != 0)
+        && ranges.windows(2).all(|w| w[0].upper_bound <= w[1].lower_bound)
+        && entries.iter().all(|e| {
+            e.absolute_range.is_some_and(|r| {
+                let Some(image) = still.get(r.lower_bound as usize..r.upper_bound as usize) else {
+                    return false;
+                };
+                liblivephoto_format::jpeg_image_end(image, 0).ok() == Some(image.len())
+            })
+        }));
+    let gainmap_directory_length_matches = directory_gainmap_length.map(|declared| {
+        declared > 0
+            && entries.iter().any(|e| {
+                e.index > 0 && u64::from(e.size) == declared && e.in_bounds && e.starts_with_soi
+            })
+    });
 
     Some(JpegMpfInfo {
         segment_range,
@@ -483,12 +543,13 @@ pub fn parse_jpeg_mpf(still: &[u8], directory_gainmap_length: Option<u64>) -> Op
         integrity: MpfIntegrityReport {
             entries_in_bounds,
             secondary_images_start_with_soi,
+            complete_nonoverlapping_images,
             gainmap_directory_length_matches,
         },
     })
 }
 
-fn parse_hdr_xmp(packet: &[u8]) -> Option<HdrGainMapXmpInfo> {
+pub(crate) fn parse_hdr_xmp(packet: &[u8]) -> Option<HdrGainMapXmpInfo> {
     let text = std::str::from_utf8(packet).ok()?;
     let upper = text.to_ascii_uppercase();
     if upper.contains("<!DOCTYPE") || upper.contains("<!ENTITY") {
@@ -630,28 +691,32 @@ fn merge_secondary_gainmap_xmp(
         let Some(sec) = parse_hdr_xmp(packet) else {
             continue;
         };
-        let dst = target.get_or_insert_with(HdrGainMapXmpInfo::default);
-        if dst.hdrgm_version.is_none() {
-            dst.hdrgm_version = sec.hdrgm_version;
-        }
-        for (k, v) in sec.hdrgm_fields {
-            if dst.hdrgm_fields.len() < MAX_XMP_FIELDS {
-                dst.hdrgm_fields.entry(k).or_insert(v);
-            }
-        }
-        if dst.apple_hdr_gain_map_version.is_none() {
-            dst.apple_hdr_gain_map_version = sec.apple_hdr_gain_map_version;
-        }
-        if dst.apple_hdr_gain_map_headroom.is_none() {
-            dst.apple_hdr_gain_map_headroom = sec.apple_hdr_gain_map_headroom;
-        }
-        if dst.oplus_hdr_version.is_none() {
-            dst.oplus_hdr_version = sec.oplus_hdr_version;
-        }
+        merge_hdr_xmp(target, sec);
     }
 }
 
-fn match_iso_21496_1_prefix(payload: &[u8]) -> Option<(&'static str, usize)> {
+pub(crate) fn merge_hdr_xmp(target: &mut Option<HdrGainMapXmpInfo>, sec: HdrGainMapXmpInfo) {
+    let dst = target.get_or_insert_with(HdrGainMapXmpInfo::default);
+    if dst.hdrgm_version.is_none() {
+        dst.hdrgm_version = sec.hdrgm_version;
+    }
+    for (k, v) in sec.hdrgm_fields {
+        if dst.hdrgm_fields.len() < MAX_XMP_FIELDS {
+            dst.hdrgm_fields.entry(k).or_insert(v);
+        }
+    }
+    if dst.apple_hdr_gain_map_version.is_none() {
+        dst.apple_hdr_gain_map_version = sec.apple_hdr_gain_map_version;
+    }
+    if dst.apple_hdr_gain_map_headroom.is_none() {
+        dst.apple_hdr_gain_map_headroom = sec.apple_hdr_gain_map_headroom;
+    }
+    if dst.oplus_hdr_version.is_none() {
+        dst.oplus_hdr_version = sec.oplus_hdr_version;
+    }
+}
+
+pub(crate) fn match_iso_21496_1_prefix(payload: &[u8]) -> Option<(&'static str, usize)> {
     for urn in [ISO_21496_1_URN_TS, ISO_21496_1_URN] {
         let bytes = urn.as_bytes();
         if payload.len() > bytes.len()
@@ -699,7 +764,7 @@ pub fn detect_jpeg_iso_21496_1(still: &[u8], mpf: Option<&JpegMpfInfo>) -> Optio
                 writer_version = Some(u16::from_be_bytes([body[2], body[3]]));
             }
             if let (Some(start), Some(end)) = (
-                base_offset.checked_add((seg.payload.start + prefix_len) as u64),
+                base_offset.checked_add(seg.payload.start as u64),
                 base_offset.checked_add(seg.payload.end as u64),
             ) {
                 if start < end {
@@ -829,10 +894,13 @@ fn item_extents(
         let Some(end) = start.checked_add(ext.length) else {
             continue;
         };
-        if let Some(limit) = file_len {
-            if end > limit {
-                continue;
-            }
+        let limit = if entry.construction_method == 1 {
+            parsed.idat.as_ref().and_then(|idat| meta_start.checked_add(idat.data_end as u64))
+        } else {
+            file_len
+        };
+        if limit.is_some_and(|limit| end > limit) {
+            continue;
         }
         if let Ok(range) = ByteRange::new(start, end) {
             out.push(range);
@@ -935,4 +1003,233 @@ fn read_u32(data: &[u8], offset: usize, le: bool) -> Option<u32> {
 /// Detect ISO 21496-1 URN prefix in a single JPEG APP2 payload (used by streaming probe).
 pub(crate) fn jpeg_app2_iso_21496_1_urn(payload: &[u8]) -> Option<String> {
     match_iso_21496_1_prefix(payload).map(|(urn, _)| urn.to_owned())
+}
+
+/// Validate a JPEG's MPF index and the exact physical XMP GainMap ranges.
+/// MPF is optional, but if present it must describe complete JPEGs before video.
+pub(crate) fn validate_jpeg_hdr(still: &[u8]) -> Result<Option<JpegMpfInfo>, Error> {
+    let segments = jpeg_metadata_segments(still).map_err(|_| Error::InvalidStill)?;
+    let mpf_count = segments
+        .iter()
+        .filter(|seg| seg.marker == 0xe2 && still[seg.payload.clone()].starts_with(b"MPF\0"))
+        .count();
+    let mpf = if mpf_count == 0 {
+        None
+    } else {
+        if mpf_count != 1 {
+            return Err(Error::InvalidStill);
+        }
+        let info = parse_jpeg_mpf(still, None).ok_or(Error::InvalidStill)?;
+        if info.integrity.complete_nonoverlapping_images != Some(true) {
+            return Err(Error::InvalidStill);
+        }
+        Some(info)
+    };
+    for range in directory_gainmap_ranges(still)? {
+        let start = range.lower_bound as usize;
+        let end = range.upper_bound as usize;
+        let bytes = &still[start..end];
+        if bytes.is_empty()
+            || liblivephoto_format::jpeg_image_end(bytes, 0).ok() != Some(bytes.len())
+            || mpf.as_ref().is_some_and(|index| {
+                !index.entries.iter().skip(1).any(|entry| {
+                    entry.absolute_range.is_some_and(|range| {
+                        range.lower_bound == start as u64 && range.upper_bound == end as u64
+                    })
+                })
+            })
+        {
+            return Err(Error::InvalidStill);
+        }
+    }
+    Ok(mpf)
+}
+
+fn mpf_secondary_bytes<'a>(still: &'a [u8], mpf: Option<&JpegMpfInfo>) -> Vec<&'a [u8]> {
+    mpf.into_iter()
+        .flat_map(|index| index.entries.iter().skip(1))
+        .filter_map(|entry| entry.absolute_range)
+        .map(|range| &still[range.lower_bound as usize..range.upper_bound as usize])
+        .collect()
+}
+
+fn iso_payloads<'a>(still: &'a [u8], mpf: Option<&JpegMpfInfo>) -> Vec<&'a [u8]> {
+    detect_jpeg_iso_21496_1(still, mpf)
+        .into_iter()
+        .flat_map(|info| info.payload_ranges)
+        .map(|range| &still[range.lower_bound as usize..range.upper_bound as usize])
+        .collect()
+}
+
+/// Verify the actual preserved secondary JPEG and ISO payload bytes, not only
+/// equal lengths or the presence of an HDR marker.
+pub(crate) fn verify_jpeg_hdr_preserved(before: &[u8], after: &[u8]) -> Result<(), Error> {
+    let source = validate_jpeg_hdr(before)?;
+    let target = validate_jpeg_hdr(after)?;
+    if source.is_some() && target.is_none()
+        || mpf_secondary_bytes(before, source.as_ref()) != mpf_secondary_bytes(after, target.as_ref())
+        || iso_payloads(before, source.as_ref()) != iso_payloads(after, target.as_ref())
+        || directory_gainmap_payloads(before)? != directory_gainmap_payloads(after)?
+    {
+        return Err(Error::MetadataMismatch("JPEG MPF / ISO gain map payload"));
+    }
+    let properties = |jpeg: &[u8]| {
+        let exif_xmp = liblivephoto_format::jpeg_exif_tiff(jpeg)
+            .ok()
+            .flatten()
+            .and_then(|tiff| liblivephoto_format::exif_xmp(&tiff).ok().flatten());
+        let mut info = crate::jpeg_write::read_xmp(jpeg)
+            .ok()
+            .flatten()
+            .or(exif_xmp.as_deref())
+            .and_then(parse_hdr_xmp);
+        if let Some(info) = &mut info {
+            info.directory_gainmap_length = None;
+        }
+        info
+    };
+    if properties(before) != properties(after) {
+        return Err(Error::MetadataMismatch("JPEG HDR XMP"));
+    }
+    Ok(())
+}
+
+fn directory_gainmap_payloads(still: &[u8]) -> Result<Vec<&[u8]>, Error> {
+    Ok(directory_gainmap_ranges(still)?
+        .into_iter()
+        .map(|range| &still[range.lower_bound as usize..range.upper_bound as usize])
+        .collect())
+}
+
+fn directory_gainmap_ranges(still: &[u8]) -> Result<Vec<ByteRange>, Error> {
+    let exif = liblivephoto_format::jpeg_exif_tiff(still)
+        .ok()
+        .flatten()
+        .and_then(|tiff| liblivephoto_format::exif_xmp(&tiff).ok().flatten());
+    let Some(packet) = crate::jpeg_write::read_xmp(still)?.or(exif.as_deref()) else {
+        return Ok(Vec::new());
+    };
+    let parsed = crate::android::parse_xmp_with_vendor(packet)?;
+    if !parsed.items.iter().any(|item| item.semantic.eq_ignore_ascii_case("GainMap")) {
+        return Ok(Vec::new());
+    }
+    let eoi = liblivephoto_format::jpeg_image_end(still, 0).map_err(|_| Error::InvalidStill)?;
+    let padding = parsed.items.first().map_or(0, |item| item.padding);
+    let mut start = eoi;
+    // The existing writer tolerates absent declared padding. Determine the
+    // actual start by the still extent and the declared auxiliary lengths.
+    let mut total = 0usize;
+    for item in parsed.items.iter().skip(1) {
+        if item.semantic.eq_ignore_ascii_case("MotionPhoto") {
+            break;
+        }
+        total = total
+            .checked_add(usize::try_from(item.length).map_err(|_| Error::InvalidStill)?)
+            .ok_or(Error::InvalidStill)?;
+    }
+    let padded = eoi.checked_add(usize::try_from(padding).map_err(|_| Error::InvalidStill)?).ok_or(Error::InvalidStill)?;
+    if padded.checked_add(total) == Some(still.len()) {
+        start = padded;
+    }
+    let mut payloads = Vec::new();
+    for item in parsed.items.iter().skip(1) {
+        if item.semantic.eq_ignore_ascii_case("MotionPhoto") {
+            break;
+        }
+        let end = start
+            .checked_add(usize::try_from(item.length).map_err(|_| Error::InvalidStill)?)
+            .filter(|end| *end <= still.len())
+            .ok_or(Error::InvalidStill)?;
+        if item.semantic.eq_ignore_ascii_case("GainMap") {
+            payloads.push(ByteRange::new(start as u64, end as u64)?);
+        }
+        start = end;
+    }
+    Ok(payloads)
+}
+
+/// Validate HEIF HDR payloads, item associations and properties after the
+/// XMP-only rewrite, including strip/demux (which do not produce a MotionPhoto).
+pub(crate) fn verify_heif_hdr_preserved(before: &[u8], after: &[u8]) -> Result<(), Error> {
+    let xmp_before = crate::heif_io::read_xmp(before)?;
+    let xmp_after = crate::heif_io::read_xmp(after)?;
+    if xmp_before.as_deref().and_then(parse_hdr_xmp)
+        != xmp_after.as_deref().and_then(parse_hdr_xmp)
+    {
+        return Err(Error::MetadataMismatch("HEIF HDR XMP"));
+    }
+    let source = detect_heif_hdr_gain_map(before);
+    let target = detect_heif_hdr_gain_map(after);
+    match (source, target) {
+        (None, None) => return Ok(()),
+        (Some(source), Some(target)) => {
+            let mut ids = Vec::new();
+            let mut source_shape = source;
+            let mut target_shape = target;
+            for item in &mut source_shape.tmap_items {
+                if item.extents.is_empty() {
+                    return Err(Error::InvalidStill);
+                }
+                ids.push(item.item_id);
+                ids.extend_from_slice(&item.referenced_item_ids);
+                item.extents.clear();
+            }
+            for item in &mut source_shape.gain_map_aux_items {
+                if item.extents.is_empty() {
+                    return Err(Error::InvalidStill);
+                }
+                ids.push(item.item_id);
+                ids.extend_from_slice(&item.aux_target_item_ids);
+                item.extents.clear();
+            }
+            for item in &mut target_shape.tmap_items {
+                item.extents.clear();
+            }
+            for item in &mut target_shape.gain_map_aux_items {
+                item.extents.clear();
+            }
+            if source_shape != target_shape {
+                return Err(Error::MetadataMismatch("HEIF HDR item relationships"));
+            }
+            // Also retain every non-primary-XMP item, including an auxiliary
+            // XMP or a codec configuration referenced by a derived image.
+            let source_items = crate::heif_io::items(before, 0)?;
+            let target_items = crate::heif_io::items(after, 0)?;
+            ids.extend(source_items.iter().filter(|item| {
+                item.provenance.evidence != "HEIF primary XMP item"
+            }).filter_map(|item| item.container_item_id));
+            ids.sort_unstable();
+            ids.dedup();
+            for id in ids {
+                let original = source_items.iter().find(|item| item.container_item_id == Some(id));
+                let rewritten = target_items.iter().find(|item| item.container_item_id == Some(id));
+                match (original, rewritten) {
+                    (Some(original), Some(rewritten)) => {
+                        if original.vendor_role != rewritten.vendor_role
+                            || original.extents.len() != rewritten.extents.len()
+                            || original.extents.iter().zip(&rewritten.extents).any(|(a, b)| {
+                                before.get(a.lower_bound as usize..a.upper_bound as usize)
+                                    != after.get(b.lower_bound as usize..b.upper_bound as usize)
+                            })
+                        {
+                            return Err(Error::MetadataMismatch("HEIF HDR item payload"));
+                        }
+                    }
+                    (None, None) => {} // A derived identity item can have no own data.
+                    _ => return Err(Error::MetadataMismatch("HEIF HDR item extent")),
+                }
+            }
+        }
+        _ => return Err(Error::MetadataMismatch("HEIF HDR item declarations")),
+    }
+    fn iprp(data: &[u8]) -> Result<Option<&[u8]>, Error> {
+        let top = scan_top_level_boxes(data).map_err(|_| Error::InvalidStill)?;
+        let meta = top.boxes.iter().find(|b| b.kind.as_bytes() == b"meta").ok_or(Error::InvalidStill)?;
+        let children = parse_boxes(data, meta.data_start + 4..meta.data_end).map_err(|_| Error::InvalidStill)?;
+        Ok(children.iter().find(|b| b.kind.as_bytes() == b"iprp").map(|b| &data[b.box_range()]))
+    }
+    if iprp(before)? != iprp(after)? {
+        return Err(Error::MetadataMismatch("HEIF HDR item properties"));
+    }
+    Ok(())
 }

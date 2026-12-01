@@ -386,7 +386,13 @@ fn splice(jpeg: &[u8], change: Range<usize>, bytes: &[u8]) -> Result<Vec<u8>> {
                     )?;
                 } else {
                     let size = be_or_le_u32(tiff, mp + 4, le)? as usize;
-                    if size != 0 {
+                    if size != 0 || mp == start {
+                        let size = if size == 0 {
+                            liblivephoto_format::jpeg_image_end(jpeg, 0)
+                                .map_err(|_| Error::InvalidStill)?
+                        } else {
+                            size
+                        };
                         let end = map_position(size, &change, bytes.len())?;
                         put_u32(
                             &mut output,

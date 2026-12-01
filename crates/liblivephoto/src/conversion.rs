@@ -544,6 +544,7 @@ impl ConversionPlan<'_, '_> {
                 &description,
                 self.photo.asset().layout == crate::PhysicalLayout::PairedFiles,
             )?;
+            crate::hdr::verify_jpeg_hdr_preserved(source_still, &still)?;
             let bytes = [still, video.clone()].concat();
             note_relabel(&mut report, self.photo.motion_video().id, relabeled);
             let parsed = MotionPhoto::parse(Input::SingleFile(&bytes), ParseOptions::strict())?;

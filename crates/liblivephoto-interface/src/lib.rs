@@ -778,10 +778,11 @@ fn execute(
                     })
                     .collect::<Vec<_>>()
             });
-            let valid = issues.as_ref().is_ok_and(|v| v.is_empty());
+            let hdr_error = photo.validate_hdr_fidelity().err().map(|error| error.to_string());
+            let valid = issues.as_ref().is_ok_and(|v| v.is_empty()) && hdr_error.is_none();
             Ok(OperationResult {
                 success: valid,
-                metadata: json!({"valid":valid,"structuralChecks":format!("{:?}",report.checks),"diagnostics":photo.diagnostics().iter().map(|d|format!("{d:?}")).collect::<Vec<_>>(),"metadataIssues":issues.as_ref().ok(),"metadataError":metadata.err().map(|e|e.to_string()),"layoutInvariants":photo.layout_invariants().ok().map(|layout|layout.json()),"videoSummary":photo.embedded_video_summary().ok().map(|summary|summary.json()),"hdrSummary":photo.hdr_summary().ok().map(|hdr|hdr.json())}),
+                metadata: json!({"valid":valid,"structuralChecks":format!("{:?}",report.checks),"diagnostics":photo.diagnostics().iter().map(|d|format!("{d:?}")).collect::<Vec<_>>(),"metadataIssues":issues.as_ref().ok(),"metadataError":metadata.err().map(|e|e.to_string()),"layoutInvariants":photo.layout_invariants().ok().map(|layout|layout.json()),"videoSummary":photo.embedded_video_summary().ok().map(|summary|summary.json()),"hdrSummary":photo.hdr_summary().ok().map(|hdr|hdr.json()),"hdrError":hdr_error}),
                 files: Vec::new(),
             })
         }

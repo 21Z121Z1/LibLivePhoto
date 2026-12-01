@@ -185,6 +185,7 @@ fn ultrahdr_jpeg_hdr_mpf_iso21496_preserved_across_full_pipeline() {
     assert_eq!(mpf.number_of_images, Some(2));
     assert_eq!(mpf.entries.len(), 2);
     assert!(mpf.integrity.entries_in_bounds);
+    assert_eq!(mpf.integrity.complete_nonoverlapping_images, Some(true));
     assert!(mpf.integrity.secondary_images_start_with_soi);
     assert_eq!(mpf.integrity.gainmap_directory_length_matches, Some(true));
     let iso = hdr.iso_21496_1.as_ref().expect("iso 21496-1 info");
@@ -216,6 +217,11 @@ fn ultrahdr_jpeg_hdr_mpf_iso21496_preserved_across_full_pipeline() {
         probe_hdr.iso_21496_1.as_ref().map(|i| i.urn.as_str()),
         Some(ISO_21496_1_URN_TS)
     );
+
+    let probe_mpf = probe_hdr.jpeg_mpf.as_ref().unwrap();
+    assert_eq!(probe_mpf.integrity.complete_nonoverlapping_images, None);
+    assert!(probe_mpf.integrity.secondary_images_start_with_soi);
+    assert!(probe_hdr.iso_21496_1.as_ref().unwrap().in_secondary_image);
 
     // 3. Rebuild with google-jpeg target: HDR XMP, GainMap bytes, MPF offsets, and EOF video all hold
     let rebuilt = photo
@@ -601,4 +607,26 @@ fn heif_tmap_and_gainmap_auxc_detected_and_preserved_losslessly() {
             expected_gainmap.as_slice()
         );
     }
+}
+
+#[test]
+fn rejects_in_bounds_mpf_entry_that_truncates_the_gainmap() {
+    let (mut source, _, _) = build_ultrahdr_motion_jpeg();
+    let (base, still_len) = {
+        let photo = MotionPhoto::parse(Input::SingleFile(&source), ParseOptions::strict()).unwrap();
+        let summary = photo.hdr_summary().unwrap();
+        (summary.jpeg_mpf.unwrap().tiff_base as usize, photo.still_bytes().unwrap().len())
+    };
+    // Shorten the second entry by two bytes, keeping its SOI and range in bounds.
+    let size_pos = base + 50 + 16 + 4;
+    let size = u32::from_be_bytes(source[size_pos..size_pos + 4].try_into().unwrap());
+    source[size_pos..size_pos + 4].copy_from_slice(&(size - 2).to_be_bytes());
+    let mpf = parse_jpeg_mpf(&source[..still_len], None).unwrap();
+    assert!(mpf.integrity.entries_in_bounds);
+    assert!(mpf.integrity.secondary_images_start_with_soi);
+    assert_eq!(mpf.integrity.complete_nonoverlapping_images, Some(false));
+    let photo = MotionPhoto::parse(Input::SingleFile(&source), ParseOptions::compatible()).unwrap();
+    assert!(photo.validate_hdr_fidelity().is_err());
+    assert!(photo.strip_to_still().is_err());
+    assert!(photo.plan(TargetProfile::AndroidJpeg, WritePolicy::default()).execute().is_err());
 }
