@@ -99,6 +99,8 @@ pub struct ProbeResult {
     /// The bounded XMP packet when one was read. It never exceeds
     /// ProbeOptions::max_metadata_bytes.
     pub xmp: Option<Vec<u8>>,
+    /// Bounded read-only HDR / Gain Map / ISO 21496-1 / HEIF `tmap` summary.
+    pub hdr_summary: Option<crate::HdrGainMapSummary>,
     pub file_size: u64,
     pub bytes_read: u64,
 }
@@ -124,6 +126,7 @@ impl ProbeResult {
                 "value": time.value.to_string(),
                 "timescale": time.timescale,
             })),
+            "hdrSummary": self.hdr_summary.as_ref().map(|hdr| hdr.json()),
             "fileSize": self.file_size.to_string(),
             "bytesRead": self.bytes_read.to_string(),
         })
@@ -187,6 +190,7 @@ fn blank_result() -> ProbeResult {
         video_range: None,
         presentation_time: None,
         xmp: None,
+        hdr_summary: None,
         file_size: 0,
         bytes_read: 0,
     }
@@ -585,6 +589,7 @@ fn finish(info: MotionInfo, movie_mime: &'static str, xmp: Option<Vec<u8>>) -> P
         video_range: Some(info.video_range),
         presentation_time: info.presentation,
         xmp,
+        hdr_summary: None,
         file_size: 0,
         bytes_read: 0,
     }
@@ -625,6 +630,7 @@ fn still_mime_from_ftyp(ftyp_payload: &[u8]) -> Option<&'static str> {
 
 struct JpegHead {
     xmp: Option<Vec<u8>>,
+    iso_21496_1_urn: Option<String>,
     eoi_end: Option<u64>,
     #[allow(dead_code)]
     sos_end: u64,
@@ -683,6 +689,7 @@ fn scan_jpeg_head<R: Read + Seek>(
     }
     let mut pos = 2u64;
     let mut xmp = None;
+    let mut iso_21496_1_urn = None;
     let mut multiple_xmp = false;
     let mut scan_ok = true;
     let mut eoi_end = None;
@@ -762,6 +769,11 @@ fn scan_jpeg_head<R: Read + Seek>(
                     xmp = Some(packet);
                 }
             }
+        } else if marker == 0xE2 && length > 2 && iso_21496_1_urn.is_none() {
+            let payload_length = length - 2;
+            let peek = payload_length.min(40);
+            let prefix = budget.read_at(payload_start, peek)?;
+            iso_21496_1_urn = crate::hdr::jpeg_app2_iso_21496_1_urn(&prefix);
         }
         pos = segment_end;
         if marker == 0xDA {
@@ -777,6 +789,7 @@ fn scan_jpeg_head<R: Read + Seek>(
     }
     Ok(JpegHead {
         xmp,
+        iso_21496_1_urn,
         eoi_end,
         sos_end,
     })
@@ -890,10 +903,25 @@ fn probe_jpeg<R: Read + Seek>(
         Err(_) if sef.is_some() && mode != ParseMode::Strict => {
             finish_sef(budget, sef.as_ref().expect("checked SEF"), head.xmp.clone())?
         }
-        Ok(None) => return Ok(blank_result()),
+        Ok(None) => {
+            let mut blank = blank_result();
+            blank.hdr_summary = crate::hdr::inspect_probe_hdr_summary(
+                "image/jpeg",
+                head.xmp.as_deref(),
+                None,
+                head.iso_21496_1_urn.clone(),
+            );
+            return Ok(blank);
+        }
         Err(error) => return Err(error),
     };
     apply_sef(&mut result, sef.as_ref())?;
+    result.hdr_summary = crate::hdr::inspect_probe_hdr_summary(
+        "image/jpeg",
+        result.xmp.as_deref(),
+        None,
+        head.iso_21496_1_urn,
+    );
     Ok(result)
 }
 
@@ -1218,7 +1246,7 @@ fn probe_bmff<R: Read + Seek>(
         info.still_mime = still_mime;
     }
 
-    let xmp_result = primary_xmp(budget, &top);
+    let (xmp_result, meta_snapshot) = primary_xmp_with_meta(budget, &top);
     if matches!(xmp_result, Err(MotionPhotoReadError::InputLimit)) {
         return Err(input_limit());
     }
@@ -1243,6 +1271,9 @@ fn probe_bmff<R: Read + Seek>(
             other => other,
         }
     };
+    let meta_ref = meta_snapshot
+        .as_ref()
+        .map(|(start, bytes)| (*start, bytes.as_slice()));
 
     let mut result = match parsed {
         Ok(Some(info)) => finish_android(
@@ -1260,20 +1291,37 @@ fn probe_bmff<R: Read + Seek>(
         Err(_) if sef.is_some() && mode != ParseMode::Strict => {
             finish_sef(budget, sef.as_ref().expect("checked SEF"), xmp_packet)?
         }
-        Ok(None) => return Ok(blank_result()),
+        Ok(None) => {
+            let mut blank = blank_result();
+            blank.hdr_summary = crate::hdr::inspect_probe_hdr_summary(
+                still_mime,
+                xmp_packet.as_deref(),
+                meta_ref,
+                None,
+            );
+            return Ok(blank);
+        }
         Err(error) if is_negative_recognition_error(&error) => return Ok(blank_result()),
         Err(error) => return Err(error),
     };
     apply_sef(&mut result, sef.as_ref())?;
+    result.hdr_summary =
+        crate::hdr::inspect_probe_hdr_summary(still_mime, result.xmp.as_deref(), meta_ref, None);
     Ok(result)
 }
 
+type MetaXmpPair = (
+    Result<Option<Vec<u8>>, MotionPhotoReadError>,
+    Option<(u64, Vec<u8>)>,
+);
+
 /// Read the primary XMP item of the single top-level meta box, exactly like
-/// heif_io::read_xmp. The meta box bytes are already bounded.
-fn primary_xmp<R: Read + Seek>(
+/// heif_io::read_xmp. Returns the bounded meta bytes alongside the XMP so
+/// HDR/tmap/auxC probing requires zero additional I/O.
+fn primary_xmp_with_meta<R: Read + Seek>(
     budget: &mut BudgetReader<'_, R>,
     top: &BmffTop,
-) -> Result<Option<Vec<u8>>, MotionPhotoReadError> {
+) -> MetaXmpPair {
     let metas: Vec<_> = top
         .boxes
         .iter()
@@ -1281,13 +1329,16 @@ fn primary_xmp<R: Read + Seek>(
         .copied()
         .collect();
     if metas.len() != 1 {
-        return Err(parse_error(MotionPhotoError::MalformedXmp));
+        return (Err(parse_error(MotionPhotoError::MalformedXmp)), None);
     }
     let meta = metas[0];
     if meta.size > budget.max_metadata_bytes as u64 {
-        return Err(input_limit());
+        return (Err(input_limit()), None);
     }
-    let meta_bytes = budget.read_at(meta.start, meta.size as usize)?;
+    let meta_bytes = match budget.read_at(meta.start, meta.size as usize) {
+        Ok(bytes) => bytes,
+        Err(error) => return (Err(error), None),
+    };
     let header = BoxHeader {
         kind: FourCC::new(*b"meta"),
         box_start: 0,
@@ -1295,9 +1346,12 @@ fn primary_xmp<R: Read + Seek>(
         data_end: meta.size as usize,
         size: meta.size as usize,
     };
-    let parsed = parse_meta_box(&meta_bytes, &header)
-        .map_err(|_| parse_error(MotionPhotoError::MalformedXmp))?;
-    read_meta_xmp(budget, meta.start, &meta_bytes, &parsed)
+    let parsed = match parse_meta_box(&meta_bytes, &header) {
+        Ok(parsed) => parsed,
+        Err(_) => return (Err(parse_error(MotionPhotoError::MalformedXmp)), None),
+    };
+    let xmp = read_meta_xmp(budget, meta.start, &meta_bytes, &parsed);
+    (xmp, Some((meta.start, meta_bytes)))
 }
 
 fn item_is_xmp(meta_bytes: &[u8], item: &ItemInfo) -> bool {

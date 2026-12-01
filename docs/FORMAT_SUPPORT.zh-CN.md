@@ -52,3 +52,5 @@ Apple 读取 `mebx` 的 still-image-time 标记，并用支持的单位速率媒
 标准 Android 写入器使用 `GCamera:` 前缀，纯静图使用 `GCamera:MotionPhoto="0"`；读取按命名空间 URI 解析，兼容其他前缀。
 
 有界流式探测与导出支持相应 JPEG、HEIF/AVIF 和厂商布局；`parse_movie_info_reader` 读取视频容器结构而不加载 `mdat`。文件大小预算独立于 XMP、`moov`、`meta` 等元数据预算，静图改写仍可能需要有界缓冲。
+
+只读 HDR 与 Gain Map 探测（`HdrGainMapSummary`，在 `llp parse`、`llp check`、`llp probe`、`llp demux`、`llp strip` 中以 `hdrSummary` 输出）支持解析 JPEG APP2 `MPF\0` 多图条目与完整性校验、XMP `hdrgm:*` / `HDRGainMap:*` / `OpCamera:hdrVersion` 字段、JPEG APP2 ISO 21496-1（`urn:iso:std:iso:ts:21496:-1` / `urn:iso:std:iso:21496:-1`）载荷，以及 HEIF `tmap` 派生项和 GainMap `auxC` 项（`urn:com:apple:photo:2020:aux:hdrgainmap`、`urn:com:red:photo:2020:aux:hdrgainmap`）。构建、拆包与剥离路径逐字节无损透传上述载荷，不做像素渲染或色调映射。

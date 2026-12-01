@@ -781,7 +781,7 @@ fn execute(
             let valid = issues.as_ref().is_ok_and(|v| v.is_empty());
             Ok(OperationResult {
                 success: valid,
-                metadata: json!({"valid":valid,"structuralChecks":format!("{:?}",report.checks),"diagnostics":photo.diagnostics().iter().map(|d|format!("{d:?}")).collect::<Vec<_>>(),"metadataIssues":issues.as_ref().ok(),"metadataError":metadata.err().map(|e|e.to_string()),"layoutInvariants":photo.layout_invariants().ok().map(|layout|layout.json()),"videoSummary":photo.embedded_video_summary().ok().map(|summary|summary.json())}),
+                metadata: json!({"valid":valid,"structuralChecks":format!("{:?}",report.checks),"diagnostics":photo.diagnostics().iter().map(|d|format!("{d:?}")).collect::<Vec<_>>(),"metadataIssues":issues.as_ref().ok(),"metadataError":metadata.err().map(|e|e.to_string()),"layoutInvariants":photo.layout_invariants().ok().map(|layout|layout.json()),"videoSummary":photo.embedded_video_summary().ok().map(|summary|summary.json()),"hdrSummary":photo.hdr_summary().ok().map(|hdr|hdr.json())}),
                 files: Vec::new(),
             })
         }
@@ -806,6 +806,7 @@ fn execute(
                     "presentationTime": demuxed.presentation_time.map(|t| json!({"value": t.value.to_string(), "timescale": t.timescale})),
                     "layoutInvariants": photo.layout_invariants().ok().map(|layout| layout.json()),
                     "videoSummary": photo.embedded_video_summary().ok().map(|summary| summary.json()),
+                    "hdrSummary": photo.hdr_summary().ok().map(|hdr| hdr.json()),
                 }),
                 files,
             ))
@@ -820,6 +821,7 @@ fn execute(
                     "stillBytes": bytes,
                     "layoutInvariants": photo.layout_invariants().ok().map(|layout| layout.json()),
                     "videoSummary": photo.embedded_video_summary().ok().map(|summary| summary.json()),
+                    "hdrSummary": photo.hdr_summary().ok().map(|hdr| hdr.json()),
                 }),
                 vec![OperationFile {
                     name: format!("still.{}", ext(&mime)),

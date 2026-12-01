@@ -76,6 +76,7 @@ fn probe_from_single_file(photo: &MotionPhoto<'_>) -> ProbeResult {
             .xmp_bytes()
             .expect("XMP read")
             .map(|packet| packet.into_owned()),
+        hdr_summary: photo.hdr_summary().ok(),
         file_size: source.len() as u64,
         bytes_read: 0,
     }

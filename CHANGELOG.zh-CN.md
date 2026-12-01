@@ -19,6 +19,8 @@
 
 - 新增有界 `probe_reader` / `probe_path` 与 `llp probe`，报告文件区间和读取字节数；新增 `MotionPhotoStream` 流式导出及 `parse_movie_info_reader`。
 - 支持大于 32 MiB 的单文件流式 CLI 操作和 Android 描述符路径（2 GiB 输入预算），保留旧快照接口与独立元数据预算。
+- 新增一等公民只读 HDR / Gain Map 元数据探测（`HdrGainMapSummary`、`MotionPhoto::hdr_summary`、`inspect_still_hdr_summary`、`parse_jpeg_mpf`），并在 `llp parse`、`llp check`、`llp probe`、`llp demux`、`llp strip` 中输出 `hdrSummary`。
+- 校验 JPEG MPF（`0xB000`/`0xB001`/`0xB002`）副图边界、SOI 起始标记及 `Container:Directory` `GainMap` 长度一致性；在 JPEG/HEIF 构建、拆包与剥离链路中逐字节无损保留 `hdrgm:*`、`OpCamera:hdrVersion`、ISO 21496-1 APP2 载荷与 HEIF `tmap` / GainMap `auxC` 项。
 
 ## 0.1.0 — 2026-11-06
 

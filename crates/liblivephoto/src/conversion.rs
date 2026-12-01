@@ -808,15 +808,18 @@ fn prepared_video(video: &[u8], brand: Option<[u8; 4]>) -> Result<(Vec<u8>, bool
 }
 
 fn check_heif_images(source: &MotionPhoto<'_>, target: &MotionPhoto<'_>) -> Result<()> {
-    for item in source
-        .resources()
-        .filter(|r| r.role == ResourceRole::AuxiliaryImage)
-    {
+    for item in source.resources().filter(|r| {
+        r.role == ResourceRole::AuxiliaryImage
+            || r.vendor_role
+                .as_deref()
+                .is_some_and(|role| role.ends_with("(tmap)"))
+    }) {
         let output = target
             .resources()
             .find(|r| {
                 r.container_item_id == item.container_item_id
-                    && r.role == ResourceRole::AuxiliaryImage
+                    && r.role == item.role
+                    && r.vendor_role == item.vendor_role
             })
             .ok_or(Error::InvalidStill)?;
         let mut original = Vec::new();
