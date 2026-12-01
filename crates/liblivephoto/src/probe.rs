@@ -1055,10 +1055,8 @@ fn scan_hdr_jpeg_header<R: Read + Seek>(
                         iso.writer_version = Some(u16::from_be_bytes([body[2], body[3]]));
                     }
                     if payload_len > prefix_len {
-                        iso.payload_ranges.push(checked_range(
-                            payload_start,
-                            segment_end,
-                        )?);
+                        iso.payload_ranges
+                            .push(checked_range(payload_start, segment_end)?);
                     }
                 }
             }

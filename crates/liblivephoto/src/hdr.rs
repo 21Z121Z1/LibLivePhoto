@@ -292,8 +292,16 @@ pub fn inspect_still_hdr_summary(
         let mut mpf = parse_jpeg_mpf(still, directory_gainmap_length);
         if directory_gainmap_length.is_some() {
             if let Some(index) = &mut mpf {
-                index.integrity.gainmap_directory_length_matches =
-                    Some(validate_jpeg_hdr(still).is_ok());
+                index.integrity.gainmap_directory_length_matches = Some(
+                    directory_gainmap_ranges(still).is_ok_and(|ranges| {
+                        !ranges.is_empty()
+                            && ranges.iter().all(|range| {
+                                index.entries.iter().skip(1).any(|entry| {
+                                    entry.in_bounds && entry.absolute_range == Some(*range)
+                                })
+                            })
+                    }),
+                );
             }
         }
         let iso = detect_jpeg_iso_21496_1(still, mpf.as_ref());
@@ -1022,6 +1030,16 @@ pub(crate) fn jpeg_app2_iso_21496_1_urn(payload: &[u8]) -> Option<String> {
 /// Validate a JPEG's MPF index and the exact physical XMP GainMap ranges.
 /// MPF is optional, but if present it must describe complete JPEGs before video.
 pub(crate) fn validate_jpeg_hdr(still: &[u8]) -> Result<Option<JpegMpfInfo>, Error> {
+    validate_jpeg_hdr_for_write(still, false)
+}
+
+// Some ColorOS 16 originals have a stale primary MPEntry size, although the
+// actual primary EOI and the complete secondary ranges are unambiguous.
+// Permit that single repair on input only; never relax a secondary range.
+fn validate_jpeg_hdr_for_write(
+    still: &[u8],
+    allow_primary_size_repair: bool,
+) -> Result<Option<JpegMpfInfo>, Error> {
     let segments = jpeg_metadata_segments(still).map_err(|_| Error::InvalidStill)?;
     let mpf_count = segments
         .iter()
@@ -1034,7 +1052,9 @@ pub(crate) fn validate_jpeg_hdr(still: &[u8]) -> Result<Option<JpegMpfInfo>, Err
             return Err(Error::InvalidStill);
         }
         let info = parse_jpeg_mpf(still, None).ok_or(Error::InvalidStill)?;
-        if info.integrity.complete_nonoverlapping_images != Some(true) {
+        if info.integrity.complete_nonoverlapping_images != Some(true)
+            && !(allow_primary_size_repair && repairable_primary_size(still, &info))
+        {
             return Err(Error::InvalidStill);
         }
         Some(info)
@@ -1059,6 +1079,42 @@ pub(crate) fn validate_jpeg_hdr(still: &[u8]) -> Result<Option<JpegMpfInfo>, Err
     Ok(mpf)
 }
 
+fn repairable_primary_size(still: &[u8], index: &JpegMpfInfo) -> bool {
+    let Ok(eoi) = liblivephoto_format::jpeg_image_end(still, 0) else {
+        return false;
+    };
+    let Some(primary) = index.entries.first() else {
+        return false;
+    };
+    if primary.relative_offset != 0
+        || u64::from(primary.size) > eoi as u64
+        || index.number_of_images != u32::try_from(index.entries.len()).ok()
+    {
+        return false;
+    }
+    let mut ranges = Vec::new();
+    for entry in index.entries.iter().skip(1) {
+        let Some(range) = entry.absolute_range else {
+            return false;
+        };
+        if !entry.in_bounds
+            || entry.relative_offset == 0
+            || range.lower_bound < eoi as u64
+            || liblivephoto_format::jpeg_image_end(
+                &still[range.lower_bound as usize..range.upper_bound as usize],
+                0,
+            )
+            .ok()
+                != Some(entry.size as usize)
+        {
+            return false;
+        }
+        ranges.push(range);
+    }
+    ranges.sort_by_key(|range| range.lower_bound);
+    ranges.windows(2).all(|w| w[0].upper_bound <= w[1].lower_bound)
+}
+
 fn mpf_secondary_bytes<'a>(still: &'a [u8], mpf: Option<&JpegMpfInfo>) -> Vec<&'a [u8]> {
     mpf.into_iter()
         .flat_map(|index| index.entries.iter().skip(1))
@@ -1078,7 +1134,7 @@ fn iso_payloads<'a>(still: &'a [u8], mpf: Option<&JpegMpfInfo>) -> Vec<&'a [u8]>
 /// Verify the actual preserved secondary JPEG and ISO payload bytes, not only
 /// equal lengths or the presence of an HDR marker.
 pub(crate) fn verify_jpeg_hdr_preserved(before: &[u8], after: &[u8]) -> Result<(), Error> {
-    let source = validate_jpeg_hdr(before)?;
+    let source = validate_jpeg_hdr_for_write(before, true)?;
     let target = validate_jpeg_hdr(after)?;
     if source.is_some() && target.is_none()
         || mpf_secondary_bytes(before, source.as_ref())

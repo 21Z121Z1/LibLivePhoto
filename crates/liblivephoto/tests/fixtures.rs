@@ -242,18 +242,6 @@ fn real_corpus_parses_validates_extracts_and_preserves_all_source_bytes() {
                 .plan(TargetProfile::AndroidJpeg, policy)
                 .execute()
                 .unwrap_or_else(|e| {
-                    let still = p.still_bytes().unwrap();
-                    let summary = p.hdr_summary().unwrap();
-                    if let Some(mpf) = &summary.jpeg_mpf {
-                        for entry in &mpf.entries {
-                            if let Some(range) = entry.absolute_range {
-                                if let Some(image) = still.get(range.lower_bound as usize..range.upper_bound as usize) {
-                                    eprintln!("MPF entry {} declared={} EOI={:?} tail={:02x?}", entry.index, image.len(), liblivephoto_format::jpeg_image_end(image, 0), &image[image.len().saturating_sub(16)..]);
-                                }
-                            }
-                        }
-                    }
-                    eprintln!("Primary EOI={:?}, XMP={:?}", liblivephoto_format::jpeg_image_end(still, 0), p.xmp_bytes().ok().flatten().map(|x| String::from_utf8_lossy(&x).into_owned()));
                     panic!(
                         "Android JPEG {path}: {e}; HDR summary: {:?}; still bytes: {}",
                         p.hdr_summary(),

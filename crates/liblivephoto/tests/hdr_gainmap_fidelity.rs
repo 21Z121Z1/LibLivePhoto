@@ -636,3 +636,43 @@ fn rejects_in_bounds_mpf_entry_that_truncates_the_gainmap() {
         .execute()
         .is_err());
 }
+
+#[test]
+fn repairs_stale_primary_mpf_size_without_changing_gainmap() {
+    let (mut source, gainmap, movie) = build_ultrahdr_motion_jpeg();
+    let base = {
+        let photo = MotionPhoto::parse(Input::SingleFile(&source), ParseOptions::strict()).unwrap();
+        photo.hdr_summary().unwrap().jpeg_mpf.unwrap().tiff_base as usize
+    };
+    let size_pos = base + 50 + 4;
+    let size = u32::from_be_bytes(source[size_pos..size_pos + 4].try_into().unwrap());
+    source[size_pos..size_pos + 4].copy_from_slice(&(size - 2).to_be_bytes());
+    let photo = MotionPhoto::parse(Input::SingleFile(&source), ParseOptions::strict()).unwrap();
+    assert!(photo.validate_hdr_fidelity().is_err());
+    let built = photo
+        .plan(TargetProfile::AndroidJpeg, WritePolicy::default())
+        .execute()
+        .unwrap();
+    let output = MotionPhoto::parse(
+        Input::SingleFile(&built.files[0].bytes),
+        ParseOptions::strict(),
+    )
+    .unwrap();
+    output.validate_hdr_fidelity().unwrap();
+    let hdr = output.hdr_summary().unwrap();
+    let mpf = hdr.jpeg_mpf.unwrap();
+    let still = output.still_bytes().unwrap();
+    assert_eq!(
+        mpf.entries[0].size as usize,
+        liblivephoto_format::jpeg_image_end(still, 0).unwrap()
+    );
+    let range = mpf.entries[1].absolute_range.unwrap();
+    assert_eq!(
+        &still[range.lower_bound as usize..range.upper_bound as usize],
+        gainmap
+    );
+    assert_eq!(output.motion_video_bytes().unwrap(), movie);
+    let stripped = photo.strip_to_still().unwrap();
+    let mpf = parse_jpeg_mpf(&stripped, Some(gainmap.len() as u64)).unwrap();
+    assert_eq!(mpf.integrity.complete_nonoverlapping_images, Some(true));
+}
