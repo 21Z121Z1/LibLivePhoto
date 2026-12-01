@@ -995,7 +995,7 @@ fn scan_hdr_jpeg_header<R: Read + Seek>(
             marker = byte[0];
             pos += 1;
         }
-        if matches!(marker, 0xd8 | 0xd9 | 0xda) {
+        if matches!(marker, 0xd8..=0xda) {
             break;
         }
         if matches!(marker, 0x01 | 0xd0..=0xd7) {
@@ -1056,7 +1056,7 @@ fn scan_hdr_jpeg_header<R: Read + Seek>(
                     }
                     if payload_len > prefix_len {
                         iso.payload_ranges.push(checked_range(
-                            payload_start + prefix_len as u64,
+                            payload_start,
                             segment_end,
                         )?);
                     }
