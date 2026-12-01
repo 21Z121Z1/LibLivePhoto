@@ -71,26 +71,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 ./target/debug/llp check llp-demo-built/assetMP.jpg
 ```
 
-`llp check` 校验容器结构。
-
 ## 格式支持
 
 | 格式 | 读取 | 提取 | 生成 |
 | --- | --- | --- | --- |
-| Android 动态照片（JPEG） | 支持 | 支持 | `google-jpeg` |
-| Android 动态照片（HEIF `mpvd`） | 支持 | 支持 | `google-heif` |
-| Android 动态照片（AVIF `mpvd`） | 支持 | 支持 | `google-avif` |
-| Apple 实况照片（JPEG/HEIF + MOV） | 支持 | 支持 | `apple` |
-| Apple 实况照片（`.pvt` 目录） | 支持 | 支持 | `apple-pvt` |
-| 三星 SEF JPEG（106/107） | 支持 | 支持 | `samsung-jpeg-sef`，要求封面时间未知 |
+| Android 动态照片（JPEG、HEIF `mpvd`、AVIF `mpvd`） | 支持 | 支持 | `google-jpeg`、`google-heif`、`google-avif` |
+| Apple 实况照片（JPEG/HEIF + MOV、`.pvt`） | 支持 | 支持 | `apple`、`apple-pvt` |
+| 三星 SEF JPEG（106/107） | 支持 | 支持 | `samsung-jpeg-sef` |
 | 旧版 Google MicroVideo | 支持 | 支持 | 转为 Android 动态照片 |
-| OPlus ColorOS JPEG | 支持 | 支持 | `google-jpeg` 或 OPlus JPEG（Rust） |
-| 小米 Android 风格 JPEG | 支持 | 支持 | `google-jpeg` |
-| vivo 单文件 JPEG | 支持 | 支持 | `google-jpeg` 或 vivo JPEG（Rust） |
-| vivo 照片 + MP4 配对文件 | Rust | 内嵌数据流（Rust） | vivo JPEG + MP4（Rust） |
-| 带 `LIVE_` 尾部的荣耀 JPEG | 支持 | 支持 | `google-jpeg` |
+| OPlus、小米、vivo、荣耀扩展 | 部分支持 | 部分支持 | 标准目标，或通过 `experimental-vendors` 使用 OPlus、vivo 写入器 |
 
-各格式的具体要求和 Cargo 特性 `experimental-vendors` 见[格式支持](FORMAT_SUPPORT.zh-CN.md)。
+输入布局和各写入目标的要求见[格式支持](FORMAT_SUPPORT.zh-CN.md)。
 
 ## 使用边界
 

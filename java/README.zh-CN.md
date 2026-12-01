@@ -2,25 +2,64 @@
 
 [English](README.md)
 
-使用 `cargo build -p liblivephoto-native` 构建独立原生边界，再用完整 JDK 21 运行 `python3 scripts/test_java.py`，按 `--release 8` 编译。兼容 Java 8 的源码只使用公开 API；Android 的文件、路径和通道接口目前要求 API 26+。Android 实际构建和执行独立于主机 JVM 结果。
+实验性 Java/JNI 绑定使用公开的 Java 8 API。Android 上的文件、路径和通道接口要求 API 26+。从仓库根目录用完整 JDK 21 和 Rust 构建。
 
-```java
-NativeEngine engine = new NativeEngine();
-NativeResult parsed = engine.parse(Input.path(path));
-NativeResult built = engine.build(Input.bytes(still), Input.bytes(movie),
-    new ExactTime(13, 16), "google-jpeg");
+## 构建与接入
+
+```sh
+cargo build --locked -p liblivephoto-native
+python3 scripts/package_java.py
 ```
 
-设置 `-Dliblivephoto.native.path=/absolute/path/to/the/library`，或为 `livephoto_native` 配置正常的平台库搜索路径。方法提供真实的 parse/check/extract/build/metadata/AGTM 能力；`extractMetadata` 使用合计预算复制完整源块，并标记原始/编码内容。`Request` 与 `execute` 提供提供者过滤、明确独立组成部分、Apple 配对 ID、侧车/丢弃策略、选定资源、轨道导入/删除和优化。请求 JSON 遵循共享 `liblivephoto-interface` 协议，不承诺与 Google Java/protobuf ABI 兼容，没有 Moments 构造方法。
+将 `java/build/liblivephoto-java.jar` 加入 classpath。通过 `-Dliblivephoto.native.path=/absolute/path/to/the/library` 指定库的绝对路径，或将 `livephoto_native` 放入平台库搜索路径。从源码构建的原生库位于 `target/debug/`。
 
-`Input.range(FileChannel, offset, length)` 是文件描述符/区间约定：使用属于公开 FileDescriptor/FileInputStream 或 Android ParcelFileDescriptor 适配器的通道。读取具有定位和边界，不关闭调用方通道。路径输入自行打开和关闭通道。在操作期间保留原描述符，并同步外部修改；不反射私有 FileDescriptor 字段，也不猜测原始描述符。
+用该 JAR 编译下面的示例，再从源码根目录运行：
 
-输出是自持有字节缓冲区，带名称、MIME、资源身份和精确 JSON 报告。`data()` 只读，`copyBytes()` 返回新数组。`writeNew` 拒绝覆盖已有路径。成功包含有效的检查结果，调用方仍应读取语义结果，包括 `valid`、`samples`、计划阻断原因和资源处置。方法不上传、发布、转码或隐式删除轨道；原输入经过复制/快照并保持不变。
+```java
+import java.nio.file.Paths;
+import org.liblivephoto.ExactTime;
+import org.liblivephoto.Input;
+import org.liblivephoto.NativeEngine;
+import org.liblivephoto.NativeResult;
 
-过大的内存输入在保留副本前被拒绝。封装 JSON 读取器限制为 64 MiB 头部、128 层嵌套、1048576 个值和最长 1024 字符的数字字面量；重复键或无效 UTF-8 会失败。精确 BigDecimal 数值与十进制字符串媒体时间得到保留。检查适配层最多跨轨道投影 100000 个帧时间；额外时间信息会明确报告超限，原影片仍可获取。
+public final class MotionPhotoExample {
+    public static void main(String[] args) throws Exception {
+        NativeEngine engine = new NativeEngine();
+        NativeResult built = engine.build(
+            Input.path(Paths.get("web/public/demo/cover.jpg")),
+            Input.path(Paths.get("web/public/demo/motion.mp4")),
+            new ExactTime(13, 16), "google-jpeg");
+        if (!built.success) throw new IllegalStateException(built.headerJson);
 
-异步 `submit` 使用调用方 Executor 和明确的进度/完成通知。读取进度报告真实字节，原生解析进度不确定。取消是终态，迟到的原生结果会被丢弃，但同步原生代码不能在阶段内部中断。原生调用不输出文件。完成回调在完成或取消操作的调用方/执行器线程上运行。
+        NativeResult parsed = engine.parse(Input.bytes(built.files.get(0).copyBytes()));
+        if (!parsed.success) throw new IllegalStateException(parsed.headerJson);
+        System.out.println(parsed.headerJson);
+    }
+}
+```
 
-核心、格式、重封装、共享接口和 WASM bridge 继续禁止 unsafe Rust。只有 `liblivephoto-native` 负责文档规定的外部指针 ABI 和 JNI 导出。C 调用方使用 `native/include/liblivephoto.h`：提供有效不可变字节范围，接收 Rust 持有的不透明响应，并准确释放一次。LLP1 保留原始文件载荷与十进制字符串表示的 64 位时间/偏移。原生指针和 JNI 本地引用不跨调用逸出；panic 会转为明确失败。
+## 输入和操作
 
-主机冒烟测试真实加载动态库，构建动态资产，解析内存、路径及描述符区间输入，检查精确时间，提取相同视频字节，拒绝不精确时间，并测试取消和响应生命周期。原生相册、设备编解码器及 Android 服务接收另行验收。
+- `Input.bytes` 检查大小后复制输入数组。`Input.path` 自行打开和关闭通道。`Input.range(FileChannel, offset, length)` 借用宿主文件或 Android `ParcelFileDescriptor` 适配器提供的通道，按位置读取指定区间。操作期间请保持通道打开，并协调对文件的外部写入。
+- `NativeEngine` 提供解析、检查、提取、构建、元数据和 AGTM 方法。`extractMetadata` 在合计输出上限内复制完整数据块，并标记原始或编码内容。`classifyMetadata` 对已序列化的元数据集合做分类。
+- 将 `Request` 交给 `execute` 可指定提供者筛选、独立素材关联、Apple 配对标识、侧车或丢弃策略、资源选择、轨道导入及删除和优化。请求遵循[共享 JSON 约定](../NATIVE_SDK.zh-CN.md#请求与结果)。
+
+## 输出和上限
+
+| 项目 | 上限 |
+| --- | --- |
+| 合计输入字节 | 128 MiB |
+| 请求 JSON | Java 端最多 1,048,576 个 UTF-16 代码单元，JNI 端的 UTF-8 字节最多 1 MiB |
+| LLP1 响应 | 320 MiB，最多 4,096 个文件。MIME 和文件名字段各最多 4,096 字节，单文件最多 256 MiB。 |
+| JSON 头部 | 64 MiB，嵌套深度最多 128，最多 1,048,576 个值，每个数字最多 1,024 个字符 |
+| 检查报告的帧时间 | 所有轨道合计最多 100,000 项。超限时相应的时间列表标为不可用，原影片仍可提取。 |
+
+`NativeResult` 提供 `success`、解析后的 `metadata` 和原始 `headerJson`。根据操作读取 `valid`、AGTM 的 `samples`、计划阻断原因和资源处理结果。解码器拒绝重复键与无效 UTF-8，JSON 数字使用 `BigDecimal`，媒体时间保持十进制字符串。
+
+输出文件持有原始字节、MIME、文件名和资源 ID。`data()` 返回只读缓冲区，`copyBytes()` 返回新数组，`writeNew` 独占创建新路径。文件由调用方写出。JNI 返回托管数据，Rust panic 会转换为失败结果。C 调用方的所有权规则见 [C ABI 说明](../NATIVE_SDK.zh-CN.md#c-abi-和-llp1)。
+
+## 异步调用和测试
+
+`submit` 使用调用方的 `Executor`。读取阶段报告实际字节数，原生阶段为不确定进度。取消会停止排队或读取，并在同步原生操作结束后丢弃结果。完成或取消操作的线程负责调用回调。
+
+使用 JDK 21 运行 `python3 scripts/test_java.py`，以 `--release 8` 编译并执行主机 JNI 测试。冒烟测试构建并检查动态照片，验证字节、路径和描述符区间输入、原样提取视频、精确时间、取消和响应生命周期。另见 [Android 服务测试](../android/README.zh-CN.md#安装-apk-后测试)和[项目 README](../README.zh-CN.md)。

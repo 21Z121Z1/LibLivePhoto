@@ -2,105 +2,66 @@
 
 [简体中文](NATIVE_SDK.zh-CN.md)
 
-The shared operation implementation backs CLI, C ABI, Java/JNI, Swift and Android
-services. JSON requests use `liblivephoto-interface`; LLP1 responses own exact
-JSON and original output bytes. No wrapper silently publishes files, uploads,
-transcodes or creates Moments metadata. Integer times remain authoritative.
-
-Optional `conformance` requests inspect a single immutable HEIF image or movie.
-Use `profile:"heif-color-2025"`, or `profile:"google-video-container-1.0"` with
-ordered `trackIds:[primary,secondary]` (secondary optional). CLI `--tracks` and
-Java `new Request("conformance").option("profile",...).tracks(...)` use the same
-schema. Reports list checked rules and Violation/Unsupported/Recommendation;
-success covers required listed rules only. See [exact scope and examples](CORE_INTEGRATION.md).
-Host C/JNI calls are tested; the Android service allowlists do not expose this
-additional action. Full bitstream, rendering and native-album acceptance remain
-separate from either conformance profile.
+Use `liblivephoto-interface` requests with the C ABI, Java/JNI, Swift, Android services, or the shared WASM export. These entry points process immutable input bytes and return an owned LLP1 response. The caller chooses where to write output. The CLI uses the same operations and handles file publication.
 
 ## Host archives
 
+Build from the matching tagged checkout with Python 3.11+, a full JDK 21, and Rust. The test command below uses the Linux x86_64 archive. Substitute the archive name for your host on other platforms.
+
 ```sh
 python3 scripts/package_native.py
-python3 scripts/test_packaged_sdk.py dist/liblivephoto-<os>-<arch>-sdk.zip
+python3 scripts/test_packaged_sdk.py dist/liblivephoto-linux-x86_64-sdk.zip
 ```
 
-Requires Python 3.11+, full JDK 21 and Rust. Archives include the release CLI, shared/static
-libraries, C header, Java 8 jar, docs, source identity, file hashes and each locked
-dependency's notices. CI tests extracted packages on Linux x86_64, macOS arm64
-and Windows x86_64. The external Java consumer compiles against only the packaged
-jar and loads the extracted release library. The scripts only build artifacts;
-the [release workflows](RELEASING.md) separately prepare and publish versioned assets.
+Archives include the CLI under `bin/`, shared and static libraries under `lib/`, `include/liblivephoto.h`, `java/liblivephoto-java.jar` (Java 8 bytecode), docs, source identity, file hashes, and notices for locked dependencies. CI tests extracted SDKs on Linux x86_64, macOS arm64, and Windows x86_64. The Java consumer compiles against the packaged JAR and loads the extracted release library. For versioned assets, see [Releases](https://github.com/21Z121Z1/LibLivePhoto/releases).
 
-For C, use `include/liblivephoto.h` from the SDK, or `native/include/liblivephoto.h`
-from a source checkout. Repository-relative build commands and source paths in
-these guides refer to the tagged source checkout; SDK binaries are under `bin/` and `lib/`. Rust owns response handles: copy
-data before freeing, use the matching free once. Valid pointers are the caller's
-responsibility; null/length/budgets are checked. Core/format/interface continue to
-forbid unsafe code; pointer operations are isolated in the native boundary.
+## C ABI and LLP1
 
-For Java, include the jar and set `-Dliblivephoto.native.path=/absolute/library`.
-See [Java](java/README.md). Input bytes, paths and borrowed `FileChannel` ranges
-share the operation schema. Positional reads preserve ownership/cursor. Cancel
-stops queued/reading work and discards late results; synchronous Rust phases are
-not internally interruptible.
+Include `include/liblivephoto.h` from the archive or `native/include/liblivephoto.h` from source, and link `livephoto_native`.
+
+```c
+#include "liblivephoto.h"
+#include <stdio.h>
+
+int main(void) {
+    const uint8_t request[] = "{\"action\":\"version\"}";
+    if (llp_api_version() != 1) return 1;
+    LLPResponse *response = llp_process(request, sizeof request - 1, NULL, 0, NULL, 0);
+    if (response == NULL) return 1;
+    size_t length = llp_response_len(response);
+    size_t written = fwrite(llp_response_data(response), 1, length, stdout);
+    llp_response_free(response);
+    return written == length ? 0 : 1;
+}
+```
+
+- `llp_api_version()` returns `1`. `llp_process` takes UTF-8 request JSON and up to two immutable spans. Pass `NULL` only for empty spans. The caller supplies readable pointers for the duration of the synchronous call.
+- The response handle and `llp_response_data` bytes belong to Rust. Copy data needed after `llp_response_free`, and free the live handle once with that function. The native crate owns pointer operations and JNI exports. Core, format, and shared interface crates forbid unsafe Rust.
+- LLP1 starts with `LLP1`, a big-endian `u32` length and UTF-8 `{"success":...,"metadata":...}` header, then a big-endian `u32` file count. Each file contains a length-prefixed MIME and name, a big-endian `i64` resource ID (`-1` for none), and a length-prefixed raw payload. Every length is a big-endian `u32`.
+- Source bytes are capped at 128 MiB combined, request JSON at 1 MiB, and responses at 320 MiB with at most 64 MiB of JSON and 4,096 files. Media times use a decimal-string `value` with integer `timescale`. Byte offsets in operation metadata use decimal strings.
+
+## Requests and results
+
+- `metadata` returns block extents, bounded raw views, declarations, and source verification. `extract-metadata` copies complete blocks by `blockIds` (CLI `--blocks`) under a separate cumulative output budget of 128 MiB. The `rawBlocksMayContainCodedItemsOrVendorVideo` flag identifies content that can include coded HEIF items or vendor video trailers. `classify-metadata` reads a serialized collection and resets `verifiedMotion` to `false`.
+- `extract` lists missing optional XMP under `unavailable`. Check `success` and the operation metadata before using output files. Invalid checks return `success: false`.
+- `conformance` takes one input and a `profile`. Use `heif-color-2025` for HEIF, `icc-structure-v4.4` for raw ICC, or `google-video-container-1.0` with ordered `trackIds` containing the primary and an optional secondary track. CLI `--tracks` and Java `new Request("conformance").option("profile", ...).tracks(...)` set the same fields. The report lists checked rules and `Violation`, `Unsupported`, and `Recommendation` issues. Use [Core integration](CORE_INTEGRATION.md) for profile rules.
+- Track remuxing preserves encoded samples and exact time for supported self-contained layouts. Reports describe opt-in compaction and drops. Unknown reference-bearing layouts fail. See [CLI track operations](CLI.md#track-operations).
+
+## Java, Android, and WASM
+
+- For Java, add the JAR and set `-Dliblivephoto.native.path=/absolute/library`. The Java API accepts bytes, paths, and borrowed `FileChannel` ranges with positional reads. Cancellation stops queued work or reading and discards late results from synchronous Rust work. See [Java/JNI](java/README.md).
+- The Android AAR exposes four bound services, including an isolated metadata process. Binder carries small control messages and FD ranges, and the response travels through a pipe. Use in-app JNI for `conformance` and track remuxing. Build requirements, service limits and installed-APK tests are in [Android](android/README.md).
+- WASM exports `process_operation(requestJSON, primaryBytes, movieBytes)` from `web/dist/operation-pkg` for the browser and `web/dist/operation-node` for Node. It returns LLP1 bytes. The inspection UI uses a separate module. See [Web](web/README.md).
 
 ## Apple static core
 
-On Xcode with Rust targets `aarch64-apple-ios`, `aarch64-apple-ios-sim` and
-`x86_64-apple-ios`:
+Install Xcode and the Rust targets `aarch64-apple-ios`, `aarch64-apple-ios-sim`, and `x86_64-apple-ios`.
 
 ```sh
 python3 scripts/package_apple.py
 python3 scripts/test_apple_simulator.py
 ```
 
-The XCFramework contains iOS arm64 and arm64/x86_64 Simulator static libraries
-plus headers/notices. Link the applicable archive into the host, retaining and
-exporting C entry points, then use `RustCoreBridge(linkedCore: true)`. The supplied
-Simulator acceptance uses `-force_load` and `-export_dynamic`; hosts with dead
-stripping must likewise retain/export the `llp_*` symbols the bridge resolves.
-The local dylib initializer is also available on supported native hosts. Hosts
-sign their final apps. No library is downloaded by the adapter.
+`dist/apple/LibLivePhotoCore.xcframework` contains the iOS arm64 and arm64/x86_64 Simulator slices, headers, and notices. Link the host's slice, retain and export `llp_*` symbols, and use `RustCoreBridge(linkedCore: true)`. The Simulator harness links with `-force_load` and `-export_dynamic`. Hosts sign the final app. On macOS you can also load a local dylib with `RustCoreBridge(libraryURL:)`.
 
-Simulator acceptance compiles actual Swift against the iOS SDK, links Rust,
-creates its own compatible simulator and executes parse/extract/AGTM/error calls.
-Only that newly created simulator is shut down/deleted. SDK build, Simulator
-runtime and physical-device/Photos-library acceptance have separate receipts.
-See [Apple](apple/README.md).
-
-## Android and metadata
-
-See [Android](android/README.md) for the AAR, four services, isolated metadata
-process, FD/ranges, pipe output, budgets and installed-APK tests. No SDK license
-is accepted automatically; generated test keys remain ignored and unuploaded.
-
-`metadata` returns extents, bounded raw views, declarations and independent source
-verification. `extract-metadata` copies full selected blocks (`blockIds`, CLI
-`--blocks`) under a cumulative 128 MiB budget. Blocks may contain coded HEIF items
-or proprietary video trailers; the response explicitly says so. This extends
-Google's first-matching motion-block convenience. No pixels/depth/HDR semantics
-are invented. `classify-metadata` always clears persisted source verification.
-Absent optional XMP appears in `unavailable`. Invalid checks have `success=false`.
-
-Use result/diagnostics rather than a signature or produced file as proof of
-Gallery/Photos acceptance. Unknown reference-bearing MP4 layouts remain rejected.
-Lossless remux preserves packets and exact time; opt-in compaction/drop is reported.
-
-Round4 verified source **bd6f85b4a75201e6ed06154dbe6b70b5dd0a38f7** passed
-all three workflows/eight jobs, including 42 new syntax/byte/time/error vectors
-at every applicable native, mobile and actual browser entry. See the
-[handoff](https://github.com/21Z121Z1/LibLivePhoto/blob/archive/evidence-20261030/evidence/HANDOFF_ROUND4_20261019.md),
-[terminal receipt](https://github.com/21Z121Z1/LibLivePhoto/blob/archive/evidence-20261030/evidence/platform-bd6f85b.json) and
-[remaining boundaries](https://github.com/21Z121Z1/LibLivePhoto/blob/archive/evidence-20261030/evidence/REMAINING_WORK.md). That historical receipt left native Gallery/Photos and full ICC/AAC/rendering/device
-compatibility unverified or partial. The current maintainer-reported device status is
-recorded in [Compatibility](COMPATIBILITY.md#device-verification).
-
-The shared operation protocol now has a minimal WASM export generated into
-`web/dist/operation-pkg` (browser) and `operation-node` (Node):
-`process_operation(requestJSON, primaryBytes, movieBytes)` returns owned LLP1
-bytes. It calls the same Rust implementation and does not publish files. The
-existing inspection/UI module remains separate. Its42-case tests validate raw
-ICC profiles, AAC declarations, compact tables, byte preservation and exact time.
-Android service allowlists stay unchanged: conformance/remux tests use actual
-in-app JNI, while existing parse/build/extract/AGTM tests use Binder/FD ranges.
-A built arm64 Android/iOS library is not physical-device runtime acceptance.
+The harness compiles against the iOS SDK, links Rust, and runs parse, extract, AGTM, and error cases in a simulator it creates and removes. The shared 42-case syntax suite covers raw ICC, AAC declarations, compact sample tables, byte preservation, and exact time across the CLI, C, JNI, Swift and browser/Node WASM test entry points. Android runs those profile and remux cases through in-app JNI and exercises parse, build, extract, and AGTM over Binder. See [Apple](apple/README.md), [syntax fixtures](fixtures/syntax/README.md), and [device results](COMPATIBILITY.md#device-verification).

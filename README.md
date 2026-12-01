@@ -73,26 +73,17 @@ Reports are JSON on stdout.
 ./target/debug/llp check llp-demo-built/assetMP.jpg
 ```
 
-`llp check` validates the container structure.
-
 ## Format support
 
 | Format | Read | Extract | Build |
 | --- | --- | --- | --- |
-| Android Motion Photo (JPEG) | Yes | Yes | `google-jpeg` |
-| Android Motion Photo (HEIF `mpvd`) | Yes | Yes | `google-heif` |
-| Android Motion Photo (AVIF `mpvd`) | Yes | Yes | `google-avif` |
-| Apple Live Photo (JPEG/HEIF + MOV) | Yes | Yes | `apple` |
-| Apple Live Photo (`.pvt` directory) | Yes | Yes | `apple-pvt` |
-| Samsung SEF JPEG (106/107) | Yes | Yes | `samsung-jpeg-sef` with unknown photo time |
+| Android Motion Photo (JPEG, HEIF `mpvd`, AVIF `mpvd`) | Yes | Yes | `google-jpeg`, `google-heif`, `google-avif` |
+| Apple Live Photo (JPEG/HEIF + MOV, `.pvt`) | Yes | Yes | `apple`, `apple-pvt` |
+| Samsung SEF JPEG (106/107) | Yes | Yes | `samsung-jpeg-sef` |
 | Legacy Google MicroVideo | Yes | Yes | Convert to Android Motion Photo |
-| OPlus ColorOS JPEG | Yes | Yes | `google-jpeg` or OPlus JPEG (Rust) |
-| Xiaomi Android-style JPEG | Yes | Yes | `google-jpeg` |
-| vivo single-file JPEG | Yes | Yes | `google-jpeg` or vivo JPEG (Rust) |
-| vivo still + MP4 pair | Rust | Embedded streams (Rust) | vivo JPEG + MP4 (Rust) |
-| Honor JPEG with a `LIVE_` footer | Yes | Yes | `google-jpeg` |
+| OPlus, Xiaomi, vivo, and Honor extensions | Partial | Partial | Standard targets, or OPlus and vivo writers with `experimental-vendors` |
 
-For per-format requirements and the `experimental-vendors` Cargo feature, see [Format support](FORMAT_SUPPORT.md).
+For input layouts and target requirements, see [Format support](FORMAT_SUPPORT.md).
 
 ## Notes and boundaries
 
