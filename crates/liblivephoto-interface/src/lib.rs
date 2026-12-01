@@ -5,6 +5,8 @@ use liblivephoto::*;
 use serde_json::{json, Value};
 use std::borrow::Cow;
 use std::ops::ControlFlow;
+mod streaming;
+pub use streaming::*;
 pub const MAX_INPUT: usize = 128 * 1024 * 1024;
 const MAX_RESPONSE: usize = 320 * 1024 * 1024;
 const MAX_RESPONSE_METADATA: usize = 64 * 1024 * 1024;
@@ -64,7 +66,10 @@ impl OperationResult {
         Ok(output)
     }
 }
-fn envelope_metadata(success: bool, metadata: &Value) -> std::result::Result<Vec<u8>, String> {
+pub(crate) fn envelope_metadata(
+    success: bool,
+    metadata: &Value,
+) -> std::result::Result<Vec<u8>, String> {
     serde_json::to_vec(&json!({"success":success,"metadata":metadata})).map_err(|e| e.to_string())
 }
 struct ResponseFile<'a> {
@@ -98,7 +103,7 @@ fn checked_response_len<'a>(
         .then_some(total)
         .ok_or_else(|| "response budget exceeded".into())
 }
-fn put(out: &mut Vec<u8>, value: &[u8]) -> std::result::Result<(), String> {
+pub(crate) fn put(out: &mut Vec<u8>, value: &[u8]) -> std::result::Result<(), String> {
     let n = u32::try_from(value.len()).map_err(|_| "response field too large")?;
     out.extend(n.to_be_bytes());
     out.extend(value);
@@ -125,7 +130,7 @@ fn conformance_result(
         Err(error) => OperationResult::failure(code(&error), error),
     }
 }
-fn code(error: &MotionPhotoReadError) -> &'static str {
+pub(crate) fn code(error: &MotionPhotoReadError) -> &'static str {
     match error {
         MotionPhotoReadError::InputLimit => "inputLimit",
         MotionPhotoReadError::IdentifierMismatch => "identifierMismatch",
@@ -155,6 +160,40 @@ fn time(v: &Value, key: &str) -> std::result::Result<Option<MediaTime>, String> 
     MediaTime::new(value, scale)
         .map(Some)
         .ok_or("zero timescale".into())
+}
+fn probe_options(v: &Value) -> std::result::Result<liblivephoto::ProbeOptions, String> {
+    Ok(if v["strict"].as_bool() == Some(true) {
+        liblivephoto::ProbeOptions {
+            max_input_bytes: MAX_INPUT as u64,
+            ..liblivephoto::ProbeOptions::strict()
+        }
+    } else {
+        liblivephoto::ProbeOptions {
+            max_input_bytes: MAX_INPUT as u64,
+            ..liblivephoto::ProbeOptions::compatible()
+        }
+    })
+}
+/// Path-based entry point used by the CLI and platform adapters when the input
+/// is a local file. Probe reads through the file handle instead of snapshotting
+/// the complete input.
+pub fn process_probe_path(
+    request: &str,
+    primary: &std::path::Path,
+) -> std::result::Result<OperationResult, String> {
+    let request: Value = serde_json::from_str(request).map_err(|e| e.to_string())?;
+    let action = request["action"].as_str().ok_or("action required")?;
+    if action != "probe" {
+        return Err("process_probe_path accepts only the probe action".into());
+    }
+    let file = std::fs::File::open(primary).map_err(|e| e.to_string())?;
+    match liblivephoto::probe_reader(&mut std::io::BufReader::new(file), probe_options(&request)?) {
+        Ok(result) => Ok(ok(
+            json!({"probe": result.json(), "streamed": true}),
+            Vec::new(),
+        )),
+        Err(error) => Ok(OperationResult::failure(code(&error), error)),
+    }
 }
 fn handlers(v: &Value) -> std::result::Result<HandlerOptions, String> {
     let mut options = HandlerOptions {
@@ -507,6 +546,18 @@ fn execute(
     }
     let options = handlers(v)?;
     let requested_time = time(v, "time")?;
+    if action == "probe" {
+        let options = probe_options(v)?;
+        return Ok(
+            match probe_reader(&mut std::io::Cursor::new(primary), options) {
+                Ok(result) => ok(
+                    json!({"probe": result.json(), "streamed": true}),
+                    Vec::new(),
+                ),
+                Err(error) => OperationResult::failure(code(&error), error),
+            },
+        );
+    }
     if action == "version" {
         return Ok(ok(
             json!({"version":version(),"protocol":"LLP1"}),

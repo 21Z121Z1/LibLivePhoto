@@ -17,6 +17,9 @@
 - 增加 `LayoutInvariantReport`、`llp check` 的 `layoutInvariants` 和容器级 `EmbeddedVideoSummary`。
 - 增加 `MotionPhoto::demux`、`MotionPhoto::strip_to_still` 及 `llp demux` / `llp strip`，不重编码静图。
 
+- 新增有界 `probe_reader` / `probe_path` 与 `llp probe`，报告文件区间和读取字节数；新增 `MotionPhotoStream` 流式导出及 `parse_movie_info_reader`。
+- 支持大于 32 MiB 的单文件流式 CLI 操作和 Android 描述符路径（2 GiB 输入预算），保留旧快照接口与独立元数据预算。
+
 ## 0.1.0 — 2026-11-06
 
 Rust 核心与 `llp` CLI 的首个普通版本。GitHub Releases 提供源码和 SDK 归档，并记录 crates.io 的发布状态。

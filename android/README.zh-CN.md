@@ -45,16 +45,18 @@ final class ReadMetadata {
 
 | 服务 | 除 `version` 外的操作 |
 | --- | --- |
-| `MetadataParserService` | `parse`、`metadata`、`extract-metadata`、`classify-metadata`、`xmp`、`agtm` |
+| `MetadataParserService` | `probe`、`parse`、`metadata`、`extract-metadata`、`classify-metadata`、`xmp`、`agtm` |
 | `MotionPhotoBuilderService` | `build` |
 | `MotionPhotoCheckerService` | `check` |
-| `MotionPhotoExtractorService` | `extract`、`extract-metadata`、`agtm` |
+| `MotionPhotoExtractorService` | `demux`、`strip`、`extract`、`extract-metadata`、`agtm` |
 
 用两份独立素材构建时，可用 `new Request("build").inputKind("parts").target("google-jpeg").time(new ExactTime(13, 16))`。只提取视频可用 `new Request("extract").option("video", true).option("still", false).option("xmp", false)`。提供者筛选等选项遵循[共享接口](../docs/NATIVE_SDK.zh-CN.md)。
 
+`MotionPhotoClient.probe`、`demux`、`strip` 和 `extractVideo` 是相应的便捷方法。JNI 提供 `NativeEngine.probeFd` 与 `processStreamFd`（Unix/Android 描述符）。流式读取保留宿主游标；视频分块复制，静图重写仍需有界缓冲。2 GiB 是输入预算，不代表客户端可解码同样大的输出；超出 160 MiB 响应预算的导出请使用 Rust CLI。较小文件保持原提取契约，包括厂商选择及资源 ID。
+
 ## 上限和生命周期
 
-- 每个服务接收合计最多 32 MiB 的输入、最多 65,536 个 UTF-16 代码单元的请求 JSON，同时运行一个任务，排队最多两个。输入须是可定位的描述符。Binder 传递请求、进度和状态，LLP1 响应走可靠管道，客户端上限为 160 MiB。
+- 旧快照请求合计最多 32 MiB；`probe` 和超过 32 MiB 的受支持单文件导出使用描述符路径，输入上限为 2 GiB、最多 65,536 个 UTF-16 代码单元的请求 JSON，同时运行一个任务，排队最多两个。输入须是可定位的描述符。Binder 传递请求、进度和状态，LLP1 响应走可靠管道，客户端上限为 160 MiB。
 - 写出文件前先读 `NativeResult.success` 和 `metadata`。服务只接收管道作为输出，由宿主用解码后的结果写文件。连接、IPC 或响应截断会使 future 异常结束。
 - 取消会停止排队或读取，丢弃迟到的结果。同步 Rust 操作可能在取消后完成。关闭客户端会取消其活动操作，回调进程退出也会取消服务端任务。UI 更新由调用方切换到 UI 线程。
 

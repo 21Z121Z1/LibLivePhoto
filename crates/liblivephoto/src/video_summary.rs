@@ -7,7 +7,7 @@
 
 use liblivephoto_format::isobmff::{
     parse_boxes, parse_irot_quarter_turns, parse_ispe_dimensions, parse_meta_box, parse_movie_info,
-    rotated_dimensions, rotation_degrees, MovieTrackInfo, MovieTrackKind,
+    rotated_dimensions, rotation_degrees, MovieInfo, MovieTrackInfo, MovieTrackKind,
 };
 use liblivephoto_format::{jpeg_exif_tiff, FourCC};
 use serde_json::{json, Value};
@@ -128,6 +128,19 @@ fn summarize_movie(
     still: Option<(&[u8], &str)>,
 ) -> Result<EmbeddedVideoSummary, MotionPhotoReadError> {
     let info = parse_movie_info(movie).map_err(movie_read_error)?;
+    Ok(summarize_movie_info(&info, still))
+}
+
+/// Summarize an already parsed [`MovieInfo`].
+///
+/// This is the shared core of the in-memory and streaming summaries, so both
+/// report identical declared facts for the same movie bytes. `still` supplies
+/// the still container bytes and MIME only for still display dimensions; a
+/// missing or malformed still clears that field and never fails the summary.
+pub(crate) fn summarize_movie_info(
+    info: &MovieInfo,
+    still: Option<(&[u8], &str)>,
+) -> EmbeddedVideoSummary {
     let video = info
         .tracks
         .iter()
@@ -167,7 +180,7 @@ fn summarize_movie(
         _ => None,
     };
 
-    Ok(EmbeddedVideoSummary {
+    EmbeddedVideoSummary {
         duration_ms,
         duration,
         width,
@@ -177,13 +190,13 @@ fn summarize_movie(
         display_height,
         video_codec,
         audio_codec,
-        major_brand: info.major_brand,
-        compatible_brands: info.compatible_brands,
+        major_brand: info.major_brand.clone(),
+        compatible_brands: info.compatible_brands.clone(),
         moov_before_mdat: info.moov_before_mdat,
         size_bytes: info.size_bytes,
         still_display_dimensions,
         aspect_ratio_diff,
-    })
+    }
 }
 
 /// JPEG start-of-frame markers that carry frame dimensions. Markers 0xc4 (DHT),

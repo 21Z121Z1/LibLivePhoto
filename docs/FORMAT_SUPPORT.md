@@ -50,3 +50,5 @@ Standard writers use `TargetProfile`. Enable the `experimental-vendors` Cargo fe
 The repository ships synthetic test vectors and hashes for external originals. For the pinned Google Photos scanner, see [Compatibility](COMPATIBILITY.md#android-output-and-google-photos-scanner).
 
 Standard Android writers use `GCamera:`; still-only XMP uses `GCamera:MotionPhoto="0"`. Readers resolve the namespace by URI and accept other prefixes.
+
+Bounded streaming probes and exports support the corresponding JPEG, HEIF/AVIF and vendor layouts. `parse_movie_info_reader` reads movie container structure without loading `mdat`. File-size budgets are independent of XMP, `moov`, `meta` and other metadata budgets; still rewriting may require bounded buffering.

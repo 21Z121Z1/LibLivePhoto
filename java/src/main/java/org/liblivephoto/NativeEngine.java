@@ -6,6 +6,10 @@ import java.util.concurrent.atomic.*;
 /** Java/JNI client. No hidden file publication, uploads or background service. */
 public final class NativeEngine {
   public static final int MAX_INPUT_BYTES=128*1024*1024;
+  /** Streaming file/descriptor budget; metadata buffers stay independently bounded in Rust. */
+  public static final long MAX_STREAM_INPUT_BYTES=2L*1024*1024*1024;
+  private static native byte[] nativeProbeFd(String request,int fd,long offset,long length);
+  private static native int nativeProcessStreamFd(String request,int inFd,long offset,long length,int outFd);
   private static volatile boolean loaded;
   public interface Progress {void update(String phase,long completed,long total);}
   public interface Completion {void complete(NativeResult result,Throwable error);}
@@ -16,6 +20,11 @@ public final class NativeEngine {
   public NativeResult executeJson(String request,Input primary,Input movie,Progress progress)throws IOException {
     ensureLoaded();if(request.length()>1024*1024)throw new IOException("request budget exceeded");byte[] still=primary==null?new byte[0]:primary.snapshot(MAX_INPUT_BYTES,progress);byte[] video=movie==null?new byte[0]:movie.snapshot(MAX_INPUT_BYTES-still.length,progress);if(still.length>MAX_INPUT_BYTES||video.length>MAX_INPUT_BYTES-still.length)throw new IOException("input budget exceeded");progress.update("native",-1,-1);byte[] result=nativeProcess(request,still,video);if(result==null)throw new IOException("native returned null without a JVM exception");NativeResult decoded=NativeResult.decode(result);progress.update("complete",1,1);return decoded;
   }
+  private static void validateStreamRange(int fd,long offset,long length)throws IOException{if(fd<0||offset<0||length<=0||length>MAX_STREAM_INPUT_BYTES||offset>Long.MAX_VALUE-length)throw new IOException("invalid streaming input range");}
+  /** Probe a caller-owned descriptor through the bounded streaming path. */
+  public NativeResult probeFd(String request,int fd,long offset,long length)throws IOException{validateStreamRange(fd,offset,length);if(request.length()>1024*1024)throw new IOException("request budget exceeded");ensureLoaded();byte[] response=nativeProbeFd(request,fd,offset,length);if(response==null)throw new IOException("native returned null without a JVM exception");return NativeResult.decode(response);}
+  /** Run one streaming action and write its LLP1 envelope to the output descriptor. */
+  public int processStreamFd(String request,int inFd,long offset,long length,int outFd)throws IOException{validateStreamRange(inFd,offset,length);if(outFd<0)throw new IOException("invalid streaming output descriptor");if(request.length()>1024*1024)throw new IOException("request budget exceeded");ensureLoaded();return nativeProcessStreamFd(request,inFd,offset,length,outFd);}
   public NativeResult version()throws IOException{return execute(new Request("version"),null,null);}
   public NativeResult parse(Input input)throws IOException{return execute(new Request("parse"),input,null);}
   public NativeResult check(Input input)throws IOException{return execute(new Request("check"),input,null);}

@@ -338,3 +338,154 @@ fn demux_and_strip_actions_return_clean_resources() {
         "stripped still is still recognized as a motion asset"
     );
 }
+
+#[test]
+fn probe_action_reports_bounded_recognition_and_ranges() {
+    let input = common::input(123_000, 1);
+    let result = process(r#"{"action":"probe"}"#, &input, &[]);
+    assert!(result.success, "{:?}", result.metadata);
+    let probe = &result.metadata["probe"];
+    assert_eq!(probe["isMotionPhoto"], true, "{probe}");
+    assert_eq!(probe["format"], "AndroidMotionPhoto", "{probe}");
+    assert_eq!(probe["layout"], "AppendedResources", "{probe}");
+    let start: u64 = probe["videoRange"]["start"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    let end: u64 = probe["videoRange"]["end"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert!(start < end, "{probe}");
+    assert_eq!(end, input.len() as u64, "{probe}");
+    assert_eq!(probe["fileSize"], input.len().to_string(), "{probe}");
+    let read: u64 = probe["bytesRead"].as_str().unwrap().parse().unwrap();
+    assert!(read > 0 && read < input.len() as u64 * 4, "{probe}");
+
+    let still = include_bytes!("data/web/public/demo/cover.jpg");
+    let result = process(r#"{"action":"probe"}"#, still, &[]);
+    assert!(result.success, "{:?}", result.metadata);
+    assert_eq!(result.metadata["probe"]["isMotionPhoto"], false);
+}
+
+type StreamingFile = (String, String, Vec<u8>);
+
+fn read_streaming_envelope(bytes: &[u8]) -> (serde_json::Value, Vec<StreamingFile>) {
+    assert!(bytes.starts_with(b"LLP1"), "envelope magic");
+    let mut position = 4usize;
+    let field = |position: &mut usize| -> Vec<u8> {
+        let length =
+            u32::from_be_bytes(bytes[*position..*position + 4].try_into().unwrap()) as usize;
+        *position += 4;
+        let value = bytes[*position..*position + length].to_vec();
+        *position += length;
+        value
+    };
+    let header = field(&mut position);
+    let header: serde_json::Value = serde_json::from_slice(&header).unwrap();
+    let count = u32::from_be_bytes(bytes[position..position + 4].try_into().unwrap()) as usize;
+    position += 4;
+    let mut files = Vec::new();
+    for _ in 0..count {
+        let mime = String::from_utf8(field(&mut position)).unwrap();
+        let name = String::from_utf8(field(&mut position)).unwrap();
+        let _id = i64::from_be_bytes(bytes[position..position + 8].try_into().unwrap());
+        position += 8;
+        let length = u32::from_be_bytes(bytes[position..position + 4].try_into().unwrap()) as usize;
+        position += 4;
+        let data = bytes[position..position + length].to_vec();
+        position += length;
+        files.push((mime, name, data));
+    }
+    assert_eq!(position, bytes.len(), "trailing envelope bytes");
+    (header, files)
+}
+
+#[test]
+fn streaming_reader_demux_and_strip_envelopes_are_bounded() {
+    use liblivephoto::{Input, MotionPhoto, ParseOptions};
+    let input = common::input(123_000, 1);
+    let photo = MotionPhoto::parse(Input::SingleFile(&input), ParseOptions::strict()).unwrap();
+    let movie = photo.motion_video_bytes().unwrap().to_vec();
+
+    let mut demuxed = Vec::new();
+    process_streaming_reader(
+        r#"{"action":"demux"}"#,
+        &mut std::io::Cursor::new(&input),
+        &mut demuxed,
+    )
+    .unwrap();
+    let (header, files) = read_streaming_envelope(&demuxed);
+    assert_eq!(header["success"], true, "{header}");
+    assert_eq!(files.len(), 2, "{files:?}");
+    assert_eq!(files[0].0, "image/jpeg");
+    assert_eq!(files[1].0, "video/mp4");
+    assert_eq!(files[1].2, movie);
+    assert!(files[0].2.starts_with(&[0xff, 0xd8]));
+    let reparsed = MotionPhoto::parse(Input::SingleFile(&files[0].2), ParseOptions::compatible());
+    assert!(reparsed.is_err(), "demuxed still must not parse as motion");
+
+    let mut stripped = Vec::new();
+    process_streaming_reader(
+        r#"{"action":"strip"}"#,
+        &mut std::io::Cursor::new(&input),
+        &mut stripped,
+    )
+    .unwrap();
+    let (header, files) = read_streaming_envelope(&stripped);
+    assert_eq!(header["success"], true, "{header}");
+    assert_eq!(files.len(), 1);
+    assert_eq!(files[0].0, "image/jpeg");
+    assert!(
+        MotionPhoto::parse(Input::SingleFile(&files[0].2), ParseOptions::compatible()).is_err()
+    );
+}
+
+#[test]
+fn streaming_reader_probe_parse_and_extract_envelopes() {
+    let input = common::input(123_000, 1);
+    let mut probed = Vec::new();
+    process_streaming_reader(
+        r#"{"action":"probe"}"#,
+        &mut std::io::Cursor::new(&input),
+        &mut probed,
+    )
+    .unwrap();
+    let (header, files) = read_streaming_envelope(&probed);
+    assert_eq!(header["success"], true);
+    assert!(files.is_empty());
+    assert_eq!(header["metadata"]["probe"]["isMotionPhoto"], true);
+    assert!(header["metadata"]["streamed"].as_bool().unwrap());
+
+    let mut parsed = Vec::new();
+    process_streaming_reader(
+        r#"{"action":"parse"}"#,
+        &mut std::io::Cursor::new(&input),
+        &mut parsed,
+    )
+    .unwrap();
+    let (header, _) = read_streaming_envelope(&parsed);
+    assert_eq!(header["success"], true);
+    assert_eq!(header["metadata"]["videoSummary"]["videoCodec"], "avc1");
+    assert_eq!(header["metadata"]["videoSummary"]["durationMs"], 2000);
+
+    let mut extracted = Vec::new();
+    process_streaming_reader(
+        r#"{"action":"extract","still":false,"video":true,"xmp":true}"#,
+        &mut std::io::Cursor::new(&input),
+        &mut extracted,
+    )
+    .unwrap();
+    let (header, files) = read_streaming_envelope(&extracted);
+    assert_eq!(header["success"], true);
+    assert_eq!(
+        files.len(),
+        2,
+        "{:?}",
+        files.iter().map(|f| (&f.0, &f.1)).collect::<Vec<_>>()
+    );
+    assert_eq!(files[0].0, "video/mp4");
+    assert_eq!(files[1].1, "resource-2.xmp");
+}

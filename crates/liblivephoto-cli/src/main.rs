@@ -6,7 +6,7 @@ use std::{
     io::{self, Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
 };
-const HELP:&str="LibLivePhoto CLI\n\nllp version\nllp parse|check|extract|metadata|extract-metadata|classify-metadata|agtm|xmp INPUT [options]
+const HELP:&str="LibLivePhoto CLI\n\nllp version\nllp parse|check|extract|metadata|extract-metadata|classify-metadata|agtm|xmp|probe INPUT [options]
 llp demux|strip INPUT [options]\nllp build STILL --movie MOVIE --target google-jpeg|google-heif|google-avif|apple|apple-pvt [options]\nllp conformance INPUT --options-json {PROFILE_JSON} [--tracks PRIMARY[,SECONDARY]]\nllp optimize|remove-tracks|track-summary MOVIE [options]\nllp import-tracks DEST --movie SOURCE --tracks IDS [options]\n\nOptions:\n  --out NEW_DIRECTORY   publish files and report without overwriting\n  --movie PATH          paired movie / import source\n  --parts               explicitly associate ordinary still and movie\n  --time VALUE/SCALE    exact integer photo/extraction time\n  --range OFFSET:LENGTH / --movie-range OFFSET:LENGTH\n  --strict              strict source parsing\n  --disable-3p / --enable-provider NAME (repeatable)\n  --target PROFILE / --pair-id ID\n  --sidecars / --allow-drop (explicit unmapped-resource policy)\n  --still / --video / --xmp (extract selected outputs; default all)\n  --resources IDS       extract explicit resource IDs\n  --blocks IDS          extract explicit metadata block indices\n  --tracks IDS          selected movie track IDs\n  --video-input         standalone-video AGTM input\n  --compact             explicitly discard unreferenced movie bytes\n  --dry-run             inspect build plan without generating files\n  --relabel-video-brand mp42\n                        in-place ftyp major brand for Android targets; does not remux\n  --options-json JSON   structured protocol options (flags override)\n\napple-pvt writes a new directory whose name ends in .pvt. Members are\n{stem}.heic or {stem}.jpg, {stem}.mov, and metadata.plist. An existing Apple\npair is copied unchanged. A Motion Photo or --parts input needs --pair-id; the\nApple writer injects that identifier into the still MakerNote and the movie\ncontent identifier. The package omits report.json; JSON stays on stdout.\nparse and check accept a .pvt directory. The package is not Photos import.\n\nUse - as INPUT for bounded stdin. All source extents refer to the selected\nsnapshot; inputRanges in the report disclose enclosing file ranges. No operation\nuploads data, transcodes pixels, silently removes tracks or overwrites originals.\n";
 fn main() {
     let code = match run() {
@@ -199,6 +199,41 @@ fn run() -> Result<i32, Box<dyn std::error::Error>> {
     }
     let mut loaded_package = None;
     let mut packaged_movie = None;
+    if action == "probe" {
+        let path = input.as_deref().ok_or("input required for probe")?;
+        if path == "-" {
+            return Err("probe streams local files; stdin probe is not supported".into());
+        }
+        if is_pvt_input(path)? {
+            return Err("probe accepts one single-file input".into());
+        }
+        if movie.is_some() || source_range.is_some() || movie_range.is_some() {
+            return Err("probe accepts one whole single-file input".into());
+        }
+        let result =
+            liblivephoto_interface::process_probe_path(&request.to_string(), Path::new(path))?;
+        let report = json!({"success": result.success, "metadata": result.metadata, "files": [], "inputRanges": [{"offset":"0","length": fs::metadata(path)?.len().to_string()}]});
+        println!("{}", serde_json::to_string_pretty(&report)?);
+        return Ok(if result.success { 0 } else { 1 });
+    }
+    if let Some(path) = input.as_deref() {
+        if path != "-"
+            && !is_pvt_input(path)?
+            && movie.is_none()
+            && source_range.is_none()
+            && movie_range.is_none()
+        {
+            let size = fs::metadata(path)?.len();
+            if size > STREAMING_FILE_THRESHOLD
+                && matches!(
+                    action.as_str(),
+                    "parse" | "check" | "extract" | "demux" | "strip"
+                )
+            {
+                return stream_local(&action, Path::new(path), &request, out.as_deref());
+            }
+        }
+    }
     let primary = if action == "version" {
         Vec::new()
     } else {
@@ -263,6 +298,304 @@ fn run() -> Result<i32, Box<dyn std::error::Error>> {
     println!("{}", serde_json::to_string_pretty(&report)?);
     Ok(if failed { 1 } else { 0 })
 }
+/// Local files above this size use the bounded streaming path for parse,
+/// check, extract, demux and strip instead of snapshotting the whole file.
+const STREAMING_FILE_THRESHOLD: u64 = 32 * 1024 * 1024;
+const STREAMING_FILE_BUDGET: u64 = 2 * 1024 * 1024 * 1024;
+
+fn streaming_layout(info: &liblivephoto::ProbeResult) -> Value {
+    let video_at_end = info
+        .video_range
+        .is_some_and(|range| range.upper_bound == info.file_size);
+    json!({
+        "streamed": true,
+        "videoAtEndOfFile": video_at_end,
+        "fileBytes": info.file_size.to_string(),
+        "singleFile": true,
+        "videoStart": info.video_range.map(|range| range.lower_bound.to_string()),
+        "videoEnd": info.video_range.map(|range| range.upper_bound.to_string()),
+    })
+}
+
+fn streaming_error(error: &liblivephoto::MotionPhotoReadError) -> Value {
+    json!({"code": match error {
+        liblivephoto::MotionPhotoReadError::Unrecognized => "invalidInput",
+        liblivephoto::MotionPhotoReadError::InputLimit => "inputLimit",
+        _ => "invalidInput",
+    }, "message": error.to_string()})
+}
+
+struct StreamingOutput {
+    name: String,
+    mime: String,
+    bytes: Option<Vec<u8>>,
+    range: Option<liblivephoto::ByteRange>,
+}
+
+impl StreamingOutput {
+    fn bytes(name: impl Into<String>, mime: impl Into<String>, bytes: Vec<u8>) -> Self {
+        Self {
+            name: name.into(),
+            mime: mime.into(),
+            bytes: Some(bytes),
+            range: None,
+        }
+    }
+    fn range(
+        name: impl Into<String>,
+        mime: impl Into<String>,
+        range: liblivephoto::ByteRange,
+    ) -> Self {
+        Self {
+            name: name.into(),
+            mime: mime.into(),
+            bytes: None,
+            range: Some(range),
+        }
+    }
+    fn length(&self) -> u64 {
+        self.bytes
+            .as_ref()
+            .map_or_else(|| self.range.map_or(0, |r| r.length()), |b| b.len() as u64)
+    }
+}
+
+fn stream_local(
+    action: &str,
+    path: &Path,
+    request: &Value,
+    out: Option<&Path>,
+) -> Result<i32, Box<dyn std::error::Error>> {
+    let mut file = File::open(path)?;
+    let strict = request["strict"].as_bool() == Some(true);
+    let options = if strict {
+        liblivephoto::ProbeOptions {
+            max_input_bytes: STREAMING_FILE_BUDGET,
+            ..liblivephoto::ProbeOptions::strict()
+        }
+    } else {
+        liblivephoto::ProbeOptions {
+            max_input_bytes: STREAMING_FILE_BUDGET,
+            ..liblivephoto::ProbeOptions::compatible()
+        }
+    };
+    let info = liblivephoto::probe_reader(&mut file, options)?;
+    let file_size = info.file_size;
+    let mut stream = liblivephoto::MotionPhotoStream::new(
+        &mut file,
+        info.clone(),
+        liblivephoto::StreamingLimits::default(),
+    );
+    let input_ranges = json!([{"offset": "0", "length": file_size.to_string()}]);
+    if !info.is_motion_photo {
+        let report = json!({
+            "success": false,
+            "metadata": {"error": {"code": "invalidInput", "message": "input is not a supported motion asset"}, "probe": info.json()},
+            "files": [],
+            "inputRanges": input_ranges,
+        });
+        println!("{}", serde_json::to_string_pretty(&report)?);
+        return Ok(1);
+    }
+    let mut outputs: Vec<StreamingOutput> = Vec::new();
+    let mut report_success = true;
+    let mut check_metadata = Value::Null;
+    match action {
+        "parse" | "check" => {
+            let summary = stream.embedded_video_summary();
+            let (video_summary, error) = match &summary {
+                Ok(summary) => (summary.json(), Value::Null),
+                Err(error) => (Value::Null, streaming_error(error)),
+            };
+            report_success = action != "check" || summary.is_ok();
+            check_metadata = json!({
+                "streamed": true,
+                "probe": info.json(),
+                "videoSummary": video_summary,
+                "layoutInvariants": streaming_layout(&info),
+                "structuralChecks": if action == "check" { json!(["StreamingProbe", "VideoSummary"]) } else { Value::Null },
+                "valid": if action == "check" { json!(summary.is_ok()) } else { Value::Null },
+                "error": error,
+            });
+        }
+        "strip" => {
+            let mut still = Vec::new();
+            if let Err(error) = stream.strip_to_still_to(&mut still) {
+                let report = json!({"success": false, "metadata": {"error": streaming_error(&error), "probe": info.json()}, "files": [], "inputRanges": input_ranges});
+                println!("{}", serde_json::to_string_pretty(&report)?);
+                return Ok(1);
+            }
+            let mime = info
+                .still_mime
+                .clone()
+                .unwrap_or_else(|| "application/octet-stream".into());
+            outputs.push(StreamingOutput::bytes(
+                format!("still.{}", interface_ext(&mime)),
+                mime,
+                still,
+            ));
+        }
+        "demux" => {
+            let mut still = Vec::new();
+            if let Err(error) = stream.strip_to_still_to(&mut still) {
+                let report = json!({"success": false, "metadata": {"error": streaming_error(&error), "probe": info.json()}, "files": [], "inputRanges": input_ranges});
+                println!("{}", serde_json::to_string_pretty(&report)?);
+                return Ok(1);
+            }
+            let still_mime = info
+                .still_mime
+                .clone()
+                .unwrap_or_else(|| "application/octet-stream".into());
+            let video_mime = info
+                .movie_mime
+                .clone()
+                .unwrap_or_else(|| "video/mp4".into());
+            let video = info.video_range.ok_or("probe result has no movie range")?;
+            outputs.push(StreamingOutput::bytes(
+                format!("still.{}", interface_ext(&still_mime)),
+                still_mime,
+                still,
+            ));
+            outputs.push(StreamingOutput::range(
+                format!("video.{}", interface_ext(&video_mime)),
+                video_mime,
+                video,
+            ));
+        }
+        "extract" => {
+            if request.get("resourceIds").is_some() || request.get("blockIds").is_some() {
+                return Err("streaming extract supports still/video/xmp only".into());
+            }
+            let still_selected = request["still"].as_bool().unwrap_or(true);
+            let video_selected = request["video"].as_bool().unwrap_or(true);
+            let xmp_selected = request["xmp"].as_bool().unwrap_or(true);
+            if still_selected {
+                if let Some(range) = info.still_range {
+                    let mut bytes = Vec::new();
+                    stream.extract_range_to(range, &mut bytes)?;
+                    let mime = info
+                        .still_mime
+                        .clone()
+                        .unwrap_or_else(|| "application/octet-stream".into());
+                    outputs.push(StreamingOutput::bytes(
+                        format!("resource-0.{}", interface_ext(&mime)),
+                        mime,
+                        bytes,
+                    ));
+                }
+            }
+            if video_selected {
+                if let (Some(range), Some(mime)) = (info.video_range, info.movie_mime.clone()) {
+                    outputs.push(StreamingOutput::range(
+                        format!("resource-1.{}", interface_ext(&mime)),
+                        mime,
+                        range,
+                    ));
+                }
+            }
+            if xmp_selected {
+                if let Some(xmp) = info.xmp.clone() {
+                    outputs.push(StreamingOutput::bytes(
+                        "resource-2.xmp",
+                        "application/rdf+xml",
+                        xmp,
+                    ));
+                }
+            }
+        }
+        _ => return Err("unsupported streaming action".into()),
+    }
+    let metadata = if action == "parse" || action == "check" {
+        check_metadata
+    } else {
+        json!({"streamed": true, "probe": info.json(), "presentationTime": info.presentation_time.map(|time| json!({"value": time.value.to_string(), "timescale": time.timescale}))})
+    };
+    let report = json!({
+        "success": report_success,
+        "metadata": metadata,
+        "files": outputs.iter().map(|file| json!({"name": file.name, "mime": file.mime, "bytes": file.length().to_string()})).collect::<Vec<_>>(),
+        "inputRanges": input_ranges,
+    });
+    if !outputs.is_empty() {
+        let dir =
+            out.ok_or("--out NEW_DIRECTORY is required to publish generated/extracted files")?;
+        publish_streaming(dir, &mut stream, &mut outputs, &report)?;
+    }
+    println!("{}", serde_json::to_string_pretty(&report)?);
+    Ok(if report_success { 0 } else { 1 })
+}
+
+fn interface_ext(mime: &str) -> &'static str {
+    match mime {
+        "image/jpeg" => "jpg",
+        "image/heic" => "heic",
+        "image/avif" => "avif",
+        "video/quicktime" => "mov",
+        "video/mp4" => "mp4",
+        _ => "bin",
+    }
+}
+
+fn publish_streaming(
+    dir: &Path,
+    stream: &mut liblivephoto::MotionPhotoStream<&mut File>,
+    outputs: &mut [StreamingOutput],
+    report: &Value,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let mut names = std::collections::BTreeSet::new();
+    names.insert("report.json");
+    for output in outputs.iter() {
+        let mut components = Path::new(&output.name).components();
+        if !matches!(
+            (components.next(), components.next()),
+            (Some(std::path::Component::Normal(_)), None)
+        ) || !names.insert(output.name.as_str())
+        {
+            return Err("unsafe or duplicate generated output name".into());
+        }
+    }
+    fs::create_dir(dir)?;
+    let mut created = Vec::new();
+    let outcome = (|| -> std::io::Result<()> {
+        for output in outputs.iter_mut() {
+            let target = dir.join(&output.name);
+            let mut file = OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&target)?;
+            created.push(target);
+            match output.bytes.take() {
+                Some(bytes) => file.write_all(&bytes)?,
+                None => {
+                    let range = output
+                        .range
+                        .ok_or_else(|| io::Error::other("streaming output has no data"))?;
+                    stream
+                        .extract_range_to(range, &mut file)
+                        .map_err(|error| io::Error::other(error.to_string()))?;
+                }
+            }
+            file.sync_all()?;
+        }
+        Ok(())
+    })();
+    if let Err(error) = outcome {
+        for path in created.iter().rev() {
+            let _ = fs::remove_file(path);
+        }
+        let _ = fs::remove_dir(dir);
+        return Err(format!("output write failed; new outputs rolled back: {error}").into());
+    }
+    let report_path = dir.join("report.json");
+    let mut report_file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&report_path)?;
+    report_file.write_all(&serde_json::to_vec_pretty(report)?)?;
+    report_file.sync_all()?;
+    Ok(())
+}
+
 fn pvt_stem(path: &Path) -> Result<String, Box<dyn std::error::Error>> {
     if !path
         .extension()

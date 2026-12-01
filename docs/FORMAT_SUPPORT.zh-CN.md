@@ -50,3 +50,5 @@ Apple 读取 `mebx` 的 still-image-time 标记，并用支持的单位速率媒
 仓库提供合成测试样本及外部原件的哈希。特定版本的 Google 相册扫描规则见[兼容性](COMPATIBILITY.zh-CN.md#android-输出与-google-相册扫描)。
 
 标准 Android 写入器使用 `GCamera:` 前缀，纯静图使用 `GCamera:MotionPhoto="0"`；读取按命名空间 URI 解析，兼容其他前缀。
+
+有界流式探测与导出支持相应 JPEG、HEIF/AVIF 和厂商布局；`parse_movie_info_reader` 读取视频容器结构而不加载 `mdat`。文件大小预算独立于 XMP、`moov`、`meta` 等元数据预算，静图改写仍可能需要有界缓冲。

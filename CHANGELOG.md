@@ -26,6 +26,9 @@
 - Add `LayoutInvariantReport`, `layoutInvariants` in `llp check`, and container-only `EmbeddedVideoSummary`.
 - Add `MotionPhoto::demux`, `MotionPhoto::strip_to_still`, `llp demux` and `llp strip` without re-encoding the still.
 
+- Add bounded `probe_reader` / `probe_path` and `llp probe`, reporting file ranges and bytes read; add `MotionPhotoStream` exports and `parse_movie_info_reader`.
+- Support single-file streaming CLI operations above 32 MiB and Android descriptor streaming (2 GiB input budget), retaining legacy snapshot interfaces and independent metadata budgets.
+
 ## 0.1.0 — 2026-11-06
 
 First ordinary release of the Rust core and `llp` CLI.
