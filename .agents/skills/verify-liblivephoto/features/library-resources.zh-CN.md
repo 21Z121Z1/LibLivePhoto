@@ -10,7 +10,7 @@
 
 调用 `MotionPhoto::parse`、`MotionPhoto::open` 或 `MotionPhoto::open_file`，再对属于该资产的资源调用 `extract`。
 
-## 通过 verify_extraction.py 验证
+## 通过 verify-extraction 验证
 
 Drive 阶段通过 Cargo 运行 `core_contract`、`video_metadata`、`agtm_complete` 和 bridge 库测试，检查读取器与当前合计预算回归。接口测试 `selected_heif_item_uses_ordered_extent_bytes_and_exact_length` 还会选择一个 HEIF 项目，其两个区间的顺序与源中的位置顺序不同，预期输出是明确指定的七个源字节。
 

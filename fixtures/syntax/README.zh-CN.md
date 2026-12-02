@@ -18,7 +18,7 @@ python3 scripts/create_syntax_fixtures.py --out NEW_DIRECTORY
 - 紧凑索引输入的单个 `mdat` 中含 103 字节未被引用的数据。压实移除这些字节，保留全部 17 个包。
 - AGTM 样本取自仓库的绑定用例，使用紧凑大小表和重定位后的块偏移，保留原始 AGTM 字节。
 
-`scripts/test_syntax_contracts.py` 运行 CLI，并用 ffprobe 检查 8 个输出影片，包括导入、删除和旧式 `stsz` 的结果。独立比对覆盖 198 个包及其 SHA-256、精确 DTS、PTS、时长和 `mdat` 内索引位置。
+`cargo run --locked --manifest-path tools/xtask/Cargo.toml -- test-syntax-contracts` 运行 CLI，并用 ffprobe 检查 8 个输出影片，包括导入、删除和旧式 `stsz` 的结果。独立比对覆盖 198 个包及其 SHA-256、精确 DTS、PTS、时长和 `mdat` 内索引位置。
 
 重建验收输入和预期输出时另选一个新目录。CI 使用已提交的输入。
 

@@ -20,7 +20,7 @@
 ## 重跑响应检查
 
 ```sh
-python3 scripts/verify_extraction.py run --evidence evidence/local/verify-extraction
+cargo run --locked --manifest-path tools/xtask/Cargo.toml -- verify-extraction run --evidence evidence/local/verify-extraction
 ```
 
 重放在临时克隆中调用 `process` 和核心提取器，降低响应上限，统计已完成复制的资源字节数。上限设为 8,192 字节时，基线 `b1c556314b0939a6370f68fcd8be63089f7b3883` 复制了 46,768 字节后返回成功。修复后，超限请求在计数仍为 0 时返回错误，覆盖有效载荷本身超限和计入封包开销后超限两种情况。

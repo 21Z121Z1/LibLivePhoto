@@ -37,10 +37,10 @@ cargo fmt --all --check
 cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 python3 scripts/check_markdown_links.py
 python3 scripts/check_translations.py
-python3 scripts/verify_crates.py
+cargo run --locked --manifest-path tools/xtask/Cargo.toml -- verify-crates
 ```
 
-`verify_crates.py` 模拟发布工作区，解包六个 crate，再运行测试与示例、doctest、rustdoc、独立 Rust 转换程序和 CLI 安装。依赖覆盖指向解包后的源码。注册表发布后再单独验证纯注册表安装。检查尚未提交的改动时可用 `--allow-dirty`。
+`verify-crates` 模拟发布工作区，解包六个 crate，再运行测试与示例、doctest、rustdoc、独立 Rust 转换程序和 CLI 安装。依赖覆盖指向解包后的源码。注册表发布后再单独验证纯注册表安装。检查尚未提交的改动时可用 `--allow-dirty`。
 
 打包检查逐字节比较 `tests/data` 中的合成样本与仓库样本。原始样本测试由使用者显式提供输入。包内说明提供双语版本，代理操作说明和第三方许可保留原文。
 
