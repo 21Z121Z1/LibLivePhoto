@@ -215,33 +215,35 @@ mod tests {
     use super::*;
     #[test]
     fn frame_manifest_budget_is_shared_across_video_tracks() {
-        let movie = test_data::many_frame_movie(60_000, 2);
-        let result = inspect(
-            Input::Parts {
-                still: &[255, 216, 255, 217],
-                movie: &movie,
-                presentation: None,
-            },
-            |_| ControlFlow::Continue(()),
-        )
-        .unwrap();
-        assert_eq!(result.movie, movie);
-        let manifest: Value = serde_json::from_str(&result.manifest()).unwrap();
-        assert_eq!(
-            manifest["tracks"][0]["frameTiming"]["frames"]
-                .as_array()
-                .unwrap()
-                .len(),
-            60_000
-        );
-        assert_eq!(
-            manifest["tracks"][1]["frameTiming"]["status"],
-            "unavailable"
-        );
-        assert!(manifest["tracks"][1]["frameTiming"]["reason"]
-            .as_str()
-            .unwrap()
-            .contains("limit"));
+        for frames_per_track in [49_999, 50_000, 50_001, 60_000] {
+            let movie = test_data::many_frame_movie(frames_per_track, 2);
+            let result = inspect(
+                Input::Parts {
+                    still: &[255, 216, 255, 217],
+                    movie: &movie,
+                    presentation: None,
+                },
+                |_| ControlFlow::Continue(()),
+            )
+            .unwrap();
+            assert_eq!(result.movie, movie);
+            let manifest: Value = serde_json::from_str(&result.manifest()).unwrap();
+            let first = &manifest["tracks"][0]["frameTiming"];
+            let second = &manifest["tracks"][1]["frameTiming"];
+            assert_eq!(
+                first["frames"].as_array().unwrap().len(),
+                frames_per_track as usize
+            );
+            if frames_per_track <= 50_000 {
+                assert_eq!(
+                    second["frames"].as_array().unwrap().len(),
+                    frames_per_track as usize
+                );
+            } else {
+                assert_eq!(second["status"], "unavailable");
+                assert!(second["reason"].as_str().unwrap().contains("limit"));
+            }
+        }
     }
     #[test]
     fn cancellation_precedes_parsing_and_reports_real_phase() {

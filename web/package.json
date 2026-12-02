@@ -6,7 +6,7 @@
   "scripts": {
     "build": "node ../scripts/build-web.mjs",
     "dev": "node server.mjs",
-    "test": "node --test tests/timing.test.mjs",
+    "test": "node --test tests/timing.test.mjs tests/server.test.mjs",
     "test:browser": "playwright test"
   },
   "devDependencies": { "@playwright/test": "1.56.1" }

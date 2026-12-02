@@ -728,20 +728,23 @@ mod publication_tests {
         }
     }
     #[test]
-    fn failed_second_write_removes_earlier_output_and_the_partial_file() {
-        let dir = path();
-        let mut calls = 0;
-        let error = publish_with(&dir, &result(), &json!({}), true, |file, bytes| {
-            calls += 1;
-            if calls == 2 {
-                file.write_all(&bytes[..3])?;
-                return Err(io::Error::other("injected storage failure"));
-            }
-            file.write_all(bytes)
-        })
-        .unwrap_err();
-        assert!(error.to_string().contains("rolled back"));
-        assert!(!dir.exists());
+    fn any_failed_write_removes_earlier_output_and_the_partial_file() {
+        for failed_write in 1..=3 {
+            let dir = path();
+            let mut calls = 0;
+            let error = publish_with(&dir, &result(), &json!({}), true, |file, bytes| {
+                calls += 1;
+                if calls == failed_write {
+                    file.write_all(&bytes[..bytes.len().min(3)])?;
+                    return Err(io::Error::other("injected storage failure"));
+                }
+                file.write_all(bytes)
+            })
+            .unwrap_err();
+            assert!(error.to_string().contains("rolled back"));
+            assert_eq!(calls, failed_write);
+            assert!(!dir.exists());
+        }
     }
     #[test]
     fn rollback_preserves_unrelated_files_and_reports_cleanup_failure() {

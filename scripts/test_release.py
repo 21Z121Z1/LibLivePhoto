@@ -2,7 +2,10 @@
 """Reject stale/dirty sources, later CI failures and corrupted release assets."""
 import hashlib
 import json
+import os
 from pathlib import Path
+import re
+import shlex
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -16,6 +19,68 @@ SHA = 'a' * 40
 
 
 class ReleaseChecks(unittest.TestCase):
+    def test_verification_jobs_check_out_and_verify_the_requested_sha(self):
+        root = Path(__file__).resolve().parents[1]
+        workflow = (root / '.github/workflows/verify.yml').read_text()
+        revision = '${{ github.event.pull_request.head.sha || github.sha }}'
+        steps = re.split(r'^      - ', workflow, flags=re.M)[1:]
+        checkouts = [step for step in steps if step.startswith('uses: actions/checkout@')]
+        gates = [step for step in steps if step.startswith('name: Verify exact checked-out head\n')]
+        self.assertTrue(checkouts)
+        self.assertTrue(gates)
+        for checkout in checkouts:
+            self.assertIn(f'          ref: {revision}\n', checkout)
+        with tempfile.TemporaryDirectory() as directory:
+            def git(*args):
+                return subprocess.run(['git', *args], cwd=directory, check=True,
+                                      text=True, capture_output=True).stdout.strip()
+            git('init', '--quiet')
+            commits = []
+            for title in ['previous head', 'requested head']:
+                git('-c', 'user.name=Verification', '-c', 'user.email=verification@example.invalid',
+                    '-c', 'commit.gpgsign=false', 'commit', '--quiet', '--allow-empty', '-m', title)
+                commits.append(git('rev-parse', 'HEAD'))
+            for gate in gates:
+                self.assertIn(f'          EXPECTED_HEAD: {revision}\n', gate)
+                command = re.search(r'^        run: (.+)$', gate, re.M).group(1)
+                for expected, correct in [(commits[0], False), (commits[1], True)]:
+                    with self.subTest(expected=expected, correct=correct):
+                        run = subprocess.run(['bash', '-c', command], cwd=directory, timeout=10,
+                                             env={**os.environ, 'EXPECTED_HEAD': expected})
+                        self.assertEqual(run.returncode == 0, correct)
+
+    def test_packet_reader_install_has_bounded_network_and_lock_waits(self):
+        root = Path(__file__).resolve().parents[1]
+        workflow = (root / '.github/workflows/verify.yml').read_text()
+        steps = re.split(r'^      - ', workflow, flags=re.M)[1:]
+        step = next(step for step in steps if step.startswith('name: Inspect independent packet reader\n'))
+        job_limit = re.search(r'^        timeout-minutes: (\d+)$', step, re.M)
+        self.assertIsNotNone(job_limit)
+        self.assertIn(int(job_limit.group(1)), range(1, 6))
+        options = re.search(r'apt_options=\(([^\n]*)\)', step)
+        self.assertIsNotNone(options)
+        options = dict(token.split('=', 1) for token in shlex.split(options.group(1)) if '=' in token)
+        for key, maximum in [('Acquire::Retries', 2), ('Acquire::http::Timeout', 30),
+                             ('Acquire::https::Timeout', 30), ('DPkg::Lock::Timeout', 60)]:
+            with self.subTest(key=key):
+                self.assertIn(int(options[key]), range(1, maximum + 1))
+        for subcommand in ['update', 'install']:
+            with self.subTest(subcommand=subcommand):
+                self.assertIn(f'sudo apt-get "${{apt_options[@]}}" {subcommand}', step)
+
+    def test_c_consumer_uses_its_platform_file_api_for_input_and_output(self):
+        root = Path(__file__).resolve().parents[1]
+        consumer = (root / 'native/acceptance/consumer.c').read_text()
+        helper = re.search(r'static FILE \*open_file\([^\n]+\) \{\n(.*?)\n\}', consumer, re.S)
+        self.assertIsNotNone(helper)
+        windows, portable = helper.group(1).split('#else', 1)
+        self.assertIn('#ifdef _WIN32', windows)
+        self.assertIn('fopen_s(', windows)
+        self.assertIn('fopen(', portable)
+        for mode in ['rb', 'wb']:
+            with self.subTest(mode=mode):
+                self.assertRegex(consumer, rf'open_file\([^\n]+,"{mode}"\)')
+
     def runs(self):
         return [{'path': '.github/workflows/' + name, 'id': i, 'run_number': 1,
                  'head_sha': SHA, 'head_branch': 'main', 'event': 'push',

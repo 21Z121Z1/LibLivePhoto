@@ -368,6 +368,54 @@ fn exercise(vendor: &str) {
     bytes::print_coverage_summary();
 }
 
+fn exercise_regression(vendor: &str, id: &str) {
+    let document = contract(vendor);
+    let clause = clauses(&document)
+        .map(|(_, clause)| clause)
+        .find(|clause| clause["id"] == id)
+        .unwrap_or_else(|| panic!("Missing regression clause {id}"));
+    let (_, (_, _, check)) = active_oracles(vendor)
+        .into_iter()
+        .find(|(_, (key, _, _))| *key == id)
+        .unwrap_or_else(|| panic!("Missing executable oracle for {id}"));
+    check(clause);
+}
+
+#[test]
+fn oplus_gallery_gate_rejects_legacy_versions_and_nonunit_motion_flags() {
+    exercise_regression("oplus", "OPLUS-REC-001");
+}
+
+#[test]
+fn xiaomi_gallery_gate_bounds_timestamp_to_nonnegative_i32() {
+    exercise_regression("xiaomi", "XIAOMI-REC-001");
+}
+
+#[test]
+fn xiaomi_native_jpeg_requires_motion_one_version_one_and_a_bounded_video() {
+    exercise_regression("xiaomi", "XIAOMI-REC-002");
+}
+
+#[test]
+fn honor_recognition_requires_the_exact_live_footer_prefix_and_width() {
+    exercise_regression("honor", "HONOR-REC-002");
+}
+
+#[test]
+fn zte_reader_requires_the_declared_motion_range_to_match_the_movie() {
+    exercise_regression("zte", "ZTE-READ-001");
+}
+
+#[test]
+fn zte_writer_keeps_one_movie_with_exact_end_and_timeline() {
+    exercise_regression("zte", "ZTE-SAVE-001");
+}
+
+#[test]
+fn apple_remux_releases_only_tracks_that_match_the_marker_predicate() {
+    exercise_regression("apple", "APPLE-EDIT-001");
+}
+
 #[test]
 fn oplus_contract() {
     exercise("oplus");
