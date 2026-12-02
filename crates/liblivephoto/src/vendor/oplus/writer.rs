@@ -468,6 +468,7 @@ pub fn write_oplus_jpeg(
         still = crate::jpeg_write::ensure_mpf_segment(&still)?;
     }
 
+    crate::hdr::verify_jpeg_hdr_preserved(raw_still, &still)?;
     if crate::jpeg_write::encoded_payload(raw_still)? != crate::jpeg_write::encoded_payload(&still)?
     {
         return Err(Error::InvalidStill);

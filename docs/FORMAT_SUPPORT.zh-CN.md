@@ -56,3 +56,5 @@ Apple 读取 `mebx` 的 still-image-time 标记，并用支持的单位速率媒
 `TargetProfile` 新增 `OplusJpeg`、`VivoJpeg`、`VivoPair`、`XiaomiJpeg`，默认构建可用。`experimental-vendors` 保留兼容，旧实验模块仍为别名。OPlus 写出拒绝超过 65502 字节的 APP1 XMP；JPEG 静图清理会清除 OLive 位（`0x800000`），保留其他标志位。
 
 小米 JPEG 的已知时间必须精确表示为非负 i32 微秒；未知时间合成为 0，并在报告中标明生成而非精确保留。OPlus 与 vivo 单文件使用各自的 XMP 时间契约，不施加小米 i32 限制。vivo 双文件使用默认帧索引映射，时间量化或未知时间合成均在报告中标明。独立辅助资源按 `Reject`、`PreserveSidecars` 或 `DropExplicitly` 处理。
+
+只读 HDR 与 Gain Map 探测（`HdrGainMapSummary`，在 `llp parse`、`llp check`、`llp probe`、`llp demux`、`llp strip` 中以 `hdrSummary` 输出）支持解析 JPEG APP2 `MPF\0` 多图条目与完整性校验、XMP `hdrgm:*` / `HDRGainMap:*` / `OpCamera:hdrVersion` 字段、JPEG APP2 ISO 21496-1（`urn:iso:std:iso:ts:21496:-1` / `urn:iso:std:iso:21496:-1`）载荷，以及 HEIF `tmap` 派生项和 GainMap `auxC` 项（`urn:com:apple:photo:2020:aux:hdrgainmap`、`urn:com:red:photo:2020:aux:hdrgainmap`）。构建、拆包与剥离路径逐字节无损透传上述载荷，不做像素渲染或色调映射。

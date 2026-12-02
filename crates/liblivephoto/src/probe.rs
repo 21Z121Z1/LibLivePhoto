@@ -96,6 +96,8 @@ pub struct ProbeResult {
     /// The bounded XMP packet when one was read. It never exceeds
     /// ProbeOptions::max_metadata_bytes.
     pub xmp: Option<Vec<u8>>,
+    /// Bounded read-only HDR / Gain Map / ISO 21496-1 / HEIF `tmap` summary.
+    pub hdr_summary: Option<crate::HdrGainMapSummary>,
     pub file_size: u64,
     pub bytes_read: u64,
 }
@@ -121,6 +123,7 @@ impl ProbeResult {
                 "value": time.value.to_string(),
                 "timescale": time.timescale,
             })),
+            "hdrSummary": self.hdr_summary.as_ref().map(|hdr| hdr.json()),
             "fileSize": self.file_size.to_string(),
             "bytesRead": self.bytes_read.to_string(),
         })
@@ -184,6 +187,7 @@ fn blank_result() -> ProbeResult {
         video_range: None,
         presentation_time: None,
         xmp: None,
+        hdr_summary: None,
         file_size: 0,
         bytes_read: 0,
     }
@@ -293,7 +297,12 @@ fn probe_inner<R: Read + Seek>(
     }
     let head = budget.read_at(0, 12)?;
     if head.starts_with(&[0xFF, 0xD8]) {
-        probe_jpeg(budget, options)
+        let mut result = probe_jpeg(budget, options)?;
+        let limit = result
+            .still_range
+            .map_or(file_size, |range| range.upper_bound);
+        result.hdr_summary = inspect_jpeg_probe(budget, limit, result.hdr_summary)?;
+        Ok(result)
     } else if head.get(4..8) == Some(b"ftyp") {
         probe_bmff(budget, options)
     } else {
@@ -570,6 +579,7 @@ fn finish(info: MotionInfo, movie_mime: &'static str, xmp: Option<Vec<u8>>) -> P
         video_range: Some(info.video_range),
         presentation_time: info.presentation,
         xmp,
+        hdr_summary: None,
         file_size: 0,
         bytes_read: 0,
     }
@@ -606,6 +616,7 @@ fn still_mime_from_ftyp(ftyp_payload: &[u8]) -> Option<&'static str> {
 
 struct JpegHead {
     xmp: Option<Vec<u8>>,
+    iso_21496_1_urn: Option<String>,
     eoi_end: Option<u64>,
     #[allow(dead_code)]
     sos_end: u64,
@@ -664,6 +675,7 @@ fn scan_jpeg_head<R: Read + Seek>(
     }
     let mut pos = 2u64;
     let mut xmp = None;
+    let mut iso_21496_1_urn = None;
     let mut multiple_xmp = false;
     let mut scan_ok = true;
     let mut eoi_end = None;
@@ -743,6 +755,11 @@ fn scan_jpeg_head<R: Read + Seek>(
                     xmp = Some(packet);
                 }
             }
+        } else if marker == 0xE2 && length > 2 && iso_21496_1_urn.is_none() {
+            let payload_length = length - 2;
+            let peek = payload_length.min(40);
+            let prefix = budget.read_at(payload_start, peek)?;
+            iso_21496_1_urn = crate::hdr::jpeg_app2_iso_21496_1_urn(&prefix);
         }
         pos = segment_end;
         if marker == 0xDA {
@@ -756,6 +773,7 @@ fn scan_jpeg_head<R: Read + Seek>(
     }
     Ok(JpegHead {
         xmp,
+        iso_21496_1_urn,
         eoi_end,
         sos_end,
     })
@@ -865,10 +883,25 @@ fn probe_jpeg<R: Read + Seek>(
         Err(_) if sef.is_some() && mode != ParseMode::Strict => {
             finish_sef(budget, sef.as_ref().expect("checked SEF"), head.xmp.clone())?
         }
-        Ok(None) => return Ok(blank_result()),
+        Ok(None) => {
+            let mut blank = blank_result();
+            blank.hdr_summary = crate::hdr::inspect_probe_hdr_summary(
+                "image/jpeg",
+                head.xmp.as_deref(),
+                None,
+                head.iso_21496_1_urn.clone(),
+            );
+            return Ok(blank);
+        }
         Err(error) => return Err(error),
     };
     apply_sef(&mut result, sef.as_ref())?;
+    result.hdr_summary = crate::hdr::inspect_probe_hdr_summary(
+        "image/jpeg",
+        result.xmp.as_deref(),
+        None,
+        head.iso_21496_1_urn,
+    );
     Ok(result)
 }
 
@@ -880,6 +913,204 @@ fn apply_sef(result: &mut ProbeResult, sef: Option<&SefInfo>) -> Result<(), Moti
         result.dialect = Some(VendorDialect::SamsungSef);
     }
     Ok(())
+}
+
+#[derive(Default)]
+struct HdrJpegHeader {
+    xmp: Option<Vec<u8>>,
+    mpf: Option<(ByteRange, u64, Vec<u8>)>,
+    iso: Option<crate::Iso21496Info>,
+}
+
+fn hdr_read<R: Read + Seek>(
+    budget: &mut BudgetReader<'_, R>,
+    remaining: &mut usize,
+    offset: u64,
+    length: usize,
+) -> Result<Option<Vec<u8>>, MotionPhotoReadError> {
+    if length > *remaining {
+        return Ok(None);
+    }
+    *remaining -= length;
+    budget.read_at(offset, length).map(Some)
+}
+
+/// Walk only marker headers and selected metadata; never read image entropy.
+fn scan_hdr_jpeg_header<R: Read + Seek>(
+    budget: &mut BudgetReader<'_, R>,
+    remaining: &mut usize,
+    start: u64,
+    end: u64,
+    primary: bool,
+) -> Result<Option<HdrJpegHeader>, MotionPhotoReadError> {
+    let mut header = HdrJpegHeader::default();
+    if end.saturating_sub(start) < 2
+        || hdr_read(budget, remaining, start, 2)?.as_deref() != Some(&[0xff, 0xd8])
+    {
+        return Ok(None);
+    }
+    let mut pos = start + 2;
+    for _ in 0..MAX_JPEG_SEGMENTS {
+        if pos + 2 > end {
+            break;
+        }
+        let marker_start = pos;
+        let Some(pair) = hdr_read(budget, remaining, pos, 2)? else {
+            break;
+        };
+        if pair[0] != 0xff {
+            break;
+        }
+        let mut marker = pair[1];
+        pos += 2;
+        while marker == 0xff && pos < end {
+            let Some(byte) = hdr_read(budget, remaining, pos, 1)? else {
+                return Ok(Some(header));
+            };
+            marker = byte[0];
+            pos += 1;
+        }
+        if matches!(marker, 0xd8..=0xda) {
+            break;
+        }
+        if matches!(marker, 0x01 | 0xd0..=0xd7) {
+            continue;
+        }
+        if pos + 2 > end {
+            break;
+        }
+        let Some(bytes) = hdr_read(budget, remaining, pos, 2)? else {
+            break;
+        };
+        let len = usize::from(u16::from_be_bytes([bytes[0], bytes[1]]));
+        let segment_end = pos.checked_add(len as u64).ok_or_else(invalid_range)?;
+        if len < 2 || segment_end > end {
+            break;
+        }
+        let payload_start = pos + 2;
+        let payload_len = len - 2;
+        if matches!(marker, 0xe1 | 0xe2) && payload_len > 0 {
+            let Some(prefix) = hdr_read(budget, remaining, payload_start, payload_len.min(40))?
+            else {
+                break;
+            };
+            if marker == 0xe1 && prefix.starts_with(JPEG_XMP_PREFIX) && header.xmp.is_none() {
+                header.xmp = hdr_read(
+                    budget,
+                    remaining,
+                    payload_start + JPEG_XMP_PREFIX.len() as u64,
+                    payload_len - JPEG_XMP_PREFIX.len(),
+                )?;
+            } else if primary
+                && marker == 0xe2
+                && prefix.starts_with(b"MPF\0")
+                && header.mpf.is_none()
+            {
+                if let Some(tiff) = hdr_read(budget, remaining, payload_start + 4, payload_len - 4)?
+                {
+                    header.mpf = Some((
+                        checked_range(marker_start, segment_end)?,
+                        payload_start + 4,
+                        tiff,
+                    ));
+                }
+            } else if marker == 0xe2 {
+                if let Some((urn, prefix_len)) = crate::hdr::match_iso_21496_1_prefix(&prefix) {
+                    let body = &prefix[prefix_len..];
+                    let iso = header.iso.get_or_insert_with(|| crate::Iso21496Info {
+                        urn: urn.to_owned(),
+                        in_primary: primary,
+                        in_secondary_image: !primary,
+                        minimum_version: None,
+                        writer_version: None,
+                        payload_ranges: Vec::new(),
+                    });
+                    if body.len() >= 4 && iso.minimum_version.is_none() {
+                        iso.minimum_version = Some(u16::from_be_bytes([body[0], body[1]]));
+                        iso.writer_version = Some(u16::from_be_bytes([body[2], body[3]]));
+                    }
+                    if payload_len > prefix_len {
+                        iso.payload_ranges
+                            .push(checked_range(payload_start, segment_end)?);
+                    }
+                }
+            }
+        }
+        pos = segment_end;
+    }
+    Ok(Some(header))
+}
+
+fn inspect_jpeg_probe<R: Read + Seek>(
+    budget: &mut BudgetReader<'_, R>,
+    limit: u64,
+    existing: Option<crate::HdrGainMapSummary>,
+) -> Result<Option<crate::HdrGainMapSummary>, MotionPhotoReadError> {
+    let mut remaining = budget.max_metadata_bytes;
+    let Some(head) = scan_hdr_jpeg_header(budget, &mut remaining, 0, limit, true)? else {
+        return Ok(existing);
+    };
+    let mut summary = existing.unwrap_or_else(|| crate::HdrGainMapSummary {
+        container_mime: "image/jpeg".into(),
+        has_gain_map: false,
+        xmp: None,
+        jpeg_mpf: None,
+        iso_21496_1: None,
+        heif_gain_map: None,
+    });
+    if summary.xmp.is_none() {
+        summary.xmp = head.xmp.as_deref().and_then(crate::hdr::parse_hdr_xmp);
+    }
+    if head.iso.is_some() {
+        summary.iso_21496_1 = head.iso;
+    }
+    if let Some((range, base, tiff)) = head.mpf {
+        let length = summary
+            .xmp
+            .as_ref()
+            .and_then(|x| x.directory_gainmap_length);
+        if let Some(mut mpf) = crate::hdr::parse_mpf_index(&tiff, range, base, limit, None, length)
+        {
+            for entry in &mut mpf.entries {
+                if let Some(range) = entry.absolute_range.filter(|_| entry.in_bounds) {
+                    if entry.index == 0 {
+                        entry.starts_with_soi = true;
+                        continue;
+                    }
+                    if let Some(secondary) = scan_hdr_jpeg_header(
+                        budget,
+                        &mut remaining,
+                        range.lower_bound,
+                        range.upper_bound,
+                        false,
+                    )? {
+                        entry.starts_with_soi = true;
+                        if let Some(xmp) =
+                            secondary.xmp.as_deref().and_then(crate::hdr::parse_hdr_xmp)
+                        {
+                            crate::hdr::merge_hdr_xmp(&mut summary.xmp, xmp);
+                        }
+                        if let Some(secondary_iso) = secondary.iso {
+                            if let Some(iso) = &mut summary.iso_21496_1 {
+                                iso.in_secondary_image = true;
+                                iso.payload_ranges.extend(secondary_iso.payload_ranges);
+                            } else {
+                                summary.iso_21496_1 = Some(secondary_iso);
+                            }
+                        }
+                    }
+                }
+            }
+            mpf.integrity.secondary_images_start_with_soi =
+                mpf.entries.iter().skip(1).all(|e| e.starts_with_soi);
+            // A streaming header walk cannot verify exact EOI/entropy or the
+            // positional directory match, so leave the latter unverified.
+            mpf.integrity.gainmap_directory_length_matches = None;
+            summary.jpeg_mpf = Some(mpf);
+        }
+    }
+    summary.has_gain_map |= summary.xmp.is_some() || summary.iso_21496_1.is_some();
+    Ok((summary.has_gain_map || summary.jpeg_mpf.is_some()).then_some(summary))
 }
 
 struct AndroidInfo {
@@ -1175,7 +1406,7 @@ fn probe_bmff<R: Read + Seek>(
         info.still_mime = still_mime;
     }
 
-    let xmp_result = primary_xmp(budget, &top);
+    let (xmp_result, meta_snapshot) = primary_xmp_with_meta(budget, &top);
     if matches!(xmp_result, Err(MotionPhotoReadError::InputLimit)) {
         return Err(input_limit());
     }
@@ -1200,6 +1431,9 @@ fn probe_bmff<R: Read + Seek>(
             other => other,
         }
     };
+    let meta_ref = meta_snapshot
+        .as_ref()
+        .map(|(start, bytes)| (*start, bytes.as_slice()));
 
     let mut result = match parsed {
         Ok(Some(info)) => finish_android(
@@ -1217,20 +1451,37 @@ fn probe_bmff<R: Read + Seek>(
         Err(_) if sef.is_some() && mode != ParseMode::Strict => {
             finish_sef(budget, sef.as_ref().expect("checked SEF"), xmp_packet)?
         }
-        Ok(None) => return Ok(blank_result()),
+        Ok(None) => {
+            let mut blank = blank_result();
+            blank.hdr_summary = crate::hdr::inspect_probe_hdr_summary(
+                still_mime,
+                xmp_packet.as_deref(),
+                meta_ref,
+                None,
+            );
+            return Ok(blank);
+        }
         Err(error) if is_negative_recognition_error(&error) => return Ok(blank_result()),
         Err(error) => return Err(error),
     };
     apply_sef(&mut result, sef.as_ref())?;
+    result.hdr_summary =
+        crate::hdr::inspect_probe_hdr_summary(still_mime, result.xmp.as_deref(), meta_ref, None);
     Ok(result)
 }
 
+type MetaXmpPair = (
+    Result<Option<Vec<u8>>, MotionPhotoReadError>,
+    Option<(u64, Vec<u8>)>,
+);
+
 /// Read the primary XMP item of the single top-level meta box, exactly like
-/// heif_io::read_xmp. The meta box bytes are already bounded.
-fn primary_xmp<R: Read + Seek>(
+/// heif_io::read_xmp. Returns the bounded meta bytes alongside the XMP so
+/// HDR/tmap/auxC probing requires zero additional I/O.
+fn primary_xmp_with_meta<R: Read + Seek>(
     budget: &mut BudgetReader<'_, R>,
     top: &BmffTop,
-) -> Result<Option<Vec<u8>>, MotionPhotoReadError> {
+) -> MetaXmpPair {
     let metas: Vec<_> = top
         .boxes
         .iter()
@@ -1238,13 +1489,16 @@ fn primary_xmp<R: Read + Seek>(
         .copied()
         .collect();
     if metas.len() != 1 {
-        return Err(parse_error(MotionPhotoError::MalformedXmp));
+        return (Err(parse_error(MotionPhotoError::MalformedXmp)), None);
     }
     let meta = metas[0];
     if meta.size > budget.max_metadata_bytes as u64 {
-        return Err(input_limit());
+        return (Err(input_limit()), None);
     }
-    let meta_bytes = budget.read_at(meta.start, meta.size as usize)?;
+    let meta_bytes = match budget.read_at(meta.start, meta.size as usize) {
+        Ok(bytes) => bytes,
+        Err(error) => return (Err(error), None),
+    };
     let header = BoxHeader {
         kind: FourCC::new(*b"meta"),
         box_start: 0,
@@ -1252,9 +1506,12 @@ fn primary_xmp<R: Read + Seek>(
         data_end: meta.size as usize,
         size: meta.size as usize,
     };
-    let parsed = parse_meta_box(&meta_bytes, &header)
-        .map_err(|_| parse_error(MotionPhotoError::MalformedXmp))?;
-    read_meta_xmp(budget, meta.start, &meta_bytes, &parsed)
+    let parsed = match parse_meta_box(&meta_bytes, &header) {
+        Ok(parsed) => parsed,
+        Err(_) => return (Err(parse_error(MotionPhotoError::MalformedXmp)), None),
+    };
+    let xmp = read_meta_xmp(budget, meta.start, &meta_bytes, &parsed);
+    (xmp, Some((meta.start, meta_bytes)))
 }
 
 fn item_is_xmp(meta_bytes: &[u8], item: &ItemInfo) -> bool {

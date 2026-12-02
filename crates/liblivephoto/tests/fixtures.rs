@@ -239,7 +239,13 @@ fn real_corpus_parses_validates_extracts_and_preserves_all_source_bytes() {
             let output = p
                 .plan(TargetProfile::AndroidJpeg, policy)
                 .execute()
-                .unwrap_or_else(|e| panic!("Android JPEG {path}: {e}"));
+                .unwrap_or_else(|e| {
+                    panic!(
+                        "Android JPEG {path}: {e}; HDR summary: {:?}; still bytes: {}",
+                        p.hdr_summary(),
+                        p.still_bytes().unwrap().len()
+                    )
+                });
             let parsed = MotionPhoto::parse(
                 Input::SingleFile(&output.files[0].bytes),
                 ParseOptions::strict(),
