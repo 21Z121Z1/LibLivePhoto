@@ -1,0 +1,1353 @@
+{
+  "schemaVersion": 1,
+  "auditBase": "c95e8a45d28410ff72aff0e7053840c71bd7c64e",
+  "reachableCommitCount": 146,
+  "reviewedChanges": [
+    "Full reachable commit history and merge-tree changes",
+    "Merged pull requests and historical conformance or platform receipts",
+    "Maintained regression suites and checked-in fixture contracts"
+  ],
+  "cases": [
+    {
+      "id": "ci-exact-checkout-sha",
+      "fixCommits": [
+        "5f15d91dbb3e8cc8069c982f48004a29e76665bc"
+      ],
+      "property": "Verification fetches the requested PR or push SHA and fails the gate on any other checkout.",
+      "test": {
+        "source": "scripts/test_release.py",
+        "name": "test_verification_jobs_check_out_and_verify_the_requested_sha"
+      },
+      "negativeReplay": {
+        "kind": "restore-historical-production",
+        "revision": "385f9bc4ead3580b8c71875ff638d74eeb3dce2c",
+        "result": "assertion-failed",
+        "failure": "AssertionError: [] is not true",
+        "logSha256": "76772c7c15ae068016a06909ef767f4929ff835b1c76c4255564a9e8a4851da6",
+        "exitCode": 1
+      }
+    },
+    {
+      "id": "apple-movie-end-presentation",
+      "fixCommits": [
+        "22648aca476206b61469a9284fd560f166100f31"
+      ],
+      "property": "A marker at or past the movie-header duration is reported and cannot be written as an Apple presentation.",
+      "test": {
+        "source": "crates/liblivephoto/tests/conversion.rs",
+        "name": "presentation_at_or_beyond_movie_end_is_rejected_before_writing"
+      },
+      "negativeReplay": {
+        "kind": "isolate-historical-behavior",
+        "revision": "5f15d91dbb3e8cc8069c982f48004a29e76665bc",
+        "result": "assertion-failed",
+        "failure": "test presentation_at_or_beyond_movie_end_is_rejected_before_writing ... FAILED",
+        "logSha256": "f04189a294bdd2e17a92b6e0fd6ea4a67d50984f1c2aa87a0eb6afdbac5d01ed",
+        "exitCode": 101
+      }
+    },
+    {
+      "id": "oplus-lpex-exact-time",
+      "fixCommits": [
+        "22648aca476206b61469a9284fd560f166100f31"
+      ],
+      "property": "Vendor cover time is exact over signed 64-bit input and fractional or overflowing values stay unknown.",
+      "test": {
+        "source": "crates/liblivephoto/src/vendor/oplus/lpex.rs",
+        "name": "lpex::tests::fractional_or_overflowing_vendor_time_is_not_truncated_into_an_exact_timestamp"
+      },
+      "negativeReplay": {
+        "kind": "isolate-historical-behavior",
+        "revision": "5f15d91dbb3e8cc8069c982f48004a29e76665bc",
+        "result": "assertion-failed",
+        "failure": "test lpex::tests::fractional_or_overflowing_vendor_time_is_not_truncated_into_an_exact_timestamp ... FAILED",
+        "logSha256": "f2e6fe007955f50eb05460e87f3a88186cbe2d35826f361719973d6d34b53f93",
+        "exitCode": 101
+      }
+    },
+    {
+      "id": "samsung-sef-primary-alias",
+      "fixCommits": [
+        "037fd5ba1b37c7616d86cf8679a66e5e0a0afbf7"
+      ],
+      "property": "A primary pointer cannot refer into an unknown record even if both share the type number.",
+      "test": {
+        "source": "crates/liblivephoto/tests/samsung.rs",
+        "name": "sef_pointer_cannot_alias_an_unknown_record_with_the_primary_type_number"
+      },
+      "negativeReplay": {
+        "kind": "restore-historical-production",
+        "revision": "22648aca476206b61469a9284fd560f166100f31",
+        "result": "assertion-failed",
+        "failure": "test sef_pointer_cannot_alias_an_unknown_record_with_the_primary_type_number ... FAILED",
+        "logSha256": "faf8893530c4be209002aeb16ae73d0b8c703aebc3404b76e1791e7a62bf7523",
+        "exitCode": 101
+      }
+    },
+    {
+      "id": "quicktime-mime",
+      "fixCommits": [
+        "794ab552596db0f66095600d23cf7937a631b9ec"
+      ],
+      "property": "The declared movie MIME and exact encoded bytes follow the QuickTime container through a conversion.",
+      "test": {
+        "source": "crates/liblivephoto/tests/conversion.rs",
+        "name": "quicktime_movie_keeps_its_mime_and_bytes_through_apple_and_android"
+      },
+      "negativeReplay": {
+        "kind": "restore-historical-production",
+        "revision": "b962d9bc23cc36cdea7411c7d32d7646d0dfc590",
+        "result": "assertion-failed",
+        "failure": "test quicktime_movie_keeps_its_mime_and_bytes_through_apple_and_android ... FAILED",
+        "logSha256": "3bceadd3420074562f09f137fa351bc5592ad7fce4dd8062021b28cdc82f2178",
+        "exitCode": 101
+      }
+    },
+    {
+      "id": "android-invalid-declared-time",
+      "fixCommits": [
+        "b223a462468eb66c9545cbc4a6b9b4c160e7f03a"
+      ],
+      "property": "Bad and contradictory XMP timestamps are errors rather than silently unspecified times.",
+      "test": {
+        "source": "crates/liblivephoto/tests/core_contract.rs",
+        "name": "malformed_and_conflicting_declared_time_cannot_silently_become_unknown"
+      },
+      "negativeReplay": {
+        "kind": "isolate-historical-behavior",
+        "revision": "794ab552596db0f66095600d23cf7937a631b9ec",
+        "result": "assertion-failed",
+        "failure": "test malformed_and_conflicting_declared_time_cannot_silently_become_unknown ... FAILED",
+        "logSha256": "00a9a9eb4ca2f6a434ee06b70228c4a8ad1bdc7e412ec4548f32cc5b0f70cb94",
+        "exitCode": 101
+      }
+    },
+    {
+      "id": "android-declared-mime-mismatch",
+      "fixCommits": [
+        "b223a462468eb66c9545cbc4a6b9b4c160e7f03a"
+      ],
+      "property": "Strict parsing rejects a mismatched movie MIME and compatible parsing diagnoses it while reporting the physical MIME.",
+      "test": {
+        "source": "crates/liblivephoto/tests/core_contract.rs",
+        "name": "inconsistent_declared_video_mime_is_diagnosed_or_rejected_by_mode"
+      },
+      "negativeReplay": {
+        "kind": "isolate-historical-behavior",
+        "revision": "794ab552596db0f66095600d23cf7937a631b9ec",
+        "result": "assertion-failed",
+        "failure": "test inconsistent_declared_video_mime_is_diagnosed_or_rejected_by_mode ... FAILED",
+        "logSha256": "05b3153eb849027d7f6ada3b8fd2b0b22bce0c3767e31f588b91ee75dea117d9",
+        "exitCode": 101
+      }
+    },
+    {
+      "id": "android-element-camera-properties",
+      "fixCommits": [
+        "b223a462468eb66c9545cbc4a6b9b4c160e7f03a"
+      ],
+      "property": "Camera declarations written as XML elements carry the same exact presentation as attributes.",
+      "test": {
+        "source": "crates/liblivephoto/tests/core_contract.rs",
+        "name": "element_camera_properties_are_supported"
+      },
+      "negativeReplay": {
+        "kind": "isolate-historical-behavior",
+        "revision": "794ab552596db0f66095600d23cf7937a631b9ec",
+        "result": "assertion-failed",
+        "failure": "test element_camera_properties_are_supported ... FAILED",
+        "logSha256": "d9798a926fd4d1a366343bca0b4eb949141e0e78f14e33dd21c4ed4fa05f19a8",
+        "exitCode": 101
+      }
+    },
+    {
+      "id": "apple-phlivephoto-framework-imports",
+      "fixCommits": [
+        "447edee0d2867b6e4f0d44be2f99eb9a1d782df4",
+        "2191cd9273d4e730c17620aee651fbed21843c56"
+      ],
+      "property": "The Swift adapter selects UIKit or AppKit for the SDK and imports the shared PhotosUI resource APIs.",
+      "test": {
+        "source": "scripts/test_apple_harness.py",
+        "name": "test_phlivephoto_loader_imports_its_target_image_frameworks"
+      },
+      "negativeReplay": {
+        "kind": "isolate-historical-behavior",
+        "revision": "447edee0d2867b6e4f0d44be2f99eb9a1d782df4",
+        "result": "assertion-failed",
+        "failure": "AssertionError: '#if canImport(AppKit)\\nimport AppKit\\n#endif\\n' not found in '#if canImport(Photos)\\nimport Foundation\\nimport Photos\\nimport PhotosUI\\nimport CoreGraphics\\nimport CoreMedia\\n\\n'",
+        "logSha256": "035135f5904e95518c516bc49c3f38a42751c501d2dddc4d4be4a6077101f212",
+        "exitCode": 1
+      }
+    },
+    {
+      "id": "web-codec-ready-browser",
+      "fixCommits": [
+        "447edee0d2867b6e4f0d44be2f99eb9a1d782df4",
+        "48a9377a7d08f2b274fc1ff54aa6c61f4118c430"
+      ],
+      "property": "Real browser acceptance observes rendered H.264 frames for the original movie.",
+      "test": {
+        "source": "web/tests/browser.spec.js",
+        "name": "real WASM parses and extracts; cover time and frame stepping match source samples"
+      },
+      "negativeReplay": {
+        "kind": "replay-bundled-browser-decoder",
+        "revision": "66d4c5b974323e2228054a95250b031e68b93025",
+        "result": "assertion-failed",
+        "failure": "Error: expect(locator).toBeEnabled() failed",
+        "logSha256": "165ca00618ebe25ceeb9dda45a8cccb453ad96256aa035459dee40616ccdeb26",
+        "historicalRun": "https://github.com/21Z121Z1/LibLivePhoto/actions/runs/39230680041/job/117987595587"
+      }
+    },
+    {
+      "id": "android-stable-sdk-selection",
+      "fixCommits": [
+        "5d709a78f42966da6c6149cdd31462293539c17b"
+      ],
+      "property": "Packaging chooses the latest complete numbered Android platform for javac.",
+      "test": {
+        "source": "scripts/test_android_harness.py",
+        "name": "test_sdk_platform_selection_ignores_previews_and_incomplete_installs"
+      },
+      "negativeReplay": {
+        "kind": "restore-historical-production",
+        "revision": "156cb932971ec5c4a3a20b3e8053031730e1a886",
+        "result": "assertion-failed",
+        "failure": "AssertionError: 'android-33-preview' != 'android-28'",
+        "logSha256": "c007ef45fa0863f0b316a098c7b788c4a928214d7e4f321b66c1df911aca5acd",
+        "exitCode": 1
+      }
+    },
+    {
+      "id": "android-lambda-stubs",
+      "fixCommits": [
+        "5d709a78f42966da6c6149cdd31462293539c17b"
+      ],
+      "property": "Javac receives SDK lambda stubs as a compile input and fails early when they are absent.",
+      "test": {
+        "source": "scripts/test_android_harness.py",
+        "name": "test_sdk_lambda_stubs_are_required_and_join_the_compiler_boot_classpath"
+      },
+      "negativeReplay": {
+        "kind": "restore-historical-production",
+        "revision": "156cb932971ec5c4a3a20b3e8053031730e1a886",
+        "result": "assertion-failed",
+        "failure": "ERROR: test_sdk_lambda_stubs_are_required_and_join_the_compiler_boot_classpath (__main__.InstalledSdk.test_sdk_lambda_stubs_are_required_and_join_the_compiler_boot_classpath) (with_stubs=False)",
+        "logSha256": "65f61c4ba32c673199fb93d02beeda6b934e59597ac29d85513e295a451f67a2",
+        "exitCode": 1
+      }
+    },
+    {
+      "id": "android-sdkmanager-path",
+      "fixCommits": [
+        "41f6cf1f5e497c2fb11d5abfba89586b9e874a6d"
+      ],
+      "property": "The job uses an installed SDK command line tools directory and fails cleanly when there is none.",
+      "test": {
+        "source": "scripts/test_android_harness.py",
+        "name": "test_sdkmanager_path_comes_from_installed_tools"
+      },
+      "negativeReplay": {
+        "kind": "restore-historical-production",
+        "revision": "5d709a78f42966da6c6149cdd31462293539c17b",
+        "result": "assertion-failed",
+        "failure": "ERROR: test_sdkmanager_path_comes_from_installed_tools (__main__.InstalledSdk.test_sdkmanager_path_comes_from_installed_tools) (installs=['13.0'])",
+        "logSha256": "c46002c50e52a073647205ed8fdf98be5d818e3a247f981575446ec3c23e0181",
+        "exitCode": 1
+      }
+    },
+    {
+      "id": "android-owned-avd-directories",
+      "fixCommits": [
+        "14065a49a13e23bcdf315c8b78477ebbbd5b340b"
+      ],
+      "property": "The emulator and AVD directories resolve inside the runner-owned scratch directory.",
+      "test": {
+        "source": "scripts/test_android_harness.py",
+        "name": "test_avd_directories_are_owned_by_the_job"
+      },
+      "negativeReplay": {
+        "kind": "restore-historical-production",
+        "revision": "9fa6208e31fdc8dd721d59016046a446ca88015e",
+        "result": "assertion-failed",
+        "failure": "AssertionError: unexpectedly None",
+        "logSha256": "552cc40cf494aec8d90b3f33e1e80dfe1a563701d896a71edd56ac05af7dbd82",
+        "exitCode": 1
+      }
+    },
+    {
+      "id": "web-pair-reparse",
+      "fixCommits": [
+        "5396a1be5cace7cf179721c6f91f1226ed1bbf64"
+      ],
+      "property": "Changing declared pairing and time can reparse existing selected files without choosing them again.",
+      "test": {
+        "source": "web/tests/browser.spec.js",
+        "name": "ordinary pair can reparse the same files with explicit association and exact time"
+      },
+      "negativeReplay": {
+        "kind": "restore-historical-browser-source",
+        "revision": "d5729c7a0893e47a9896d5ca09e9f0ffc0389b23",
+        "result": "assertion-failed",
+        "failure": "Error: locator.click: Test timeout of 30000ms exceeded.",
+        "logSha256": "b073dd00cd40d8fbecf01389e4e29fc48803ebd17f158e7de87722d6f9448bbf"
+      }
+    },
+    {
+      "id": "web-replacement-events",
+      "fixCommits": [
+        "5210ef2757faea4a13b1d616f746119b48a14876",
+        "5396a1be5cace7cf179721c6f91f1226ed1bbf64"
+      ],
+      "property": "Replacing media invalidates late events, pending seeks, fetches and object URLs for the old generation.",
+      "test": {
+        "source": "web/tests/browser.spec.js",
+        "name": "replacing media revokes URLs and discards late seeks and cancelled demo fetches"
+      },
+      "negativeReplay": {
+        "kind": "restore-historical-browser-source",
+        "revision": "d5729c7a0893e47a9896d5ca09e9f0ffc0389b23",
+        "result": "assertion-failed",
+        "failure": "Error: expect(locator).toBeEnabled() failed",
+        "logSha256": "25d5078cc18ad20695a1b2b00bb1e062540f7933b0fbb442538a3d79bd5c51c7"
+      }
+    },
+    {
+      "id": "metadata-block-preflight",
+      "fixCommits": [
+        "82abd717963f8c6e78ddce3babf22f49427c8048"
+      ],
+      "property": "Every caller-constructed extent is validated before writing a block to its sink.",
+      "test": {
+        "source": "crates/liblivephoto/tests/metadata_engine.rs",
+        "name": "manually_constructed_invalid_extents_fail_before_any_output_is_written"
+      },
+      "negativeReplay": {
+        "kind": "isolate-historical-behavior",
+        "revision": "5396a1be5cace7cf179721c6f91f1226ed1bbf64",
+        "result": "assertion-failed",
+        "failure": "test manually_constructed_invalid_extents_fail_before_any_output_is_written ... FAILED",
+        "logSha256": "ae1aa7b0e3e342a323b557013249e612cdffb28eeeec97880359ce8940dd7653",
+        "exitCode": 101
+      }
+    },
+    {
+      "id": "metadata-provider-relative-range",
+      "fixCommits": [
+        "82abd717963f8c6e78ddce3babf22f49427c8048"
+      ],
+      "property": "A reversed provider-relative range returns InvalidResource through normal parsing.",
+      "test": {
+        "source": "crates/liblivephoto/tests/metadata_engine.rs",
+        "name": "provider_relative_ranges_cannot_panic_the_engine"
+      },
+      "negativeReplay": {
+        "kind": "isolate-historical-behavior",
+        "revision": "5396a1be5cace7cf179721c6f91f1226ed1bbf64",
+        "result": "assertion-failed",
+        "failure": "test provider_relative_ranges_cannot_panic_the_engine ... FAILED",
+        "logSha256": "67fe0610652fadadd6adfa4a8d3cdfd3f2ab2d5423ef2cbd330d74d5fe4ce754",
+        "exitCode": 101
+      }
+    },
+    {
+      "id": "metadata-json-structural-budget",
+      "fixCommits": [
+        "82abd717963f8c6e78ddce3babf22f49427c8048"
+      ],
+      "property": "The JSON budget bounds the tree while preserving opaque strings containing structural characters.",
+      "test": {
+        "source": "crates/liblivephoto/tests/metadata_engine.rs",
+        "name": "collection_json_limits_tree_complexity_without_counting_string_contents"
+      },
+      "negativeReplay": {
+        "kind": "isolate-historical-behavior",
+        "revision": "5396a1be5cace7cf179721c6f91f1226ed1bbf64",
+        "result": "assertion-failed",
+        "failure": "test collection_json_limits_tree_complexity_without_counting_string_contents ... FAILED",
+        "logSha256": "efc6a40d08afa6ad1d6884711cf4ec5db87d2b2b55f180469dbeabedbbcdd16e",
+        "exitCode": 101
+      }
+    },
+    {
+      "id": "scoring-extraction-aggregate-budget",
+      "fixCommits": [
+        "82abd717963f8c6e78ddce3babf22f49427c8048"
+      ],
+      "property": "Sample count, descriptor count and copied payload budgets apply across the whole selection.",
+      "test": {
+        "source": "crates/liblivephoto/tests/video_metadata.rs",
+        "name": "scoring_extraction_bounds_total_samples_records_and_copied_payload"
+      },
+      "negativeReplay": {
+        "kind": "verify-extraction-replay-history",
+        "revision": "5396a1be5cace7cf179721c6f91f1226ed1bbf64",
+        "result": "assertion-failed",
+        "failure": "test scoring_extraction_bounds_total_samples_records_and_copied_payload ... FAILED",
+        "logSha256": "ca61f0f3e91542599abf4589f5a8a85e9a7bc22be00d22b8fb3edc0366fd5468",
+        "recipe": "E1-scoring"
+      }
+    },
+    {
+      "id": "scoring-descriptor-node-budget",
+      "fixCommits": [
+        "82abd717963f8c6e78ddce3babf22f49427c8048"
+      ],
+      "property": "A dense stream of tiny unknown descriptors remains subject to a count limit.",
+      "test": {
+        "source": "crates/liblivephoto/tests/video_metadata.rs",
+        "name": "tiny_unknown_descriptors_have_a_count_budget_as_well_as_a_byte_budget"
+      },
+      "negativeReplay": {
+        "kind": "verify-extraction-replay-history",
+        "revision": "5396a1be5cace7cf179721c6f91f1226ed1bbf64",
+        "result": "assertion-failed",
+        "failure": "test tiny_unknown_descriptors_have_a_count_budget_as_well_as_a_byte_budget ... FAILED",
+        "logSha256": "bfcf55c3a2b02e50a14c143685c60859be138c4755f420f19ba8758d4de5b492",
+        "recipe": "E1-nodes"
+      }
+    },
+    {
+      "id": "cli-publication-rollback",
+      "fixCommits": [
+        "82abd717963f8c6e78ddce3babf22f49427c8048"
+      ],
+      "property": "A failure at any resource or report write removes the partial publication.",
+      "test": {
+        "source": "crates/liblivephoto-cli/src/main.rs",
+        "name": "publication_tests::any_failed_write_removes_earlier_output_and_the_partial_file"
+      },
+      "negativeReplay": {
+        "kind": "isolate-historical-behavior",
+        "revision": "5396a1be5cace7cf179721c6f91f1226ed1bbf64",
+        "result": "assertion-failed",
+        "failure": "test publication_tests::any_failed_write_removes_earlier_output_and_the_partial_file ... FAILED",
+        "logSha256": "6035c60928a9f4a66e1224545e491ea6855f1531928363b84239f33ffc5933a2",
+        "exitCode": 101
+      }
+    },
+    {
+      "id": "agtm-aggregate-budget",
+      "fixCommits": [
+        "0651b8020a6f4a41a353e9937932b902f1687966"
+      ],
+      "property": "Overlapping AGTM samples share byte, sample and curve budgets.",
+      "test": {
+        "source": "crates/liblivephoto/tests/agtm_complete.rs",
+        "name": "overlapping_agtm_samples_have_aggregate_count_payload_and_curve_budgets"
+      },
+      "negativeReplay": {
+        "kind": "verify-extraction-replay-history",
+        "revision": "82abd717963f8c6e78ddce3babf22f49427c8048",
+        "result": "assertion-failed",
+        "failure": "test overlapping_agtm_samples_have_aggregate_count_payload_and_curve_budgets ... FAILED",
+        "logSha256": "fc59812bbad81c854f26c0a697ace1888d6b67b6cdc537fd5eef5e44f81f758f",
+        "recipe": "E2-agtm"
+      }
+    },
+    {
+      "id": "java-owned-snapshot-budget",
+      "fixCommits": [
+        "0651b8020a6f4a41a353e9937932b902f1687966"
+      ],
+      "property": "The legacy snapshot cap is inclusive and accepted snapshots own the original bytes.",
+      "test": {
+        "source": "java/src/test/java/org/liblivephoto/NativeSmoke.java",
+        "name": "retainedSnapshotBudgetIsInclusive"
+      },
+      "negativeReplay": {
+        "kind": "restore-historical-java-source",
+        "revision": "82abd717963f8c6e78ddce3babf22f49427c8048",
+        "result": "assertion-failed",
+        "failure": "Caused by: java.lang.AssertionError: oversized retained snapshot accepted",
+        "logSha256": "4cb2e6119268d43522feea0488e6fcfcd2fc0798460d18cbae9894a13027a3cb"
+      }
+    },
+    {
+      "id": "bridge-frame-manifest-budget",
+      "fixCommits": [
+        "71818fbc4d724dea4e326ac642142a5d60e4fd57"
+      ],
+      "property": "All video tracks share one frame-manifest cap and the original movie bytes stay exact.",
+      "test": {
+        "source": "crates/liblivephoto-bridge/src/lib.rs",
+        "name": "tests::frame_manifest_budget_is_shared_across_video_tracks"
+      },
+      "negativeReplay": {
+        "kind": "verify-extraction-replay-history",
+        "revision": "0651b8020a6f4a41a353e9937932b902f1687966",
+        "result": "assertion-failed",
+        "failure": "test tests::frame_manifest_budget_is_shared_across_video_tracks ... FAILED",
+        "logSha256": "55764486297ecc8e9be3d9ef719c5f8ccadd2b6e83693e9432be4573bceb3f6e",
+        "recipe": "E3-bridge"
+      }
+    },
+    {
+      "id": "java-json-node-budget",
+      "fixCommits": [
+        "71818fbc4d724dea4e326ac642142a5d60e4fd57"
+      ],
+      "property": "Array members and the root consume a single aggregate JVM JSON node budget.",
+      "test": {
+        "source": "java/src/test/java/org/liblivephoto/NativeSmoke.java",
+        "name": "jsonNodeBudgetCountsTheRootAndEveryArrayMember"
+      },
+      "negativeReplay": {
+        "kind": "restore-historical-java-source",
+        "revision": "0651b8020a6f4a41a353e9937932b902f1687966",
+        "result": "assertion-failed",
+        "failure": "Caused by: java.lang.AssertionError: JSON node budget ignored",
+        "logSha256": "eebe3b20b9acfa3775d4d1438df85e3127c176c493e1beb8e3fb7b6cb862dd2f"
+      }
+    },
+    {
+      "id": "java-json-number-length-budget",
+      "fixCommits": [
+        "71818fbc4d724dea4e326ac642142a5d60e4fd57"
+      ],
+      "property": "The JVM JSON parser blocks oversized numeric tokens and keeps admitted numbers exact.",
+      "test": {
+        "source": "java/src/test/java/org/liblivephoto/NativeSmoke.java",
+        "name": "jsonNumberLengthIsBoundedWithoutRounding"
+      },
+      "negativeReplay": {
+        "kind": "restore-historical-java-source",
+        "revision": "0651b8020a6f4a41a353e9937932b902f1687966",
+        "result": "assertion-failed",
+        "failure": "Caused by: java.lang.AssertionError: JSON number was oversized or rounded",
+        "logSha256": "411442a9a00a9ec4a208e175d25ec34fea374b4b38ee328ca24abbe01e88eae3"
+      }
+    },
+    {
+      "id": "apple-simulator-owned-boot-status",
+      "fixCommits": [
+        "7748d04fda853dcce0b745eb54970d0474c91894"
+      ],
+      "property": "Recovery of the owned booted simulator still requires the original native process to run and pass.",
+      "test": {
+        "source": "scripts/test_apple_harness.py",
+        "name": "test_booted_recovery_still_executes_the_original_process_gate"
+      },
+      "negativeReplay": {
+        "kind": "isolate-historical-behavior",
+        "revision": "a10e5d259b08d9edd67a0301cb5511783fa5d90a",
+        "result": "assertion-failed",
+        "failure": "\"result\": \"failed\",",
+        "logSha256": "99bdf52cc2d8314a6d16815aa66a3c27eeb9bdb5fa4eae6ce096878e989b8ed1",
+        "exitCode": 1
+      }
+    },
+    {
+      "id": "apple-target-sdk-selection",
+      "fixCommits": [
+        "4848e5fb80b650fdefcedbe9aebedef9de7e627f"
+      ],
+      "property": "An inherited SDKROOT cannot override the SDK required by the requested architecture and platform.",
+      "test": {
+        "source": "scripts/test_apple_harness.py",
+        "name": "test_sdkroot_does_not_override_the_requested_apple_target"
+      },
+      "negativeReplay": {
+        "kind": "isolate-historical-behavior",
+        "revision": "7748d04fda853dcce0b745eb54970d0474c91894",
+        "result": "assertion-failed",
+        "failure": "AssertionError: True is not false : SDKROOT leaked to the child process",
+        "logSha256": "9d744836337af6b638b79833bf778127cb5a8497f233f126756e269f1567eab7",
+        "exitCode": 1
+      }
+    },
+    {
+      "id": "apple-installed-runtime-selection",
+      "fixCommits": [
+        "dc1f09435ce17eabcff29c92a0504fa27edab634",
+        "4848e5fb80b650fdefcedbe9aebedef9de7e627f"
+      ],
+      "property": "The harness selects an installed compatible iOS runtime above the deployment floor.",
+      "test": {
+        "source": "scripts/test_apple_harness.py",
+        "name": "test_default_uses_an_installed_runtime_above_the_deployment_floor"
+      },
+      "negativeReplay": {
+        "kind": "isolate-historical-behavior",
+        "revision": "7748d04fda853dcce0b745eb54970d0474c91894",
+        "result": "assertion-failed",
+        "failure": "AssertionError: '26.5' != '18.6'",
+        "logSha256": "d15e22ecf79b72868db00cb1a85363fc2427816b51e593404f75caf6ad1b40d3",
+        "exitCode": 1
+      }
+    },
+    {
+      "id": "heif-idat-extent-bounds",
+      "fixCommits": [
+        "76c25e42022c73fb2b5dc7f15fb4ec47cc669796"
+      ],
+      "property": "An idat-relative payload cannot escape into another box inside the same file.",
+      "test": {
+        "source": "crates/liblivephoto/tests/standards_contract.rs",
+        "name": "heif_idat_extents_cannot_escape_into_other_boxes_that_fit_the_file"
+      },
+      "negativeReplay": {
+        "kind": "isolate-historical-behavior",
+        "revision": "4848e5fb80b650fdefcedbe9aebedef9de7e627f",
+        "result": "assertion-failed",
+        "failure": "test heif_idat_extents_cannot_escape_into_other_boxes_that_fit_the_file ... FAILED",
+        "logSha256": "6738cc538fb20a0b2eb59cd0e7969effb1b89a5b71d605208e9c94baed74a63a",
+        "exitCode": 101
+      }
+    },
+    {
+      "id": "heif-zero-sized-mpvd",
+      "fixCommits": [
+        "76c25e42022c73fb2b5dc7f15fb4ec47cc669796"
+      ],
+      "property": "A Motion Photo mpvd must have an explicit size even when generic BMFF permits a zero size.",
+      "test": {
+        "source": "crates/liblivephoto/tests/standards_contract.rs",
+        "name": "heif_motion_photo_rejects_zero_sized_mpvd_even_when_generic_bmff_allows_it"
+      },
+      "negativeReplay": {
+        "kind": "restore-historical-production",
+        "revision": "4848e5fb80b650fdefcedbe9aebedef9de7e627f",
+        "result": "assertion-failed",
+        "failure": "test heif_motion_photo_rejects_zero_sized_mpvd_even_when_generic_bmff_allows_it ... FAILED",
+        "logSha256": "4ac5a1e37ae879cfab23cb0d23d92dd6bf5b6c540269685c7aa110f664f07c03",
+        "exitCode": 101
+      }
+    },
+    {
+      "id": "heif-mirror-axes",
+      "fixCommits": [
+        "76c25e42022c73fb2b5dc7f15fb4ec47cc669796"
+      ],
+      "property": "HEIF axes and operation ordering map asymmetric coordinate landmarks to the expected places.",
+      "test": {
+        "source": "crates/liblivephoto/tests/standards_contract.rs",
+        "name": "heif_mirror_axes_and_order_match_asymmetric_coordinate_landmarks"
+      },
+      "negativeReplay": {
+        "kind": "isolate-historical-behavior",
+        "revision": "4848e5fb80b650fdefcedbe9aebedef9de7e627f",
+        "result": "assertion-failed",
+        "failure": "test heif_mirror_axes_and_order_match_asymmetric_coordinate_landmarks ... FAILED",
+        "logSha256": "5a02b4f81bfaa73003cc57099a768135a1b056ff9cbe5aa235cbb2e5a8ba5786",
+        "exitCode": 101
+      }
+    },
+    {
+      "id": "timed-metadata-edit-projection",
+      "fixCommits": [
+        "76c25e42022c73fb2b5dc7f15fb4ec47cc669796"
+      ],
+      "property": "Timed metadata follows the movie timeline through empty and clipped edits while keeping original sample bytes.",
+      "test": {
+        "source": "crates/liblivephoto/tests/timed_metadata_edits.rs",
+        "name": "empty_edits_and_both_clipped_boundaries_use_movie_time_and_original_bytes"
+      },
+      "negativeReplay": {
+        "kind": "isolate-historical-behavior",
+        "revision": "4848e5fb80b650fdefcedbe9aebedef9de7e627f",
+        "result": "assertion-failed",
+        "failure": "test empty_edits_and_both_clipped_boundaries_use_movie_time_and_original_bytes ... FAILED",
+        "logSha256": "2d4981506130d198c4b41d2115a4436616b63327a49570bf63fb98bd29a03708",
+        "exitCode": 101
+      }
+    },
+    {
+      "id": "android-system-service-readiness",
+      "fixCommits": [
+        "3a38421a30db4def8b9117442b8f5fd7c111b1de"
+      ],
+      "property": "A boot completion flag cannot bypass the system-service readiness gate.",
+      "test": {
+        "source": "scripts/test_android_harness.py",
+        "name": "test_boot_completed_does_not_substitute_for_system_services"
+      },
+      "negativeReplay": {
+        "kind": "isolate-historical-behavior",
+        "revision": "69ebefec99a5b39356043003f68aa6dc2a873aac",
+        "result": "assertion-failed",
+        "failure": "AssertionError: None is not an instance of <class 'RuntimeError'>",
+        "logSha256": "6f094ec99b2af18b0ba8ba30f1956be2c67ed2f97bbd63e30359472c4f4050a7",
+        "exitCode": 1
+      }
+    },
+    {
+      "id": "android-clean-package-enumeration",
+      "fixCommits": [
+        "3a38421a30db4def8b9117442b8f5fd7c111b1de",
+        "1753169b3665d7a533e9675897fb78b1977c48b4"
+      ],
+      "property": "A failed package command cannot prove a package absent and a later clean check can proceed.",
+      "test": {
+        "source": "scripts/test_android_harness.py",
+        "name": "test_exit_224_cannot_prove_absence_but_later_clean_success_can"
+      },
+      "negativeReplay": {
+        "kind": "isolate-historical-behavior",
+        "revision": "69ebefec99a5b39356043003f68aa6dc2a873aac",
+        "result": "assertion-failed",
+        "failure": "AssertionError: 1 != 2",
+        "logSha256": "317373acd58c71ae6645ff1f3ad53c1b7c93d99863afb10646bc67516764aa52",
+        "exitCode": 1
+      }
+    },
+    {
+      "id": "android-owned-install-cleanup",
+      "fixCommits": [
+        "3a38421a30db4def8b9117442b8f5fd7c111b1de",
+        "1753169b3665d7a533e9675897fb78b1977c48b4"
+      ],
+      "property": "An uncertain installation cannot authorize uninstalling a possibly pre-existing package.",
+      "test": {
+        "source": "scripts/test_android_harness.py",
+        "name": "test_uncertain_install_does_not_uninstall_an_unconfirmed_package"
+      },
+      "negativeReplay": {
+        "kind": "isolate-historical-behavior",
+        "revision": "69ebefec99a5b39356043003f68aa6dc2a873aac",
+        "result": "assertion-failed",
+        "failure": "AssertionError: True is not false",
+        "logSha256": "71005f32634a710ae1d5d4acdd8c4872151129d1c0e0dadce9d1d2a23f9d17ec",
+        "exitCode": 1
+      }
+    },
+    {
+      "id": "android-native-process-result",
+      "fixCommits": [
+        "3a38421a30db4def8b9117442b8f5fd7c111b1de"
+      ],
+      "property": "Pass markers cannot mask a failed or timed-out instrumentation process.",
+      "test": {
+        "source": "scripts/test_android_harness.py",
+        "name": "test_terminal_instrumentation_failure_cannot_be_masked_by_a_pass_marker"
+      },
+      "negativeReplay": {
+        "kind": "isolate-historical-behavior",
+        "revision": "69ebefec99a5b39356043003f68aa6dc2a873aac",
+        "result": "assertion-failed",
+        "failure": "AssertionError: RuntimeError not raised",
+        "logSha256": "aa2b494936c6a9366eb1f788d8759b4a18afa9d048e937672153c822109fc0cd",
+        "exitCode": 1
+      }
+    },
+    {
+      "id": "android-crash-evidence",
+      "fixCommits": [
+        "b5ceff4d17552fcd0c42a21a3ade1f6ac2cd1ec0"
+      ],
+      "property": "Diagnostics still collect bounded crash and package exit evidence when the filtered log is empty.",
+      "test": {
+        "source": "scripts/test_android_harness.py",
+        "name": "test_empty_filtered_log_still_captures_bounded_crash_and_package_exit_history"
+      },
+      "negativeReplay": {
+        "kind": "isolate-historical-behavior",
+        "revision": "c15648cbda4543bed6ce5559a67ec4aea73caf8e",
+        "result": "assertion-failed",
+        "failure": "AssertionError: 'ANDROID_HARNESS_CRASH_LOGCAT' not found in 'ANDROID_HARNESS_SERVICE_DIAGNOSTIC {\"phase\": \"final\", \"states\": [{\"returncode\": 0, \"stdout\": \"\", \"stderr\": \"\", \"timed_out\": false}, {\"returncode\": 0, \"stdout\": \"\", \"stderr\": \"\", \"timed_out\": false}, {\"returncode\": 0, \"stdout\": \"\", \"stderr\": \"\", \"timed_out\": f",
+        "logSha256": "015b4adf4d05f1373aeb5d43df4b1010bd76f51c8dc9b3099a53164ca9754ba2",
+        "exitCode": 1
+      }
+    },
+    {
+      "id": "android-process-death-evidence",
+      "fixCommits": [
+        "4d02be46804c13c19657bbd6d865342f6be816b7"
+      ],
+      "property": "The harness records service process death and exit evidence before its cleanup.",
+      "test": {
+        "source": "scripts/test_android_harness.py",
+        "name": "test_scope_process_death_keeps_service_and_exit_evidence_before_cleanup"
+      },
+      "negativeReplay": {
+        "kind": "isolate-historical-behavior",
+        "revision": "9988a1daf533119d2b57cb686b26303dfb68b57b",
+        "result": "assertion-failed",
+        "failure": "AssertionError: 1 not greater than or equal to 3",
+        "logSha256": "302fa4ffa2520e7104fbe71b963e88fb3b6ea8759fa3b7c09e15ca4d3527144d",
+        "exitCode": 1
+      }
+    },
+    {
+      "id": "android-case-evidence",
+      "fixCommits": [
+        "bd6f85b4a75201e6ed06154dbe6b70b5dd0a38f7",
+        "03d28dcafa5dc6c7a1163b2dbb673ee1cc2c605b"
+      ],
+      "property": "Totals cannot replace per-case evidence from the Android service.",
+      "test": {
+        "source": "scripts/test_android_harness.py",
+        "name": "test_total_count_cannot_substitute_for_individual_new_case_evidence"
+      },
+      "negativeReplay": {
+        "kind": "isolate-historical-behavior",
+        "revision": "266d2b943e78ac284b0b6f2666dbef4fba654c54",
+        "result": "assertion-failed",
+        "failure": "AssertionError: RuntimeError not raised",
+        "logSha256": "8c2141e61b00f0bd4b796e031c6672ff2b03ba49a1788c24484b5a6b2e5e5ee5",
+        "exitCode": 1
+      }
+    },
+    {
+      "id": "apple-vendor-evidence",
+      "fixCommits": [
+        "03d28dcafa5dc6c7a1163b2dbb673ee1cc2c605b"
+      ],
+      "property": "A runtime pass requires each ordered vendor case and the expected manifest digest.",
+      "test": {
+        "source": "scripts/test_apple_harness.py",
+        "name": "test_vendor_gate_requires_ordered_case_ids_and_the_locked_manifest_digest"
+      },
+      "negativeReplay": {
+        "kind": "restore-historical-production",
+        "revision": "10db9d852fbf8c560e74342fd3ce31e8f6ca76d5",
+        "result": "assertion-failed",
+        "failure": "AssertionError: Regex didn't match: 'lacks complete ordered vendor IDs/digest' not found in 'None'",
+        "logSha256": "50680a2d27edad41864bd5fb25cb85bdb56613be7f7ba4935232a076740fa69a",
+        "exitCode": 1
+      }
+    },
+    {
+      "id": "web-javascript-module-mime",
+      "fixCommits": [
+        "266d2b943e78ac284b0b6f2666dbef4fba654c54"
+      ],
+      "property": "Both JavaScript extensions receive a valid JavaScript MIME and identical length headers for GET and HEAD.",
+      "test": {
+        "source": "web/tests/server.test.mjs",
+        "name": "the preview serves JavaScript modules with the same MIME for GET and HEAD"
+      },
+      "negativeReplay": {
+        "kind": "restore-historical-production",
+        "revision": "a8a6dff87bf03dfa69e98f08bdbdfb384b6a42a7",
+        "result": "assertion-failed",
+        "failure": "AssertionError [ERR_ASSERTION]: GET .mjs",
+        "logSha256": "eaf22c3eb090ce84b45d37f8039c6f7ffcdf97755c6e4c0a73771f174687403b",
+        "exitCode": 1
+      }
+    },
+    {
+      "id": "windows-c-file-stream-compatibility",
+      "fixCommits": [
+        "266d2b943e78ac284b0b6f2666dbef4fba654c54"
+      ],
+      "property": "The C consumer uses portable or Windows file APIs for both directions of the ABI transaction.",
+      "test": {
+        "source": "scripts/test_release.py",
+        "name": "test_c_consumer_uses_its_platform_file_api_for_input_and_output"
+      },
+      "negativeReplay": {
+        "kind": "isolate-historical-behavior",
+        "revision": "a8a6dff87bf03dfa69e98f08bdbdfb384b6a42a7",
+        "result": "assertion-failed",
+        "failure": "AssertionError: unexpectedly None",
+        "logSha256": "4303952ce6484e2f7cba395c427f75e43c90239992e3a822292b191117863224",
+        "exitCode": 1
+      }
+    },
+    {
+      "id": "complete-response-preflight",
+      "fixCommits": [
+        "2fb54887aba91c0fbb607120038b93afc7dca8f0"
+      ],
+      "property": "The entire selected response fits the aggregate cap before any payload is copied, including sharing and wrapper lengths.",
+      "test": {
+        "source": "tools/xtask/src/replay.rs",
+        "name": "proof"
+      },
+      "negativeReplay": {
+        "kind": "verify-extraction-replay-budget",
+        "revision": "b1c556314b0939a6370f68fcd8be63089f7b3883",
+        "result": "assertion-failed",
+        "failure": "The scaled replay observes copied resource bytes before rejecting the over-limit response.",
+        "receiptSha256": "c38904a96316ca866d741be4cd6e76311c05016579e0757ac1b680feda03e79d"
+      }
+    },
+    {
+      "id": "ci-packet-reader-install-deadline",
+      "fixCommits": [
+        "e8bdf27d08291f8033390820aa13511ee6b37e65"
+      ],
+      "property": "Both packet-reader install commands have bounded retry, network and lock waits under a job deadline.",
+      "test": {
+        "source": "scripts/test_release.py",
+        "name": "test_packet_reader_install_has_bounded_network_and_lock_waits"
+      },
+      "negativeReplay": {
+        "kind": "restore-historical-production",
+        "revision": "3e3e2fc90bcb6b7a5434417cca80e8746396cc4e",
+        "result": "assertion-failed",
+        "failure": "AssertionError: unexpectedly None",
+        "logSha256": "d55856ac882f83672b21f0dc2ffe7a87a957c9801373309bf22e80379eb1c28b",
+        "exitCode": 1
+      }
+    },
+    {
+      "id": "heif-primary-xmp-order",
+      "fixCommits": [
+        "4d0437c6b686af731a732e1ddca208fcf9e2d2ff",
+        "24b70b3e2d67967f5f1f16373eb98aa917bd7e01"
+      ],
+      "property": "Primary motion XMP precedes auxiliary XMP and both remain attached to their original images.",
+      "test": {
+        "source": "crates/liblivephoto/tests/google_motion_photo.rs",
+        "name": "primary_motion_xmp_becomes_the_first_rdf_xml_infe"
+      },
+      "negativeReplay": {
+        "kind": "restore-historical-production",
+        "revision": "bdcc27dbd04f03a8b437d8db2201853042940efc",
+        "result": "assertion-failed",
+        "failure": "test primary_motion_xmp_becomes_the_first_rdf_xml_infe ... FAILED",
+        "logSha256": "de5e3f7a9e6c79ab06c945b7a21f2d2fe5cfec852744ffa0e5e11034e7b8c766",
+        "exitCode": 101
+      }
+    },
+    {
+      "id": "jpeg-xmp-leading-app0",
+      "fixCommits": [
+        "851296d09e5bdebe61588b5ae9fc0d99018dae88"
+      ],
+      "property": "When there is no leading EXIF, the motion XMP APP1 precedes APP0 and preserves its payload.",
+      "test": {
+        "source": "crates/liblivephoto/tests/google_motion_photo.rs",
+        "name": "jpeg_without_leading_exif_places_motion_xmp_before_app0"
+      },
+      "negativeReplay": {
+        "kind": "restore-historical-production",
+        "revision": "ffeea54f0ef2ea2a1651859f0b34a78255ec741c",
+        "result": "assertion-failed",
+        "failure": "test jpeg_without_leading_exif_places_motion_xmp_before_app0 ... FAILED",
+        "logSha256": "88d4eccd1b4221a526ed7a5f60806e9f9e5435115220ea1bf3ecd902acfcea7f",
+        "exitCode": 101
+      }
+    },
+    {
+      "id": "apple-makernote-tag17",
+      "fixCommits": [
+        "b0dfddea6ccb0306bc8f1f43a68b4627e5c5a1d9",
+        "db77c15e9179435f1d4a4b77412e208cb73bcf53"
+      ],
+      "property": "MakerApple tag 17 uses an out-of-line ASCII field and refuses the inline-only identifier domain.",
+      "test": {
+        "source": "crates/liblivephoto/src/live_photo_still.rs",
+        "name": "live_photo_still::tests::apple_makernote_rejects_unrepresentable_short_identifiers"
+      },
+      "negativeReplay": {
+        "kind": "isolate-historical-behavior",
+        "revision": "56d75579a9df5ffb52ab51533994242aec0d1312",
+        "result": "assertion-failed",
+        "failure": "test live_photo_still::tests::apple_makernote_rejects_unrepresentable_short_identifiers ... FAILED",
+        "logSha256": "2aad9fa0f78008a44cfc45013178f2010ca9662a9bf4cae6a79f5d46362ee29c",
+        "exitCode": 101
+      }
+    },
+    {
+      "id": "apple-still-marker-consistent-predicate",
+      "fixCommits": [
+        "b0dfddea6ccb0306bc8f1f43a68b4627e5c5a1d9",
+        "db77c15e9179435f1d4a4b77412e208cb73bcf53"
+      ],
+      "property": "A retained meta track with a look-alike key keeps its data, while the recognized marker track is replaced.",
+      "test": {
+        "source": "crates/liblivephoto/tests/vendor_conformance.rs",
+        "name": "apple_remux_releases_only_tracks_that_match_the_marker_predicate"
+      },
+      "negativeReplay": {
+        "kind": "isolate-historical-behavior",
+        "revision": "56d75579a9df5ffb52ab51533994242aec0d1312",
+        "result": "assertion-failed",
+        "failure": "test apple_remux_releases_only_tracks_that_match_the_marker_predicate ... FAILED",
+        "logSha256": "4e14c3f5d6154d84987a9115ff3a04521c2189e2bb0a86e17e83fc2c2bb335a4",
+        "exitCode": 101
+      }
+    },
+    {
+      "id": "oplus-gallery-admission",
+      "fixCommits": [
+        "34a38e9b36881d0034a0781ada8f61c3a1e975fe",
+        "db77c15e9179435f1d4a4b77412e208cb73bcf53"
+      ],
+      "property": "The OPlus gallery gate reads actual JPEG declarations and rejects legacy versions and nonunit flags.",
+      "test": {
+        "source": "crates/liblivephoto/tests/vendor_conformance.rs",
+        "name": "oplus_gallery_gate_rejects_legacy_versions_and_nonunit_motion_flags"
+      },
+      "negativeReplay": {
+        "kind": "isolate-historical-behavior",
+        "revision": "b0dfddea6ccb0306bc8f1f43a68b4627e5c5a1d9",
+        "result": "assertion-failed",
+        "failure": "test oplus_gallery_gate_rejects_legacy_versions_and_nonunit_motion_flags ... FAILED",
+        "logSha256": "08e44483f4febd9fdbf8d7ccb2ef504809ff567e843e64bd466930d9974b8f31",
+        "exitCode": 101
+      }
+    },
+    {
+      "id": "xiaomi-gallery-timestamp-domain",
+      "fixCommits": [
+        "34a38e9b36881d0034a0781ada8f61c3a1e975fe",
+        "db77c15e9179435f1d4a4b77412e208cb73bcf53"
+      ],
+      "property": "Xiaomi admission evaluates the timestamp in the signed nonnegative 32-bit microsecond domain.",
+      "test": {
+        "source": "crates/liblivephoto/tests/vendor_conformance.rs",
+        "name": "xiaomi_gallery_gate_bounds_timestamp_to_nonnegative_i32"
+      },
+      "negativeReplay": {
+        "kind": "isolate-historical-behavior",
+        "revision": "b0dfddea6ccb0306bc8f1f43a68b4627e5c5a1d9",
+        "result": "assertion-failed",
+        "failure": "test xiaomi_gallery_gate_bounds_timestamp_to_nonnegative_i32 ... FAILED",
+        "logSha256": "f428778ec3434023850b730485e5c05523d11df03b27dd8aa6771c3bdea0fc12",
+        "exitCode": 101
+      }
+    },
+    {
+      "id": "xiaomi-native-jpeg-admission",
+      "fixCommits": [
+        "34a38e9b36881d0034a0781ada8f61c3a1e975fe",
+        "db77c15e9179435f1d4a4b77412e208cb73bcf53"
+      ],
+      "property": "The native JPEG admission test drives the parser across flag, version, MIME and motion-range variants.",
+      "test": {
+        "source": "crates/liblivephoto/tests/vendor_conformance.rs",
+        "name": "xiaomi_native_jpeg_requires_motion_one_version_one_and_a_bounded_video"
+      },
+      "negativeReplay": {
+        "kind": "isolate-historical-behavior",
+        "revision": "b0dfddea6ccb0306bc8f1f43a68b4627e5c5a1d9",
+        "result": "assertion-failed",
+        "failure": "test xiaomi_native_jpeg_requires_motion_one_version_one_and_a_bounded_video ... FAILED",
+        "logSha256": "c12fec2ccde2d53da0155b839f72b666b2307f206d1542526db0d5008cbf074b",
+        "exitCode": 101
+      }
+    },
+    {
+      "id": "honor-exact-live-footer",
+      "fixCommits": [
+        "34a38e9b36881d0034a0781ada8f61c3a1e975fe",
+        "db77c15e9179435f1d4a4b77412e208cb73bcf53"
+      ],
+      "property": "Honor recognition requires the exact footer prefix, field width and numeric length.",
+      "test": {
+        "source": "crates/liblivephoto/tests/vendor_conformance.rs",
+        "name": "honor_recognition_requires_the_exact_live_footer_prefix_and_width"
+      },
+      "negativeReplay": {
+        "kind": "isolate-historical-behavior",
+        "revision": "b0dfddea6ccb0306bc8f1f43a68b4627e5c5a1d9",
+        "result": "assertion-failed",
+        "failure": "test honor_recognition_requires_the_exact_live_footer_prefix_and_width ... FAILED",
+        "logSha256": "1e2e690597a996951b35b82f65feacbef4180255d2d72108c1b99c97cd237d2b",
+        "exitCode": 101
+      }
+    },
+    {
+      "id": "zte-motion-range",
+      "fixCommits": [
+        "34a38e9b36881d0034a0781ada8f61c3a1e975fe",
+        "db77c15e9179435f1d4a4b77412e208cb73bcf53"
+      ],
+      "property": "ZTE directory recognition selects exactly one bounded, playable motion range.",
+      "test": {
+        "source": "crates/liblivephoto/tests/vendor_conformance.rs",
+        "name": "zte_reader_requires_the_declared_motion_range_to_match_the_movie"
+      },
+      "negativeReplay": {
+        "kind": "isolate-historical-behavior",
+        "revision": "b0dfddea6ccb0306bc8f1f43a68b4627e5c5a1d9",
+        "result": "assertion-failed",
+        "failure": "test zte_reader_requires_the_declared_motion_range_to_match_the_movie ... FAILED",
+        "logSha256": "75d98de638fa54d4b3cd7eb950cefb8e136a058efbc0a52102cc686a5377204f",
+        "exitCode": 101
+      }
+    },
+    {
+      "id": "zte-writer-single-movie",
+      "fixCommits": [
+        "34a38e9b36881d0034a0781ada8f61c3a1e975fe",
+        "db77c15e9179435f1d4a4b77412e208cb73bcf53"
+      ],
+      "property": "The real writer retains one movie with its exact range, end and declared time across rewrites.",
+      "test": {
+        "source": "crates/liblivephoto/tests/vendor_conformance.rs",
+        "name": "zte_writer_keeps_one_movie_with_exact_end_and_timeline"
+      },
+      "negativeReplay": {
+        "kind": "isolate-historical-behavior",
+        "revision": "b0dfddea6ccb0306bc8f1f43a68b4627e5c5a1d9",
+        "result": "assertion-failed",
+        "failure": "test zte_writer_keeps_one_movie_with_exact_end_and_timeline ... FAILED",
+        "logSha256": "fd370cd7771e66aba07d18fb7ed35be6d3340fcef9e358ed101e0d4456709d40",
+        "exitCode": 101
+      }
+    },
+    {
+      "id": "conformance-missing-required-fixtures",
+      "fixCommits": [
+        "660e7e952475785be1596addd9ce0c750da3e78d",
+        "ffeea54f0ef2ea2a1651859f0b34a78255ec741c"
+      ],
+      "property": "A missing required fixture fails closed and only local-only sources are omitted in CI.",
+      "test": {
+        "source": "crates/liblivephoto/tests/vendor_conformance.rs",
+        "name": "missing_fixture_policy_mapping"
+      },
+      "negativeReplay": {
+        "kind": "isolate-historical-behavior",
+        "revision": "34a38e9b36881d0034a0781ada8f61c3a1e975fe",
+        "result": "assertion-failed",
+        "failure": "test missing_fixture_policy_mapping ... FAILED",
+        "logSha256": "e10884130a14a22d69d08c9f62c39082f20b6d06b25697c5e70c8c5f79a2aa3c",
+        "exitCode": 101
+      }
+    },
+    {
+      "id": "xiaomi-exact-presentation",
+      "fixCommits": [
+        "22a6953c75a6702a51b3924d4be3b143f29494eb"
+      ],
+      "property": "The public Xiaomi plan synthesizes only unknown time and refuses nonintegral known microseconds.",
+      "test": {
+        "source": "crates/liblivephoto/tests/vendor_targets.rs",
+        "name": "xiaomi_unknown_time_is_synthesized_and_inexact_time_is_blocked"
+      },
+      "negativeReplay": {
+        "kind": "restore-historical-production",
+        "revision": "cd181a8f1affb333516a8d998790ed4c5843fcda",
+        "result": "assertion-failed",
+        "failure": "test xiaomi_unknown_time_is_synthesized_and_inexact_time_is_blocked ... FAILED",
+        "logSha256": "515d7cfad81ba03bc594783df17e8a71ffb3101292421ee6c0ad262d45b40701",
+        "exitCode": 101
+      }
+    },
+    {
+      "id": "vendor-unmapped-resource-policy",
+      "fixCommits": [
+        "22a6953c75a6702a51b3924d4be3b143f29494eb"
+      ],
+      "property": "Reject, sidecar and drop policy apply independently across the vendor output profiles.",
+      "test": {
+        "source": "crates/liblivephoto/tests/vendor_targets.rs",
+        "name": "vendor_targets_apply_all_independent_resource_policies"
+      },
+      "negativeReplay": {
+        "kind": "restore-historical-production",
+        "revision": "cd181a8f1affb333516a8d998790ed4c5843fcda",
+        "result": "assertion-failed",
+        "failure": "test vendor_targets_apply_all_independent_resource_policies ... FAILED",
+        "logSha256": "8069d1beb0af447f55fc1878f7894e35efb57c6f8211ba528f23488cf3ccd91a",
+        "exitCode": 101
+      }
+    },
+    {
+      "id": "hdr-mpf-secondary-image-truncation",
+      "fixCommits": [
+        "69ec3ecdca17193aa94a545dcfb9f1c9f63bf44e"
+      ],
+      "property": "A shortened GainMap entry cannot pass validation through an in-bounds range and valid start marker alone.",
+      "test": {
+        "source": "crates/liblivephoto/tests/hdr_gainmap_fidelity.rs",
+        "name": "rejects_in_bounds_mpf_entry_that_truncates_the_gainmap"
+      },
+      "negativeReplay": {
+        "kind": "restore-historical-production",
+        "revision": "59795fa7af9d63619cb2a62c75e74d42e98b9570",
+        "result": "assertion-failed",
+        "failure": "test rejects_in_bounds_mpf_entry_that_truncates_the_gainmap ... FAILED",
+        "logSha256": "66a486e4250c09c841731bab818705b30c3c8a2d7e1dc398603bf9cc8f6c48ca",
+        "exitCode": 101
+      }
+    },
+    {
+      "id": "hdr-mpf-primary-size",
+      "fixCommits": [
+        "cab4b4897d56869ee69acce86273f48c9d34bba0",
+        "162a1bc6fdbb02d480947304d4c9b0ac04984047"
+      ],
+      "property": "A stale primary size is replaced with the actual JPEG EOI while the movie and GainMap keep their bytes.",
+      "test": {
+        "source": "crates/liblivephoto/tests/hdr_gainmap_fidelity.rs",
+        "name": "repairs_stale_primary_mpf_size_without_changing_gainmap"
+      },
+      "negativeReplay": {
+        "kind": "restore-historical-production",
+        "revision": "861f99032f9282fdc56e2a27fe3534e8a6f5bac2",
+        "result": "assertion-failed",
+        "failure": "test repairs_stale_primary_mpf_size_without_changing_gainmap ... FAILED",
+        "logSha256": "78d286c457bb786c016d54b6bb78e18ca109b7ffad240e544d39ef2bc8d07111",
+        "exitCode": 101
+      }
+    },
+    {
+      "id": "hdr-mpf-gain-map-padding",
+      "fixCommits": [
+        "37cea673df4f4725b5dd70a6e2c406808eda65ed"
+      ],
+      "property": "Padding after a GainMap leaves its physical JPEG and MPF range unchanged.",
+      "test": {
+        "source": "crates/liblivephoto/tests/hdr_gainmap_fidelity.rs",
+        "name": "gainmap_before_declared_trailing_padding_matches_mpf"
+      },
+      "negativeReplay": {
+        "kind": "restore-historical-production",
+        "revision": "cab4b4897d56869ee69acce86273f48c9d34bba0",
+        "result": "assertion-failed",
+        "failure": "test gainmap_before_declared_trailing_padding_matches_mpf ... FAILED",
+        "logSha256": "3330b2aa707be174161dd005b20a5aa15d847b22bc2c8eedb802faf779b2148c",
+        "exitCode": 101
+      }
+    },
+    {
+      "id": "apple-stale-success-receipt",
+      "fixCommits": [
+        "7748d04fda853dcce0b745eb54970d0474c91894"
+      ],
+      "property": "A missing compatible runtime invalidates an earlier passing runtime receipt.",
+      "test": {
+        "source": "scripts/test_apple_harness.py",
+        "name": "test_missing_runtime_cannot_leave_an_old_success_receipt"
+      },
+      "negativeReplay": {
+        "kind": "isolate-historical-behavior",
+        "revision": "a10e5d259b08d9edd67a0301cb5511783fa5d90a",
+        "result": "assertion-failed",
+        "failure": "AssertionError: 'passed' != 'not_executed'",
+        "logSha256": "46faffb9298c376a52aeb1a54328e2e37c2fa3930ee409d66c113f87b6cac04a",
+        "exitCode": 1
+      }
+    },
+    {
+      "id": "heif-absolute-item-bytes",
+      "fixCommits": [
+        "76c25e42022c73fb2b5dc7f15fb4ec47cc669796"
+      ],
+      "property": "Replacing the meta box preserves bytes referenced by absolute item extents inside the original meta box.",
+      "test": {
+        "source": "crates/liblivephoto/tests/standards_contract.rs",
+        "name": "heif_rewrite_preserves_absolute_item_bytes_inside_the_old_meta_box"
+      },
+      "negativeReplay": {
+        "kind": "isolate-historical-behavior",
+        "revision": "4848e5fb80b650fdefcedbe9aebedef9de7e627f",
+        "result": "assertion-failed",
+        "failure": "test heif_rewrite_preserves_absolute_item_bytes_inside_the_old_meta_box ... FAILED",
+        "logSha256": "2a0fce0da7a75f88f628526196d22f3e5ca0414a432cdec9718557723d972ce8",
+        "exitCode": 101
+      }
+    },
+    {
+      "id": "heif-xmp-infe-id-width",
+      "fixCommits": [
+        "d4d7fb3c96dea085c1a74b35c2c4dfdf553a43db"
+      ],
+      "property": "New small-ID XMP items use version 2 MIME entries and retain the original container brand.",
+      "test": {
+        "source": "crates/liblivephoto/tests/google_motion_photo.rs",
+        "name": "heic_and_avif_use_a_mime_xmp_item_and_a_terminal_mpvd"
+      },
+      "negativeReplay": {
+        "kind": "isolate-historical-behavior",
+        "revision": "a4142f6c104b750736f3ecea8e5d5a66578de5b5",
+        "result": "assertion-failed",
+        "failure": "test heic_and_avif_use_a_mime_xmp_item_and_a_terminal_mpvd ... FAILED",
+        "logSha256": "86a20c0faf9df70e638ccc1eb2e8768e955f51db106a5425e12cd5c16d9a2d50",
+        "exitCode": 101
+      }
+    },
+    {
+      "id": "heif-extended-mpvd-padding",
+      "fixCommits": [
+        "d4d7fb3c96dea085c1a74b35c2c4dfdf553a43db"
+      ],
+      "property": "XMP padding uses the actual mpvd header width at the 32-bit size transition without overflow.",
+      "test": {
+        "source": "crates/liblivephoto/src/conversion.rs",
+        "name": "conversion::header_len::payload_past_u32_uses_the_extended_mpvd_header"
+      },
+      "negativeReplay": {
+        "kind": "isolate-historical-behavior",
+        "revision": "a4142f6c104b750736f3ecea8e5d5a66578de5b5",
+        "result": "assertion-failed",
+        "failure": "test conversion::header_len::payload_past_u32_uses_the_extended_mpvd_header ... FAILED",
+        "logSha256": "5ba531d32d6247c8d26be01cff8ddf89ff0e28a837c9c2c5de975eed2b7476b6",
+        "exitCode": 101
+      }
+    },
+    {
+      "id": "movie-sample-extension-error",
+      "fixCommits": [
+        "d4d7fb3c96dea085c1a74b35c2c4dfdf553a43db"
+      ],
+      "property": "A non-box sample entry tail reports an unsupported declaration rather than invalid resource ranges.",
+      "test": {
+        "source": "crates/liblivephoto/tests/google_video_conformance.rs",
+        "name": "a_non_box_sample_entry_extension_is_not_reported_as_overlapping_ranges"
+      },
+      "negativeReplay": {
+        "kind": "isolate-historical-behavior",
+        "revision": "a4142f6c104b750736f3ecea8e5d5a66578de5b5",
+        "result": "assertion-failed",
+        "failure": "test a_non_box_sample_entry_extension_is_not_reported_as_overlapping_ranges ... FAILED",
+        "logSha256": "0b6dcf9226e26b279f176a2e9e28b6ac1d986fb62056f71bca4a2c808c71e3c0",
+        "exitCode": 101
+      }
+    },
+    {
+      "id": "ci-gcamera-stale-build-goldens",
+      "fixCommits": [
+        "f28e5e7a45096538ca79392141cdc3dce1017921"
+      ],
+      "property": "The CLI build vectors compare actual output bytes against the checked-in GCamera JPEG goldens.",
+      "test": {
+        "source": "tools/xtask/src/syntax.rs",
+        "name": "run_cases"
+      },
+      "negativeReplay": {
+        "kind": "restore-historical-build-goldens",
+        "revision": "2b95cc93a78fb39e7228f8aead3a070e57a0da1a",
+        "result": "assertion-failed",
+        "failure": "The first CLI build vector differs from the restored pre-GCamera byte golden.",
+        "logSha256": "30cf98e5fe98d371cf4f3c7464bd23d2f88c3d19879e33e496ca48b4bd8fcfb6"
+      }
+    }
+  ],
+  "reviewedRecordsWithoutIndependentDefects": [
+    {
+      "commits": [
+        "541b609c95ec4121fddf8d67de85182d21f59501",
+        "c15648cbda4543bed6ce5559a67ec4aea73caf8e",
+        "474b0dadac2351b4ca3be11958c7c83ac7711b3b"
+      ],
+      "reason": "These commits record observed results and references. The corresponding executable changes are assigned to their implementation commits."
+    },
+    {
+      "commits": [
+        "34a38e9b36881d0034a0781ada8f61c3a1e975fe",
+        "b0dfddea6ccb0306bc8f1f43a68b4627e5c5a1d9"
+      ],
+      "reason": "The vendor audit also corrected citation offsets, platform evidence scope and unloaded fixture references. The executable oracle corrections appear in the cases above."
+    },
+    {
+      "commits": [
+        "5f15d91dbb3e8cc8069c982f48004a29e76665bc",
+        "56d75579a9df5ffb52ab51533994242aec0d1312",
+        "ad52c835eb7d2a7e87923e7fcec3b93f14588b07"
+      ],
+      "reason": "The fixed-size table refactor and the formatting-only changes retain their existing behavioral tests."
+    },
+    {
+      "commits": [
+        "0170789d2ac40b3f1968ae6f867059363792cb52"
+      ],
+      "reason": "The Rust verification migration preserved the Python assertion and session ownership gates. Its runner-specific tests remain in the xtask suite."
+    },
+    {
+      "commits": [
+        "dc5f5d7ce5568e514b938d7b8a954a2db1e6ce41",
+        "b68a749677fd85dcc81dbefd5c28b66771e476e4"
+      ],
+      "reason": "File moves and link updates are exercised by the repository link and packaging checks."
+    }
+  ]
+}

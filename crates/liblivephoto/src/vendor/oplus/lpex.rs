@@ -205,13 +205,25 @@ mod tests {
 
     #[test]
     fn fractional_or_overflowing_vendor_time_is_not_truncated_into_an_exact_timestamp() {
-        for value in ["123.9", "9223372036854775808"] {
+        for (value, expected) in [
+            ("123.9", None),
+            ("-123.9", None),
+            ("9223372036854775808", None),
+            ("-9223372036854775809", None),
+            ("1e3", None),
+            (r#""1.5""#, None),
+            ("0", Some(0)),
+            ("9007199254740993", Some(9007199254740993)),
+            ("9223372036854775807", Some(i64::MAX)),
+            (r#""-9223372036854775808""#, Some(i64::MIN)),
+        ] {
             let input = format!("lpexLivePhotoExtension {{\"coverFramePts\":{value}}}");
             assert_eq!(
                 parse_first_lpex_object(input.as_bytes())
                     .unwrap()
                     .cover_frame_pts_us,
-                None
+                expected,
+                "{value}"
             );
         }
     }

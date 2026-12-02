@@ -3,6 +3,55 @@ import java.io.*;import java.nio.channels.FileChannel;import java.nio.file.*;imp
 /** Actual JVM/JNI acceptance; deliberately no test framework dependency. */
 public final class NativeSmoke {
   private static void check(boolean v,String message){if(!v)throw new AssertionError(message);}
+
+  private static void retainedSnapshotBudgetIsInclusive() throws IOException {
+    int maximum = NativeEngine.MAX_INPUT_BYTES;
+    for (int size : new int[]{0, 1, maximum, maximum + 1}) {
+      byte[] source = new byte[size];
+      try {
+        Input retained = Input.bytes(source);
+        check(size <= maximum, "oversized retained snapshot accepted");
+        if (size > 0) source[0] = 1;
+        byte[] copied = retained.snapshot(maximum, (phase, done, total) -> {});
+        check(copied.length == size && (size == 0 || copied[0] == 0), "snapshot retains the original bytes");
+      } catch (IllegalArgumentException error) {
+        check(size > maximum && error.getMessage().contains("snapshot retention"), "unexpected snapshot error");
+      }
+    }
+  }
+
+  private static void jsonNodeBudgetCountsTheRootAndEveryArrayMember() throws IOException {
+    int maximum = 1_048_576;
+    for (int members : new int[]{maximum - 2, maximum - 1, maximum, maximum + 1}) {
+      StringBuilder json = new StringBuilder(5 * members + 1).append('[');
+      for (int i = 0; i < members; i++) {
+        if (i != 0) json.append(',');
+        json.append("null");
+      }
+      json.append(']');
+      try {
+        List<?> decoded = (List<?>) Json.parse(json.toString());
+        check(members < maximum && decoded.size() == members, "JSON node budget ignored");
+      } catch (IOException error) {
+        check(members >= maximum && error.getMessage().contains("node limit"), "unexpected JSON node error");
+      }
+    }
+  }
+
+  private static void jsonNumberLengthIsBoundedWithoutRounding() throws IOException {
+    for (int length : new int[]{1, 1_023, 1_024, 1_025, 1_030}) {
+      char[] digits = new char[length];
+      Arrays.fill(digits, '9');
+      String value = new String(digits);
+      try {
+        Object decoded = Json.parse(value);
+        check(length <= 1_024 && value.equals(decoded.toString()), "JSON number was oversized or rounded");
+      } catch (IOException error) {
+        check(length > 1_024 && error.getMessage().contains("number length limit"), "unexpected JSON number error");
+      }
+    }
+  }
+
   public static void main(String[] args)throws Exception{
     Path demo=Paths.get(args[0]);NativeEngine engine=new NativeEngine();check(engine.version().success,"native version");byte[] still=Files.readAllBytes(demo.resolve("cover.jpg")),movie=Files.readAllBytes(demo.resolve("motion.mp4"));
     NativeResult built=engine.build(Input.bytes(still),Input.bytes(movie),new ExactTime(13,16),"google-jpeg");check(built.success,"native build: "+built.headerJson);byte[] motion=built.files.get(0).copyBytes();NativeResult parsed=engine.parse(Input.bytes(motion));check(parsed.success,"native parse");check(parsed.headerJson.contains("812500"),"exact parsed photo time");NativeResult extracted=engine.extract(Input.bytes(motion),false,true,false);check(extracted.success&&Arrays.equals(movie,extracted.files.get(0).copyBytes()),"byte-exact JNI extraction");check(engine.metadata(Input.path(demo.resolve("motion-photo.jpg"))).success,"metadata path");
@@ -36,11 +85,9 @@ public final class NativeSmoke {
     check(engine.execute(new Request("metadata").disableThirdParty(true),Input.bytes(agtmMotion),null).success,"provider controls across JNI");
     NativeResult blocks=engine.extractMetadata(Input.path(bindings.resolve("agtm-motion.jpg")));check(blocks.success&&!blocks.files.isEmpty(),"complete raw metadata blocks");boolean foundXmp=false;for(NativeResult.OutputFile file:blocks.files)if(file.mime.equals("application/rdf+xml")){foundXmp=true;check(new String(file.copyBytes(),java.nio.charset.StandardCharsets.UTF_8).contains("MotionPhoto"),"original XMP block");}check(foundXmp,"XMP not lost from metadata extraction");
     try{NativeResult.decode(new byte[]{1,2,3,4});throw new AssertionError("bad envelope accepted");}catch(IOException expected){}
-    try{Input.bytes(new byte[NativeEngine.MAX_INPUT_BYTES+1]);throw new AssertionError("oversized retained snapshot accepted");}catch(IllegalArgumentException expected){}
-    StringBuilder dense=new StringBuilder("[");for(int i=0;i<1048576;i++)dense.append("null,");dense.append("null]");
-    try{Json.parse(dense.toString());throw new AssertionError("JSON node budget ignored");}catch(IOException expected){check(expected.getMessage().contains("node limit"),"aggregate JSON node diagnostic");}
-    char[] hugeNumber=new char[1025];Arrays.fill(hugeNumber,'9');
-    try{Json.parse(new String(hugeNumber));throw new AssertionError("JSON number length budget ignored");}catch(IOException expected){check(expected.getMessage().contains("number length limit"),"JSON numeric allocation diagnostic");}
+    retainedSnapshotBudgetIsInclusive();
+    jsonNodeBudgetCountsTheRootAndEveryArrayMember();
+    jsonNumberLengthIsBoundedWithoutRounding();
     NativeResult vivo=engine.metadata(Input.bytes(Files.readAllBytes(bindings.resolve("vivo-stream-motion.jpg"))));check(vivo.success&&Boolean.TRUE.equals(vivo.metadata.get("verifiedMotion")),"vivo vector actual movie verification");boolean foundVivo=false;
     for(Object item:(List<?>)vivo.metadata.get("decoded")){Map<?,?> decoded=(Map<?,?>)item;if("vivo_media".equals(decoded.get("provider"))){Map<?,?> value=(Map<?,?>)decoded.get("value");List<?> streams=(List<?>)value.get("streams");check(streams.size()==3&&Boolean.TRUE.equals(value.get("duplicateKeys"))&&Boolean.FALSE.equals(value.get("streamSemanticsInterpreted"))&&Boolean.FALSE.equals(value.get("pairingVerified")),"ordered opaque streams without semantic or pair inference");Map<?,?> first=(Map<?,?>)streams.get(0);int index=((Number)first.get("blockIndex")).intValue();Map<?,?> block=(Map<?,?>)((List<?>)vivo.metadata.get("blocks")).get(index);check("00ff6f7061717565".equals(block.get("rawBytesHex")),"vivo stream byte identity through JNI");foundVivo=true;}}
     check(foundVivo,"vivo provider available through maintained JNI metadata");

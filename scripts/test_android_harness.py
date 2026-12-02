@@ -3,16 +3,121 @@
 import contextlib
 import io
 import json
+import os
+import re
 import subprocess
+import sys
 import tempfile
+import textwrap
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 import test_android as harness
+import build_android as builder
 
 
 def result(stdout='', stderr='', code=0, timeout=False):
     return {'returncode': code, 'stdout': stdout, 'stderr': stderr, 'timed_out': timeout}
+
+
+class InstalledSdk(unittest.TestCase):
+    def compile_command(self, root, installed, with_stubs):
+        sdk = root / 'sdk'
+        tools = sdk / 'build-tools/35.0.0'
+        ndk = sdk / 'ndk/27.0.0'
+        for name, complete in installed:
+            platform = sdk / 'platforms' / name
+            platform.mkdir(parents=True)
+            (platform / 'android.jar').touch()
+            if complete:
+                (platform / 'framework.aidl').touch()
+        tools.mkdir(parents=True)
+        (ndk / 'toolchains/llvm/prebuilt/linux-x86_64').mkdir(parents=True)
+        for executable in ['aapt2', 'aidl']:
+            (tools / executable).touch()
+        if with_stubs:
+            (tools / 'core-lambda-stubs.jar').touch()
+
+        class FirstCompilerInvocation(Exception):
+            pass
+
+        argv = ['build_android.py', '--sdk', str(sdk), '--ndk', str(ndk)]
+        with patch.object(builder, 'ROOT', root), patch.object(sys, 'argv', argv):
+            with patch.object(builder, 'run', side_effect=FirstCompilerInvocation) as run:
+                if with_stubs:
+                    with self.assertRaises(FirstCompilerInvocation):
+                        builder.main()
+                    run.assert_called_once()
+                    command = list(map(str, run.call_args.args[0]))
+                    self.assertIn('com.sun.tools.javac.Main', command)
+                    return command[command.index('-bootclasspath') + 1].split(os.pathsep)
+                with self.assertRaisesRegex(RuntimeError, 'missing SDK core lambda compile stubs'):
+                    builder.main()
+                run.assert_not_called()
+
+    def test_sdk_platform_selection_ignores_previews_and_incomplete_installs(self):
+        for api in [28, 35, 42]:
+            with self.subTest(api=api), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                installed = [(f'android-{api + 5}-preview', True), (f'android-{api + 1}', False),
+                             (f'android-{api}', True), (f'android-{api - 1}', True)]
+                classpath = self.compile_command(root, installed, True)
+                self.assertEqual(Path(classpath[0]).parent.name, f'android-{api}')
+
+    def test_sdk_lambda_stubs_are_required_and_join_the_compiler_boot_classpath(self):
+        for with_stubs in [False, True]:
+            with self.subTest(with_stubs=with_stubs), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                classpath = self.compile_command(root, [('android-35', True)], with_stubs)
+                if with_stubs:
+                    self.assertEqual(list(map(lambda name: Path(name).name, classpath)),
+                                     ['android.jar', 'core-lambda-stubs.jar'])
+
+    def test_sdkmanager_path_comes_from_installed_tools(self):
+        workflow = Path(__file__).resolve().parents[1] / '.github/workflows/android.yml'
+        block = re.search(r"python3 - <<'PY'\n(.*?)^          PY$", workflow.read_text(), re.M | re.S)
+        self.assertIsNotNone(block)
+        for installs, selected in [(['13.0'], '13.0'), (['13.0', 'latest'], 'latest'), ([], None)]:
+            with self.subTest(installs=installs), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                for version in installs:
+                    manager = root / 'cmdline-tools' / version / 'bin/sdkmanager'
+                    manager.parent.mkdir(parents=True)
+                    manager.touch()
+                paths = root / 'job-path'
+                run = subprocess.run([sys.executable, '-c', textwrap.dedent(block.group(1))],
+                                     env={**os.environ, 'ANDROID_HOME': str(root), 'GITHUB_PATH': str(paths)},
+                                     text=True, capture_output=True, timeout=10)
+                if selected is None:
+                    self.assertNotEqual(run.returncode, 0)
+                    self.assertIn('installed SDK has no sdkmanager', run.stderr)
+                    self.assertFalse(paths.exists())
+                else:
+                    self.assertEqual(run.returncode, 0, run.stderr)
+                    self.assertEqual(paths.read_text().splitlines(), [str(root / 'cmdline-tools' / selected / 'bin'),
+                                                                     str(root / 'platform-tools'), str(root / 'emulator')])
+
+    def test_avd_directories_are_owned_by_the_job(self):
+        workflow = Path(__file__).resolve().parents[1] / '.github/workflows/android.yml'
+        block = re.search(r'^          export ANDROID_USER_HOME=[^\n]*\n'
+                          r'(?:^          export ANDROID_[A-Z_]+=[^\n]*\n)*'
+                          r'^          mkdir -p [^\n]*$',
+                          workflow.read_text(), re.S | re.M)
+        self.assertIsNotNone(block)
+        report = '''printf '%s\n' "$ANDROID_USER_HOME" "$ANDROID_EMULATOR_HOME" "$ANDROID_AVD_HOME"'''
+        with tempfile.TemporaryDirectory() as tmp:
+            for name in ['runner', 'another runner']:
+                with self.subTest(directory=name):
+                    root = Path(tmp) / name
+                    run = subprocess.run(['bash', '-e', '-c', textwrap.dedent(block.group(0)) + '\n' + report],
+                                         env={**os.environ, 'RUNNER_TEMP': str(root)},
+                                         text=True, capture_output=True, check=True, timeout=10)
+                    user, emulator, avd = map(Path, run.stdout.splitlines())
+                    self.assertEqual(user, emulator)
+                    self.assertNotEqual(user, avd)
+                    for directory in [user, avd]:
+                        self.assertEqual(directory.parent, root)
+                        self.assertTrue(directory.is_dir())
 
 
 class Readiness(unittest.TestCase):
