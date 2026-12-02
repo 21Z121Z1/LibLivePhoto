@@ -31,6 +31,11 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android,x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-provider: github
+          key: android-ndk
+          cache-workspace-crates: "true"
       - name: Inspect installed SDK, NDK, licenses and virtualization
         run: |
           python3 - <<'PY'

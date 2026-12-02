@@ -24,6 +24,11 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-ios,aarch64-apple-ios-sim,x86_64-apple-ios
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-provider: github
+          key: apple-ios
+          cache-workspace-crates: "true"
       - run: cargo build --locked -p liblivephoto-native
       - run: python3 scripts/test_apple_harness.py
       - run: swift test --package-path apple
@@ -55,6 +60,11 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-provider: github
+          key: web-wasm
+          cache-workspace-crates: "true"
       - uses: actions/setup-node@v4
         with:
           node-version: 24
