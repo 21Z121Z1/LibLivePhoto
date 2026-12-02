@@ -128,43 +128,44 @@ pub fn test(root: &Path, source: Option<&Path>, build: Option<&Path>) -> Result<
 // CMake Unix Makefiles record the already-built reference libraries in link.txt.
 // Parse the same quoted words as the independent local harness without a shell.
 fn link_words(text: &str) -> Result<Vec<String>> {
-    let mut quote = None;
-    let mut escaped = false;
-    let mut started = false;
-    let mut word = String::new();
+    #[derive(Clone, Copy)]
+    enum Quote {
+        Unquoted,
+        Single,
+        Double,
+    }
+    let mut quote = Quote::Unquoted;
+    let mut word = None::<String>;
     let mut words = Vec::new();
-    for character in text.chars() {
-        if escaped {
-            word.push(character);
-            escaped = false;
-        } else if character == '\\' && quote != Some('\'') {
-            escaped = true;
-        } else if let Some(open) = quote {
-            if character == open {
-                quote = None;
-            } else {
-                word.push(character);
+    let mut characters = text.chars();
+    while let Some(character) = characters.next() {
+        match (quote, character) {
+            (Quote::Unquoted | Quote::Double, '\\') => {
+                let escaped = characters
+                    .next()
+                    .ok_or("unterminated reference link argument")?;
+                word.get_or_insert_with(String::new).push(escaped);
             }
-        } else if matches!(character, '\'' | '"') {
-            quote = Some(character);
-        } else if character.is_whitespace() {
-            if started {
-                words.push(std::mem::take(&mut word));
-                started = false;
+            (Quote::Unquoted, '\'') => {
+                quote = Quote::Single;
+                word.get_or_insert_with(String::new);
             }
-            continue;
-        } else {
-            word.push(character);
+            (Quote::Unquoted, '"') => {
+                quote = Quote::Double;
+                word.get_or_insert_with(String::new);
+            }
+            (Quote::Single, '\'') | (Quote::Double, '"') => quote = Quote::Unquoted,
+            (Quote::Unquoted, whitespace) if whitespace.is_whitespace() => {
+                words.extend(word.take());
+            }
+            _ => word.get_or_insert_with(String::new).push(character),
         }
-        started = true;
     }
     ensure(
-        quote.is_none() && !escaped,
+        matches!(quote, Quote::Unquoted),
         "unterminated reference link argument",
     )?;
-    if started {
-        words.push(word);
-    }
+    words.extend(word);
     Ok(words)
 }
 

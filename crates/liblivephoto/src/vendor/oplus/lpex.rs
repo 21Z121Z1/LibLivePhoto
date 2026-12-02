@@ -17,30 +17,32 @@ fn balanced_json_range(data: &[u8], start: usize) -> Option<std::ops::Range<usiz
     }
     let limit = data.len().min(start.checked_add(MAX_JSON_BYTES + 1)?);
     let mut depth = 0usize;
-    let mut in_string = false;
-    let mut escaping = false;
+    enum JsonPhase {
+        Object,
+        String,
+        Escape,
+    }
+    let mut phase = JsonPhase::Object;
     for (relative, byte) in data[start..limit].iter().copied().enumerate() {
         let index = start.checked_add(relative)?;
-        if in_string {
-            if escaping {
-                escaping = false;
-            } else if byte == b'\\' {
-                escaping = true;
-            } else if byte == b'"' {
-                in_string = false;
+        match (phase, byte) {
+            (JsonPhase::Escape, _) => phase = JsonPhase::String,
+            (JsonPhase::String, b'\\') => phase = JsonPhase::Escape,
+            (JsonPhase::String, b'"') => phase = JsonPhase::Object,
+            (JsonPhase::String, _) => phase = JsonPhase::String,
+            (JsonPhase::Object, b'"') => phase = JsonPhase::String,
+            (JsonPhase::Object, b'{') => {
+                depth = depth.checked_add(1)?;
+                phase = JsonPhase::Object;
             }
-            continue;
-        }
-        match byte {
-            b'"' => in_string = true,
-            b'{' => depth = depth.checked_add(1)?,
-            b'}' => {
+            (JsonPhase::Object, b'}') => {
                 depth = depth.checked_sub(1)?;
                 if depth == 0 {
                     return Some(start..index + 1);
                 }
+                phase = JsonPhase::Object;
             }
-            _ => {}
+            (JsonPhase::Object, _) => phase = JsonPhase::Object,
         }
     }
     None

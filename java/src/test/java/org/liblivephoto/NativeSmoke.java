@@ -62,6 +62,16 @@ public final class NativeSmoke {
     check("google-video-container-1.0-declarations".equals(format.metadata.get("profile"))&&format.metadata.get("checkedRules") instanceof List&&format.files.isEmpty(),"explicit native conformance report without format-wide certification");
     check(!engine.execute(new Request("conformance").option("profile","google-video-container-1.0").tracks(1,1),Input.bytes(movie),null).success,"ambiguous primary/secondary association rejected");
     AtomicReference<Runnable> pending=new AtomicReference<>();AtomicInteger callbacks=new AtomicInteger();NativeEngine.Operation op=engine.submit(pending::set,new Request("parse"),Input.bytes(motion),null,(p,n,t)->{},(r,e)->callbacks.incrementAndGet());check(op.cancel(),"cancel pending");pending.get().run();check(callbacks.get()==1&&op.state()==NativeEngine.Operation.State.CANCELLED,"terminal cancellation");
+    AtomicInteger rejectedCallbacks = new AtomicInteger();
+    NativeEngine.Operation rejected = engine.submit(task -> {
+      throw new java.util.concurrent.RejectedExecutionException("test rejection");
+    }, new Request("version"), null, null, (p,n,t) -> {}, (r,e) -> {
+      check(e instanceof java.util.concurrent.RejectedExecutionException, "executor rejection reported");
+      rejectedCallbacks.incrementAndGet();
+    });
+    check(rejected.state() == NativeEngine.Operation.State.FAILED && !rejected.cancel()
+        && rejectedCallbacks.get() == 1, "executor rejection is terminal");
+
     for(int i=0;i<32;i++){NativeResult loop=engine.parse(Input.bytes(motion));check(loop.success,"repeated JNI response lifetime");}
     ByteArrayOutputStream wire=new ByteArrayOutputStream();extracted.writeEnvelope(wire);NativeResult transported=NativeResult.readEnvelope(new ByteArrayInputStream(wire.toByteArray()),wire.size());check(transported.success&&Arrays.equals(movie,transported.files.get(0).copyBytes()),"streamed response preserves original payload");
     try{NativeResult.readEnvelope(new ByteArrayInputStream(wire.toByteArray()),16);throw new AssertionError("stream budget ignored");}catch(IOException expected){}

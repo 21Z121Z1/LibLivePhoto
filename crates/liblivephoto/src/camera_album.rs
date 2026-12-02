@@ -82,14 +82,12 @@ pub(crate) fn json_fields(bytes: &[u8]) -> Result<Value, Error> {
                 tokens += 1;
                 let start = pos;
                 pos += 1;
-                let mut escaped = false;
                 while pos < bytes.len() {
-                    let byte = bytes[pos];
-                    if !escaped && byte == b'"' {
-                        break;
+                    match bytes[pos] {
+                        b'"' => break,
+                        b'\\' if pos + 1 < bytes.len() => pos += 2,
+                        _ => pos += 1,
                     }
-                    escaped = !escaped && byte == b'\\';
-                    pos += 1;
                 }
                 if pos == bytes.len() {
                     return Err(mismatch("CameraAlbum JSON string"));

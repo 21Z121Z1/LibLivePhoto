@@ -36,6 +36,33 @@ public enum PhotoKitAdapter {
     public static func resources(for asset: PHAsset) -> [PHAssetResource] { PHAssetResource.assetResources(for: asset) }
     public static func resources(for livePhoto: PHLivePhoto) -> [PHAssetResource] { PHAssetResource.assetResources(for: livePhoto) }
 
+    private enum ExportBuffer {
+        case collecting(Data)
+        case failed(Error)
+        case drained
+
+        mutating func append(_ chunk: Data, limit: Int) {
+            guard case .collecting(var bytes) = self else { return }
+            guard chunk.count <= limit - bytes.count else {
+                self = .failed(LivePhotoAdapterError.inputLimit)
+                return
+            }
+            self = .drained // Transfer ownership before mutating the Data buffer.
+            bytes.append(chunk)
+            self = .collecting(bytes)
+        }
+
+        mutating func take() throws -> Data {
+            let previous = self
+            self = .drained
+            switch previous {
+            case .collecting(let bytes): return bytes
+            case .failed(let error): throw error
+            case .drained: throw LivePhotoAdapterError.cancelled
+            }
+        }
+    }
+
     /// Export one chosen resource, preserving its bytes. The caller explicitly
     /// selects photo/pairedVideo/fullSizePairedVideo/adjustment resources from
     /// the complete inventory. No first-video heuristic or filename pairing.
@@ -45,27 +72,34 @@ public enum PhotoKitAdapter {
         guard maxBytes > 0 else { op.finish(.failure(LivePhotoAdapterError.inputLimit)); return op }
         let options = PHAssetResourceRequestOptions(); options.isNetworkAccessAllowed = networkAccessAllowed
         options.progressHandler = { fraction in op.report(.init(.exporting, fraction: fraction)) }
-        let lock = NSLock(); var bytes = Data(); var failure: Error?
+        let lock = NSLock()
+        var buffer = ExportBuffer.collecting(Data())
         op.report(.init(.exporting))
         let manager = PHAssetResourceManager.default()
         let request = manager.requestData(for: resource, options: options, dataReceivedHandler: { chunk in
             lock.lock(); defer { lock.unlock() }
-            guard op.state == .running, failure == nil else { return }
-            guard chunk.count <= maxBytes - bytes.count else { failure = LivePhotoAdapterError.inputLimit; bytes.removeAll(); return }
-            bytes.append(chunk)
+            guard op.state == .running else { return }
+            buffer.append(chunk, limit: maxBytes)
         }, completionHandler: { error in
-            lock.lock(); defer { lock.unlock() }
+            lock.lock()
+            if case .drained = buffer { lock.unlock(); return }
+            let received = Result { try buffer.take() }
+            lock.unlock()
             guard op.state == .running else { return }
             do {
-                if let error = error ?? failure { throw error }
+                if let error = error { throw error }
+                let bytes = try received.get()
                 // Publication cannot overwrite an existing file. An I/O error may
                 // leave a partial new output; originals are never overwritten.
                 guard op.beginCommit() else { return }
                 try bytes.write(to: destination, options: .withoutOverwriting)
-                bytes.removeAll(); op.finish(.success(destination))
-            } catch { bytes.removeAll(); op.finish(.failure(error)) }
+                op.finish(.success(destination))
+            } catch { op.finish(.failure(error)) }
         })
-        op.installCancellation { manager.cancelDataRequest(request); lock.lock(); bytes.removeAll(); lock.unlock() }
+        op.installCancellation {
+            manager.cancelDataRequest(request)
+            lock.lock(); buffer = .drained; lock.unlock()
+        }
         return op
     }
     /// Call only after the host obtains Photo Library add permission. PhotoKit

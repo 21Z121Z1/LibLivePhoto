@@ -618,8 +618,6 @@ struct JpegHead {
     xmp: Option<Vec<u8>>,
     iso_21496_1_urn: Option<String>,
     eoi_end: Option<u64>,
-    #[allow(dead_code)]
-    sos_end: u64,
 }
 
 fn find_bytes(haystack: &[u8], needle: &[u8], start: usize) -> Option<usize> {
@@ -674,28 +672,35 @@ fn scan_jpeg_head<R: Read + Seek>(
         return Err(MotionPhotoReadError::InvalidStill);
     }
     let mut pos = 2u64;
-    let mut xmp = None;
+    enum XmpPackets {
+        Absent,
+        Single(Vec<u8>),
+        Multiple,
+    }
+    let mut packets = XmpPackets::Absent;
     let mut iso_21496_1_urn = None;
-    let mut multiple_xmp = false;
-    let mut scan_ok = true;
-    let mut eoi_end = None;
-    let mut sos_end = 0u64;
+    #[derive(Clone, Copy)]
+    enum HeaderEnd {
+        ScanOrEof,
+        Image(u64),
+        Invalid,
+    }
     let mut segments = 0usize;
-    'segments: while pos < file_size {
+    let end = 'segments: loop {
+        if pos >= file_size {
+            break HeaderEnd::ScanOrEof;
+        }
         segments += 1;
         if segments > MAX_JPEG_SEGMENTS {
-            scan_ok = false;
-            break;
+            break HeaderEnd::Invalid;
         }
         if budget.read_at(pos, 1)?[0] != 0xFF {
-            scan_ok = false;
-            break;
+            break HeaderEnd::Invalid;
         }
         let mut cursor = pos + 1;
         let marker = loop {
             if cursor >= file_size {
-                scan_ok = false;
-                break 'segments;
+                break 'segments HeaderEnd::Invalid;
             }
             let byte = budget.read_at(cursor, 1)?[0];
             if byte == 0xFF {
@@ -707,12 +712,10 @@ fn scan_jpeg_head<R: Read + Seek>(
         cursor += 1;
         match marker {
             0xD9 => {
-                eoi_end = Some(cursor);
-                break;
+                break HeaderEnd::Image(cursor);
             }
             0xD8 => {
-                scan_ok = false;
-                break;
+                break HeaderEnd::Invalid;
             }
             0x01 | 0xD0..=0xD7 => {
                 pos = cursor;
@@ -721,22 +724,19 @@ fn scan_jpeg_head<R: Read + Seek>(
             _ => {}
         }
         if cursor + 2 > file_size {
-            scan_ok = false;
-            break;
+            break HeaderEnd::Invalid;
         }
         let length_bytes = budget.read_at(cursor, 2)?;
         let length = usize::from(u16::from_be_bytes([length_bytes[0], length_bytes[1]]));
         if length < 2 {
-            scan_ok = false;
-            break;
+            break HeaderEnd::Invalid;
         }
         let payload_start = cursor + 2;
         let segment_end = cursor
             .checked_add(length as u64)
             .ok_or_else(invalid_range)?;
         if segment_end > file_size {
-            scan_ok = false;
-            break;
+            break HeaderEnd::Invalid;
         }
         if marker == 0xE1 && length > 2 {
             let payload_length = length - 2;
@@ -747,13 +747,13 @@ fn scan_jpeg_head<R: Read + Seek>(
                 if packet_length > budget.max_metadata_bytes.min(MAX_XMP_BYTES) {
                     return Err(input_limit());
                 }
-                if xmp.is_some() {
-                    multiple_xmp = true;
-                } else {
-                    let packet = budget
-                        .read_at(payload_start + JPEG_XMP_PREFIX.len() as u64, packet_length)?;
-                    xmp = Some(packet);
-                }
+                packets = match packets {
+                    XmpPackets::Absent => XmpPackets::Single(
+                        budget
+                            .read_at(payload_start + JPEG_XMP_PREFIX.len() as u64, packet_length)?,
+                    ),
+                    XmpPackets::Single(_) | XmpPackets::Multiple => XmpPackets::Multiple,
+                };
             }
         } else if marker == 0xE2 && length > 2 && iso_21496_1_urn.is_none() {
             let payload_length = length - 2;
@@ -763,19 +763,22 @@ fn scan_jpeg_head<R: Read + Seek>(
         }
         pos = segment_end;
         if marker == 0xDA {
-            sos_end = pos;
-            break;
+            break HeaderEnd::ScanOrEof;
         }
-    }
-    if (scan_ok || eoi_end.is_some()) && !multiple_xmp {
-    } else {
-        xmp = raw_xmp_scan(budget)?;
-    }
+    };
+    let xmp = match (end, packets) {
+        (HeaderEnd::Invalid, _) | (_, XmpPackets::Multiple) => raw_xmp_scan(budget)?,
+        (_, XmpPackets::Single(packet)) => Some(packet),
+        (_, XmpPackets::Absent) => None,
+    };
+    let eoi_end = match end {
+        HeaderEnd::Image(offset) => Some(offset),
+        HeaderEnd::ScanOrEof | HeaderEnd::Invalid => None,
+    };
     Ok(JpegHead {
         xmp,
         iso_21496_1_urn,
         eoi_end,
-        sos_end,
     })
 }
 

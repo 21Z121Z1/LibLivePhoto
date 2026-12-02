@@ -64,6 +64,7 @@ public abstract class MotionPhotoService extends Service {
                            ParcelFileDescriptor movie, long mo, long ml, ParcelFileDescriptor output,
                            IOperationCallback callback) {
             ParcelFileDescriptor p = null, m = null, out = null;
+            Work work = null;
             try {
                 requireOwner(); p = own(primary); m = own(movie); out = own(output);
                 if (request == null || request.length() > 65536 || callback == null || out == null)
@@ -77,13 +78,13 @@ public abstract class MotionPhotoService extends Service {
                 if (pl + ml > limit) throw new IllegalArgumentException(streaming ? "aggregate streaming input limit is 2 GiB" : "aggregate service input limit is 32 MiB");
                 if (!OsConstants.S_ISFIFO(Os.fstat(out.getFileDescriptor()).st_mode))
                     throw new IllegalArgumentException("output must be a pipe; file publication belongs to the client");
-                Work work = new Work(nextId.getAndIncrement(), request, action, streaming, p, po, pl, m, mo, ml, out, callback);
+                work = new Work(nextId.getAndIncrement(), request, action, streaming, p, po, pl, m, mo, ml, out, callback);
                 active.put(work.id, work);
                 try { callback.asBinder().linkToDeath(work, 0); executor.execute(work); }
                 catch (Exception e) { work.cancel("service queue full or callback died"); throw e; }
                 return work.id;
             } catch (Exception e) {
-                close(p); close(m); close(out);
+                if (work == null) { close(p); close(m); close(out); }
                 throw new IllegalArgumentException(e.getMessage(), e);
             } finally {
                 // If validation failed before taking ownership, close the IPC
@@ -96,37 +97,46 @@ public abstract class MotionPhotoService extends Service {
         public void cancel(long id) { requireOwner(); Work work = active.get(id); if (work != null) work.cancel("cancelled"); }
     };
 
+    private enum WorkState { QUEUED, RUNNING, COMPLETED, CANCELLED }
+
     private final class Work implements Runnable, IBinder.DeathRecipient {
         final long id, po, pl, mo, ml;
         final String request, action;
         final boolean streaming;
         final ParcelFileDescriptor primary, movie, output;
         final IOperationCallback callback;
-        final AtomicBoolean terminal = new AtomicBoolean(), cleaned = new AtomicBoolean();
+        final Object outputLock = new Object();
+        final AtomicReference<WorkState> state = new AtomicReference<>(WorkState.QUEUED);
         Work(long id, String request, String action, boolean streaming, ParcelFileDescriptor p, long po, long pl,
              ParcelFileDescriptor m, long mo, long ml, ParcelFileDescriptor out, IOperationCallback callback) {
             this.id=id;this.request=request;this.action=action;this.streaming=streaming;this.primary=p;this.po=po;this.pl=pl;movie=m;this.mo=mo;this.ml=ml;output=out;this.callback=callback;
         }
         public void binderDied() { cancel("client process died"); }
         void cleanup() {
-            if (!cleaned.compareAndSet(false, true)) return;
             active.remove(id); try { callback.asBinder().unlinkToDeath(this, 0); } catch (NoSuchElementException ignored) {}
             close(primary); close(movie); close(output);
         }
         void cancel(String reason) {
-            if (!terminal.compareAndSet(false, true)) return;
+            WorkState previous;
+            do {
+                previous = state.get();
+                if (previous != WorkState.QUEUED && previous != WorkState.RUNNING) return;
+            } while (!state.compareAndSet(previous, WorkState.CANCELLED));
             trace("work.cancel", id);
             executor.remove(this);
-            try { output.closeWithError(reason); } catch (IOException ignored) {}
-            cleanup();
+            synchronized (outputLock) {
+                try { output.closeWithError(reason); } catch (IOException ignored) {}
+            }
+            // The running thread owns the input descriptors until native work returns.
+            if (previous == WorkState.QUEUED) cleanup();
             try { callback.finished(id, false, reason); } catch (RemoteException ignored) {}
         }
         public void run() {
-            if (terminal.get()) return;
+            if (!state.compareAndSet(WorkState.QUEUED, WorkState.RUNNING)) return;
             trace("work.begin", id);
             try {
                 NativeEngine.Progress progress = (phase, n, total) -> {
-                    if (terminal.get()) throw new CancellationException("cancelled");
+                    if (state.get() == WorkState.CANCELLED) throw new CancellationException("cancelled");
                     try { callback.progress(id, phase, n, total); }
                     catch (RemoteException e) { throw new CancellationException("callback disconnected"); }
                 };
@@ -139,9 +149,16 @@ public abstract class MotionPhotoService extends Service {
                             try (OutputStream out = new ParcelFileDescriptor.AutoCloseOutputStream(output)) { probe.writeEnvelope(out); }
                             success = probe.success;
                         } else {
-                            int status = engine.processStreamFd(request, primary.getFd(), po, pl, output.getFd());
-                            try (OutputStream ignored = new ParcelFileDescriptor.AutoCloseOutputStream(output)) { }
-                            success = status == 0;
+                            ParcelFileDescriptor nativeOutput;
+                            synchronized (outputLock) {
+                                if (state.get() != WorkState.RUNNING) return;
+                                nativeOutput = ParcelFileDescriptor.dup(output.getFileDescriptor());
+                            }
+                            // Native code borrows a stable descriptor while cancel can
+                            // signal the reliable pipe using the service's original.
+                            try (ParcelFileDescriptor ownedOutput = nativeOutput) {
+                                success = engine.processStreamFd(request, primary.getFd(), po, pl, ownedOutput.getFd()) == 0;
+                            }
                         }
                     } catch (Exception | LinkageError e) {
                         try (OutputStream out = new ParcelFileDescriptor.AutoCloseOutputStream(output)) {
@@ -149,7 +166,7 @@ public abstract class MotionPhotoService extends Service {
                         } catch (IOException ignored) { }
                         success = false;
                     }
-                    if (terminal.compareAndSet(false, true)) callback.finished(id, success, success ? "complete" : "streaming diagnostics");
+                    if (state.compareAndSet(WorkState.RUNNING, WorkState.COMPLETED)) callback.finished(id, success, success ? "complete" : "streaming diagnostics");
                     return;
                 }
                 // AutoCloseInputStream owns only the service's IPC copies.
@@ -163,20 +180,20 @@ public abstract class MotionPhotoService extends Service {
                                 m == null ? null : Input.range(m.getChannel(), mo, ml), progress);
                         trace("native.return", id);
                     } catch (Exception | LinkageError e) {
-                        if (terminal.get()) return;
+                        if (state.get() == WorkState.CANCELLED) return;
                         result = NativeResult.failure(e.getClass().getSimpleName() + ": " + e.getMessage());
                     }
-                    if (terminal.get()) return;
+                    if (state.get() == WorkState.CANCELLED) return;
                     // A pipe can contain a partial response when cancelled or
                     // disconnected. Clients decode completely before publication.
                     try (OutputStream out = new ParcelFileDescriptor.AutoCloseOutputStream(output)) { result.writeEnvelope(out); }
-                    if (terminal.compareAndSet(false, true)) {
+                    if (state.compareAndSet(WorkState.RUNNING, WorkState.COMPLETED)) {
                         callback.finished(id, result.success, result.success ? "complete" : "core returned diagnostics");
                     }
                 }
             } catch (Throwable e) {
                 cancel(e.getClass().getSimpleName() + ": " + e.getMessage());
-            } finally { trace("work.end", id); if (terminal.get()) cleanup(); }
+            } finally { trace("work.end", id); cleanup(); }
         }
     }
     @Override public void onCreate() { super.onCreate(); trace("create", 0); }
@@ -184,6 +201,7 @@ public abstract class MotionPhotoService extends Service {
     @Override public boolean onUnbind(Intent intent) { trace("unbind", 0); return super.onUnbind(intent); }
     @Override public void onDestroy() {
         trace("destroy.begin", 0);
+        executor.shutdown();
         for (Work work : active.values()) work.cancel("service destroyed");
         executor.shutdownNow(); super.onDestroy(); trace("destroy.return", 0);
     }

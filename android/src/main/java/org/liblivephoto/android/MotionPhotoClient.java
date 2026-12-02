@@ -24,8 +24,10 @@ public final class MotionPhotoClient implements AutoCloseable {
     private final Set<Operation> active = ConcurrentHashMap.newKeySet();
     private final ThreadPoolExecutor readers = new ThreadPoolExecutor(2, 2, 0, TimeUnit.SECONDS,
             new ArrayBlockingQueue<Runnable>(8));
-    private final AtomicBoolean closed = new AtomicBoolean();
-    private volatile IMotionPhotoService service;
+    private enum ConnectionState { BINDING, CONNECTED, DISCONNECTED, CLOSED }
+    private final Object connectionLock = new Object();
+    private ConnectionState connectionState = ConnectionState.BINDING;
+    private IMotionPhotoService service;
     private volatile boolean bound;
 
     private void trace(String event, String detail) {
@@ -41,14 +43,21 @@ public final class MotionPhotoClient implements AutoCloseable {
 
     private final ServiceConnection connection = new ServiceConnection() {
         public void onServiceConnected(ComponentName name, IBinder binder) {
-            trace("callback.connected", "closed=" + closed.get() + " binderAlive=" + binder.isBinderAlive());
-            if (closed.get()) return;
-            service = IMotionPhotoService.Stub.asInterface(binder);
+            trace("callback.connected", "binderAlive=" + binder.isBinderAlive());
+            synchronized (connectionLock) {
+                if (connectionState == ConnectionState.CLOSED) return;
+            }
+            IMotionPhotoService remote = IMotionPhotoService.Stub.asInterface(binder);
             try {
                 trace("handshake.begin", "");
-                int version = service.apiVersion();
+                int version = remote.apiVersion();
                 trace("handshake.return", "version=" + version);
                 if (version != 1) throw new IOException("service API mismatch");
+                synchronized (connectionLock) {
+                    if (connectionState == ConnectionState.CLOSED) return;
+                    service = remote;
+                    connectionState = ConnectionState.CONNECTED;
+                }
                 boolean completed = ready.complete(MotionPhotoClient.this);
                 trace("ready.complete", "won=" + completed);
             } catch (Throwable e) { trace("handshake.error", e.getClass().getName()); fail(e); }
@@ -73,9 +82,15 @@ public final class MotionPhotoClient implements AutoCloseable {
     }
     public CompletableFuture<MotionPhotoClient> ready() { return ready; }
     public int remoteProcessId() throws RemoteException {
-        IMotionPhotoService remote = service;
-        if (remote == null || closed.get()) throw new IllegalStateException("client is not connected");
+        IMotionPhotoService remote = connectedService();
         return remote.processId();
+    }
+
+    private IMotionPhotoService connectedService() {
+        synchronized (connectionLock) {
+            if (connectionState != ConnectionState.CONNECTED) throw new IllegalStateException("client is not connected");
+            return service;
+        }
     }
 
     public static final class Source {
@@ -94,8 +109,7 @@ public final class MotionPhotoClient implements AutoCloseable {
     /** Submit only after ready(). Media never travels through Binder byte arrays.
      * Completion and progress may arrive off the main thread. The caller owns UI dispatch. */
     public Operation execute(Request request, Source primary, Source movie, NativeEngine.Progress progress) throws IOException, RemoteException {
-        IMotionPhotoService remote = service;
-        if (remote == null || closed.get()) throw new IllegalStateException("client is not connected");
+        IMotionPhotoService remote = connectedService();
         boolean streaming = MotionPhotoService.useStreaming(request.action(), primary == null ? 0 : primary.length, movie != null);
         long limit = streaming ? MotionPhotoService.MAX_STREAM_INPUT_BYTES : MotionPhotoService.MAX_INPUT_BYTES;
         if (streaming && (primary == null || movie != null))
@@ -103,15 +117,19 @@ public final class MotionPhotoClient implements AutoCloseable {
         if ((primary == null ? 0 : primary.length) + (movie == null ? 0 : movie.length) > limit)
             throw new IOException(streaming ? "aggregate streaming limit is 2 GiB" : "aggregate service input limit is 32 MiB");
         ParcelFileDescriptor[] pipe = ParcelFileDescriptor.createReliablePipe();
-        Operation op = new Operation(remote, pipe[0], progress); active.add(op);
+        Operation op = new Operation(remote, pipe[0], progress);
         try (ParcelFileDescriptor p = primary == null ? null : ParcelFileDescriptor.dup(primary.descriptor.getFileDescriptor());
              ParcelFileDescriptor m = movie == null ? null : ParcelFileDescriptor.dup(movie.descriptor.getFileDescriptor());
              ParcelFileDescriptor out = pipe[1]) {
-            readers.execute(op::read);
+            synchronized (connectionLock) {
+                if (connectionState != ConnectionState.CONNECTED || service != remote)
+                    throw new IOException("service disconnected before submission");
+                active.add(op);
+                readers.execute(op::read);
+            }
             long id = remote.submit(request.toJson(), p, primary == null ? 0 : primary.offset, primary == null ? 0 : primary.length,
                     m, movie == null ? 0 : movie.offset, movie == null ? 0 : movie.length, out, op.callback);
-            op.id.set(id);
-            if (op.terminal.get()) remote.cancel(id);
+            op.submitted(id);
             return op;
         } catch (IOException | RemoteException | RuntimeException | Error e) {
             try { pipe[1].close(); } catch (IOException ignored) {}
@@ -134,16 +152,18 @@ public final class MotionPhotoClient implements AutoCloseable {
     public Operation extractVideo(Source primary, NativeEngine.Progress progress) throws IOException, RemoteException {
         return execute(new Request("extract").option("video", true).option("still", false).option("xmp", false), primary, null, progress);
     }
+    private enum OperationState { SUBMITTING, SUBMITTED, COMPLETED, FAILED }
+
     public final class Operation {
         private final IMotionPhotoService remote;
         private final ParcelFileDescriptor input;
         private final NativeEngine.Progress progress;
-        private final AtomicLong id = new AtomicLong();
-        private final AtomicBoolean terminal = new AtomicBoolean();
+        private OperationState state = OperationState.SUBMITTING;
+        private long id;
         private final CompletableFuture<NativeResult> result = new CompletableFuture<>();
         private final IOperationCallback callback = new IOperationCallback.Stub() {
             public void progress(long operationId, String phase, long n, long total) {
-                if (!terminal.get() && progress != null) try { progress.update(phase, n, total); } catch (RuntimeException ignored) {}
+                if (isActive() && progress != null) try { progress.update(phase, n, total); } catch (RuntimeException ignored) {}
             }
             public void finished(long operationId, boolean success, String diagnostic) {
                 // The complete envelope is authoritative. A cancellation/error
@@ -155,32 +175,65 @@ public final class MotionPhotoClient implements AutoCloseable {
         private void read() {
             try (InputStream in = new ParcelFileDescriptor.AutoCloseInputStream(input)) {
                 NativeResult value = NativeResult.readEnvelope(in, 160 * 1024 * 1024);
-                if (terminal.compareAndSet(false, true)) result.complete(value);
+                if (finish(OperationState.COMPLETED)) result.complete(value);
             } catch (Throwable e) { fail(e); }
             finally { active.remove(this); }
         }
-        private boolean fail(Throwable error) {
-            if (terminal.compareAndSet(false, true)) {
-                result.completeExceptionally(error);
-                try { input.close(); } catch (IOException ignored) {}
-                active.remove(this);
-                long currentId = id.get(); if (currentId != 0) try { remote.cancel(currentId); } catch (RemoteException | RuntimeException ignored) {}
-                return true;
+        private synchronized boolean isActive() {
+            return state == OperationState.SUBMITTING || state == OperationState.SUBMITTED;
+        }
+        private synchronized boolean finish(OperationState next) {
+            if (!isActive()) return false;
+            state = next;
+            return true;
+        }
+        private void submitted(long operationId) {
+            synchronized (this) {
+                if (state == OperationState.SUBMITTING) {
+                    id = operationId;
+                    state = OperationState.SUBMITTED;
+                    return;
+                }
+                if (state != OperationState.FAILED) return;
             }
-            return false;
+            cancelRemote(operationId);
+        }
+        private void cancelRemote(long operationId) {
+            try { remote.cancel(operationId); } catch (RemoteException | RuntimeException ignored) {}
+        }
+        private boolean fail(Throwable error) {
+            if (!finish(OperationState.FAILED)) return false;
+            try { input.close(); } catch (IOException ignored) {}
+            active.remove(this);
+            result.completeExceptionally(error);
+            // A concurrent submit publishes its ID or observes FAILED and cancels it.
+            if (id != 0) cancelRemote(id);
+            return true;
         }
         public boolean cancel() {
             return fail(new CancellationException("cancelled"));
         }
     }
     private void fail(Throwable error) {
-        ready.completeExceptionally(error); service = null;
+        synchronized (connectionLock) {
+            if (connectionState == ConnectionState.CLOSED) return;
+            connectionState = ConnectionState.DISCONNECTED;
+            service = null;
+        }
+        failPending(error);
+    }
+    private void failPending(Throwable error) {
+        ready.completeExceptionally(error);
         for (Operation op : active) op.fail(error);
     }
     @Override public void close() {
-        if (!closed.compareAndSet(false, true)) return;
+        synchronized (connectionLock) {
+            if (connectionState == ConnectionState.CLOSED) return;
+            connectionState = ConnectionState.CLOSED;
+            service = null;
+        }
         trace("close.begin", "bound=" + bound);
-        fail(new CancellationException("client closed"));
+        failPending(new CancellationException("client closed"));
         if (bound) { trace("unbind.begin", ""); context.unbindService(connection); bound = false; trace("unbind.return", ""); }
         readers.shutdownNow();
         trace("close.return", "");
