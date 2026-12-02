@@ -22,9 +22,7 @@ use crate::{
     VendorDialect,
 };
 
-/// Maximum XMP bytes the Android/HEIF recognition contract scans.
 const MAX_XMP_BYTES: usize = 4 * 1024 * 1024;
-/// Adobe XMP JPEG APP1 namespace prefix.
 const JPEG_XMP_PREFIX: &[u8] = b"http://ns.adobe.com/xap/1.0/\0";
 /// Upper bounds on structural walks. Every limit fails closed.
 const MAX_JPEG_SEGMENTS: usize = 4096;
@@ -32,7 +30,6 @@ const MAX_TOP_LEVEL_BOXES: usize = 4096;
 const MAX_NORMALIZE_BOXES: usize = 512;
 const MAX_SEF_RECORDS: usize = 4096;
 const MAX_HONOR_RECORDS: usize = 128;
-/// Largest ftyp payload read for brand inspection.
 const MAX_FTYP_PAYLOAD: u64 = 4096;
 /// Head window searched when a malformed JPEG forces the raw XMP fallback.
 const MAX_JPEG_HEAD_PROBE: u64 = 64 * 1024;
@@ -83,8 +80,8 @@ impl Default for ProbeOptions {
 }
 
 /// A bounded streaming recognition result. Byte-range fields are absolute
-/// offsets in the probed file. bytes_read is the exact number of bytes the
-/// probe pulled from the reader, for budget auditing by hosts.
+/// offsets in the probed file. `bytes_read` counts the distinct file bytes
+/// supplied by the reader. Repeated reads of the same offset count once.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProbeResult {
     pub is_motion_photo: bool,
@@ -196,9 +193,6 @@ fn blank_result() -> ProbeResult {
     }
 }
 
-/// All reads performed by the probe go through this wrapper. It tracks the
-/// exact byte count for host budget auditing and enforces the per-buffer and
-/// tail-window caps.
 struct BudgetReader<'r, R: Read + Seek> {
     reader: &'r mut R,
     file_size: u64,
@@ -315,10 +309,6 @@ fn probe_inner<R: Read + Seek>(
         Ok(blank_result())
     }
 }
-
-// ---------------------------------------------------------------------------
-// Generic structural helpers
-// ---------------------------------------------------------------------------
 
 fn printable_fourcc(kind: &[u8]) -> bool {
     kind.len() == 4 && kind.iter().all(|byte| (0x20..=0x7e).contains(byte))
@@ -541,7 +531,6 @@ fn ftyp_start_ok<R: Read + Seek>(
         .is_some_and(|brand| brand.iter().all(|byte| (0x20..=0x7e).contains(byte))))
 }
 
-/// motion_video::container_mime equivalent for a declared movie range.
 fn movie_mime<R: Read + Seek>(
     budget: &mut BudgetReader<'_, R>,
     start: u64,
@@ -567,10 +556,6 @@ fn movie_mime<R: Read + Seek>(
         "video/mp4"
     })
 }
-
-// ---------------------------------------------------------------------------
-// Shared final assembly
-// ---------------------------------------------------------------------------
 
 struct MotionInfo {
     format: AssetFormat,
@@ -628,10 +613,6 @@ fn still_mime_from_ftyp(ftyp_payload: &[u8]) -> Option<&'static str> {
     }
     Some(if avif { "image/avif" } else { "image/heic" })
 }
-
-// ---------------------------------------------------------------------------
-// JPEG path
-// ---------------------------------------------------------------------------
 
 struct JpegHead {
     xmp: Option<Vec<u8>>,
@@ -787,8 +768,6 @@ fn scan_jpeg_head<R: Read + Seek>(
         }
     }
     if (scan_ok || eoi_end.is_some()) && !multiple_xmp {
-        // The segment walk succeeded (or ended at EOI): jpeg_write::read_xmp
-        // returns its selected packet directly.
     } else {
         xmp = raw_xmp_scan(budget)?;
     }
@@ -830,8 +809,6 @@ fn probe_jpeg<R: Read + Seek>(
     let head = scan_jpeg_head(budget)?;
     let mode = effective_mode(options.mode);
 
-    // Samsung SEF is evaluated before every other provider, exactly as in the
-    // facade: malformed SEF directories fail the whole read.
     let sef = parse_sef(budget, true, None)?;
     let honor = inspect_honor(budget, &head)?;
     if let Some(honor) = &honor {
@@ -846,8 +823,6 @@ fn probe_jpeg<R: Read + Seek>(
         }
     }
 
-    // Compatible mode performs the OPPO vendor enrichment before the standard
-    // Android provider. Olive (OpCamera/JXRS) trailers are JPEG-only.
     let mut lpex = None;
     if mode != ParseMode::Strict {
         lpex = find_lpex(budget, head.xmp.as_deref())?;
@@ -1138,10 +1113,6 @@ fn inspect_jpeg_probe<R: Read + Seek>(
     Ok((summary.has_gain_map || summary.jpeg_mpf.is_some()).then_some(summary))
 }
 
-// ---------------------------------------------------------------------------
-// Android/XMP directory path shared by JPEG stills
-// ---------------------------------------------------------------------------
-
 struct AndroidInfo {
     kind: crate::MotionPhotoSourceKind,
     is_oppo: bool,
@@ -1152,8 +1123,6 @@ struct AndroidInfo {
     force_layout: Option<PhysicalLayout>,
 }
 
-/// Re-implementation of android::parse_android_motion_photo for a streaming
-/// still whose XMP packet is already bounded.
 fn android_from_jpeg<R: Read + Seek>(
     budget: &mut BudgetReader<'_, R>,
     xmp: Option<&[u8]>,
@@ -1209,8 +1178,6 @@ fn android_from_jpeg<R: Read + Seek>(
         None => None,
     };
     if kind == crate::MotionPhotoSourceKind::AndroidHeifMotionPhotoV1 {
-        // A HEIF item directory inside a JPEG source cannot resolve: the
-        // reference implementation fails on the missing top-level boxes.
         return Err(parse_error(MotionPhotoError::InvalidVideoPayload));
     }
     let (still_range, video_range) = derive_jpeg_ranges(&items, file_size)?;
@@ -1231,7 +1198,6 @@ fn android_from_jpeg<R: Read + Seek>(
     }))
 }
 
-/// Exact copy of android::derive_jpeg_style_ranges (private in android.rs).
 fn derive_jpeg_ranges(
     items: &[crate::model::MotionPhotoItem],
     file_size: u64,
@@ -1274,8 +1240,6 @@ fn derive_jpeg_ranges(
     ))
 }
 
-/// Facade equivalent: android provider result -> physical ranges, layout,
-/// format, dialect, presentation and strict diagnostics.
 fn finish_android<R: Read + Seek>(
     budget: &mut BudgetReader<'_, R>,
     mut info: AndroidInfo,
@@ -1364,10 +1328,6 @@ fn finish_meizu(
     ))
 }
 
-// ---------------------------------------------------------------------------
-// HEIF / AVIF path
-// ---------------------------------------------------------------------------
-
 #[derive(Clone, Copy)]
 struct TopBox {
     start: u64,
@@ -1438,12 +1398,9 @@ fn probe_bmff<R: Read + Seek>(
     }
     let ftyp_payload = budget.read_at(first.payload_start(), first.payload_len() as usize)?;
     let Some(still_mime) = still_mime_from_ftyp(&ftyp_payload) else {
-        // Not a HEIF/AVIF still container; the reference reader cannot accept it
-        // as a motion photo.
         return Ok(blank_result());
     };
 
-    // Samsung SEF trailer is evaluated first.
     let mut sef = parse_sef(budget, false, Some(&top))?;
     if let Some(info) = sef.as_mut() {
         info.still_mime = still_mime;
@@ -1688,8 +1645,6 @@ fn heif_ranges<R: Read + Seek>(
         return Err(parse_error(MotionPhotoError::InvalidVideoPayload));
     }
     let mpvd = mpvds[0];
-    // Motion Photo 1.0 forbids the generic zero-sized last-box encoding for
-    // mpvd even though ISOBMFF permits it elsewhere.
     if budget.read_at(mpvd.start, 4)?.as_slice() == [0, 0, 0, 0] {
         return Err(parse_error(MotionPhotoError::InvalidVideoPayload));
     }
@@ -1782,9 +1737,6 @@ fn android_from_heif<R: Read + Seek>(
             force_layout: Some(PhysicalLayout::BmffVideoBox),
         }))
     } else {
-        // The reference implementation derives EOF-relative ranges and then
-        // validates the still container; the streaming probe keeps the same
-        // arithmetic but does not re-validate the still.
         let (still_range, video_range) = derive_jpeg_ranges(&items, file_size)?;
         if !ftyp_start_ok(
             budget,
@@ -1803,10 +1755,6 @@ fn android_from_heif<R: Read + Seek>(
         }))
     }
 }
-
-// ---------------------------------------------------------------------------
-// OPPO enrichment and fallback (compatible mode only)
-// ---------------------------------------------------------------------------
 
 fn window_contains_lpex(window: &[u8]) -> bool {
     LPEX_NEEDLES
@@ -2236,8 +2184,6 @@ fn olive_info<R: Read + Seek>(
         Err(error) => return Err(error),
     };
     let Some(declared) = metadata.declared_video_length else {
-        // The JXRS/checksum trailer needs the exact JPEG end, which a bounded
-        // probe cannot establish. Fall through to the standard providers.
         return Ok(None);
     };
     let file_size = budget.file_size();
@@ -2282,10 +2228,6 @@ fn finish_olive<R: Read + Seek>(
         xmp,
     ))
 }
-
-// ---------------------------------------------------------------------------
-// Honor trailer
-// ---------------------------------------------------------------------------
 
 fn tag20(raw: &[u8]) -> Option<String> {
     std::str::from_utf8(raw)
@@ -2435,7 +2377,6 @@ fn inspect_honor<R: Read + Seek>(
         result.video = Some(checked_range(start, end)?);
         return Ok(Some(result));
     }
-    // Backward TLV chain: records are stored in reverse file order.
     let known_lower = jpeg_end.unwrap_or(0);
     let mut pos = file_size;
     let mut records = 0usize;
@@ -2485,7 +2426,6 @@ fn finish_honor<R: Read + Seek>(
     video: ByteRange,
     xmp: Option<Vec<u8>>,
 ) -> Result<ProbeResult, MotionPhotoReadError> {
-    // The facade validates a declared XMP time against the footer time.
     let declared = match xmp.as_deref() {
         Some(packet) => {
             let parsed = android::parse_xmp_with_vendor(packet).map_err(parse_error)?;
@@ -2518,10 +2458,6 @@ fn finish_honor<R: Read + Seek>(
         xmp,
     ))
 }
-
-// ---------------------------------------------------------------------------
-// Samsung SEF
-// ---------------------------------------------------------------------------
 
 struct SefRecord {
     kind: u16,
@@ -2770,10 +2706,6 @@ fn finish_sef<R: Read + Seek>(
     ))
 }
 
-// ---------------------------------------------------------------------------
-// Mode handling
-// ---------------------------------------------------------------------------
-
 /// The probe implements strict and compatible semantics. Forensic enables
 /// bounded candidate recovery in the facade, which the streaming probe does not
 /// attempt, so it is treated as strict (no vendor fallback, no recovery).
@@ -2797,13 +2729,6 @@ fn effective_mode(mode: ParseMode) -> ParseMode {
         ParseMode::Strict | ParseMode::Forensic => ParseMode::Strict,
     }
 }
-
-// ---------------------------------------------------------------------------
-// XMP field accessors
-//
-// ParsedXmp keeps version/timestamp/Meizu-cover fields private to android.rs.
-// probe.rs reconstructs the same values from the pub(crate) camera_values map.
-// ---------------------------------------------------------------------------
 
 fn xmp_version(parsed: &android::ParsedXmp) -> Option<i64> {
     parsed

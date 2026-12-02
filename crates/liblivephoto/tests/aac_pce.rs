@@ -42,7 +42,7 @@ fn asc(
     }
     put(&mut b, 3, 4);
     put(&mut b, 1, 1);
-    put(&mut b, 9, 4); // DSE and coupling do not add output channels.
+    put(&mut b, 9, 4);
     while !b.len().is_multiple_of(8) {
         b.push(false);
     }
@@ -273,7 +273,7 @@ fn lc_sync_suffix_and_descriptor_budgets_are_explicit() {
 fn matching_44100_declarations_are_retained_and_public_44khz_ambiguity_stays_unsupported() {
     let mut raw = asc(&[(true, 0)], &[], &[], &[], 1, 4);
     raw[0] = (raw[0] & 0xf8) | 2;
-    raw[1] &= 0x7f; // ASC and PCE both declare index4:44100.
+    raw[1] &= 0x7f;
     let bytes = movie(&wave(&raw), 0);
     let c = inspect(&bytes).unwrap();
     assert_eq!(c.sample_rate, 44100);
@@ -323,8 +323,6 @@ fn existing_direct_lc_with_sl_config_remains_compatible_with_strict_capabilities
     assert_eq!(parsed.channel_configuration, 2);
     assert_eq!(parsed.program_config, None);
     assert_eq!(parsed.raw, [0x11, 0x90]);
-    // The pre-existing non-PCE path reports declarations and retains later
-    // raw syntax; it is not a complete GASpecificConfig/extension validator.
     assert_eq!(
         inspect(&movie(&esds(&[0x11, 0x90, 0xff]), 0)).unwrap().raw,
         [0x11, 0x90, 0xff]

@@ -38,7 +38,6 @@ pub struct LayoutInvariantReport {
 }
 
 impl LayoutInvariantReport {
-    /// JSON projection for operation reports and the CLI.
     pub fn json(&self) -> serde_json::Value {
         serde_json::json!({
             "singleFile": self.single_file,

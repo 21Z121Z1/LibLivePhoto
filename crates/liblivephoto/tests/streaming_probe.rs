@@ -1,15 +1,9 @@
-//! Streaming probe contract tests: bounded reads, semantic consistency with
-//! MotionPhoto::parse, vendor trailers and large-file read budgets.
 mod common;
 use liblivephoto::*;
 use std::io::{self, Cursor, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
 const MIB: u64 = 1024 * 1024;
-
-// ---------------------------------------------------------------------------
-// Counting reader: exact read accounting plus logical position validation.
-// ---------------------------------------------------------------------------
 
 struct CountingReader<R> {
     inner: R,
@@ -228,10 +222,6 @@ fn compose(still: &[u8], movie: &[u8], target: TargetProfile) -> Vec<u8> {
         .clone()
 }
 
-// ---------------------------------------------------------------------------
-// Standard Android directory fixtures
-// ---------------------------------------------------------------------------
-
 fn standard_input(timestamp: i64) -> Vec<u8> {
     let movie = common::movie(1000, 1);
     let still = common::jpeg(&common::xmp(movie.len(), timestamp, ""));
@@ -262,17 +252,14 @@ fn standard_directory_variants_match_parse() {
     let movie = common::movie(1000, 1);
     let timestamp = 1_417_000i64;
 
-    // The shared fixture uses Camera: + Container: namespaces and rdf:Seq.
     let container_form = standard_input(timestamp);
 
-    // GCamera: + GContainer: namespace prefix variant (same canonical URIs).
     let gcontainer_xmp = format!(
         r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmlns:GCamera="http://ns.google.com/photos/1.0/camera/" xmlns:GContainer="http://ns.google.com/photos/1.0/container/" xmlns:GContainerItem="http://ns.google.com/photos/1.0/container/item/" GCamera:MotionPhoto="1" GCamera:MotionPhotoVersion="1" GCamera:MotionPhotoPresentationTimestampUs="{timestamp}"><GContainer:Directory><rdf:Seq><rdf:li rdf:parseType="Resource"><GContainer:Item GContainerItem:Mime="image/jpeg" GContainerItem:Semantic="Primary" GContainerItem:Length="0" GContainerItem:Padding="0"/></rdf:li><rdf:li rdf:parseType="Resource"><GContainer:Item GContainerItem:Mime="video/mp4" GContainerItem:Semantic="MotionPhoto" GContainerItem:Length="{}" GContainerItem:Padding="0"/></rdf:li></rdf:Seq></GContainer:Directory></rdf:Description></rdf:RDF></x:xmpmeta>"#,
         movie.len()
     );
     let gcontainer_form = [common::jpeg(&gcontainer_xmp), movie.clone()].concat();
 
-    // Vendor attributes and a custom prefix must not change recognition.
     let vendor_xmp = common::xmp(movie.len(), timestamp, "").replace(
         "<rdf:Description ",
         "<rdf:Description xmlns:Vendor2=\"urn:independent:test2\" Vendor2:opaque=\"retain\" ",
@@ -342,10 +329,6 @@ fn heif_and_avif_motion_photos_match_parse() {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Vendor trailers
-// ---------------------------------------------------------------------------
-
 #[test]
 fn samsung_sef_matches_compatible_and_strict_rejects_it() {
     let bytes = common::sef(&[
@@ -364,8 +347,6 @@ fn samsung_sef_matches_compatible_and_strict_rejects_it() {
     assert!(video.length() > 0);
     assert!(video.lower_bound > result.still_range.expect("sef still range").upper_bound);
 
-    // Strict mode rejects SEF recovery in the facade; the probe reports a
-    // clean negative, not a false positive.
     let strict_parse =
         MotionPhoto::parse(Input::SingleFile(&bytes), parse_options(ParseMode::Strict));
     assert!(strict_parse.is_err());
@@ -412,7 +393,6 @@ fn honor_live_footer_matches_compatible_and_strict_rejects_it() {
         );
     }
 
-    // Metadata-only backward TLV chains are not motion photos.
     let metadata_only = [
         vec![255, 216, 255, 217],
         b"CIID".to_vec(),
@@ -460,7 +440,6 @@ fn meizu_legacy_matches_compatible_and_strict_rejects_it() {
 
 #[test]
 fn oppo_lpex_trailers_match_compatible_and_strict_rejects_them() {
-    // Single stream: LPEX text only, no XMP motion directory.
     let movie = common::movie(1000, 1);
     let single = [
         vec![255, 216, 255, 217],
@@ -492,7 +471,6 @@ fn oppo_lpex_trailers_match_compatible_and_strict_rejects_them() {
         "oppo-lpex-single-strict",
     );
 
-    // Dual stream: LPEX version 1 selects the penultimate ftyp box.
     let stream1 = common::movie(1000, 1);
     let stream2 = common::movie(2000, 1);
     let xmp = format!(
@@ -577,10 +555,6 @@ fn vivo_flavored_standard_directory_uses_android_dialect() {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Negative cases and malformed input
-// ---------------------------------------------------------------------------
-
 #[test]
 fn static_and_truncated_inputs_are_not_motion_photos() {
     for (label, bytes) in [
@@ -606,7 +580,6 @@ fn static_and_truncated_inputs_are_not_motion_photos() {
         Err(MotionPhotoReadError::Parse(MotionPhotoError::FileTooSmall))
     ));
 
-    // Truncated so the declared video length exceeds the file.
     let standard = standard_input(0);
     let truncated = &standard[..standard.len() / 2];
     assert_consistent("truncated", truncated, ParseMode::Compatible);
@@ -614,7 +587,6 @@ fn static_and_truncated_inputs_are_not_motion_photos() {
         .result
         .is_err());
 
-    // Declared movie start does not carry an ftyp signature.
     let movie = common::movie(1000, 1);
     let mut garbage_video = common::jpeg(&common::xmp(movie.len(), 0, ""));
     garbage_video.extend_from_slice(&vec![0u8; movie.len()]);
@@ -634,7 +606,6 @@ fn static_and_truncated_inputs_are_not_motion_photos() {
 
 #[test]
 fn oversized_metadata_and_boxes_fail_closed() {
-    // A single allocation must never exceed max_metadata_bytes.
     let standard = standard_input(0);
     let tight = ProbeOptions {
         max_metadata_bytes: 256,
@@ -646,7 +617,6 @@ fn oversized_metadata_and_boxes_fail_closed() {
         Err(MotionPhotoReadError::InputLimit)
     ));
 
-    // XMP larger than the 4 MiB recognition scan fails closed without panic.
     let mut huge_xmp = vec![255, 216];
     huge_xmp.extend_from_slice(b"<x:xmpmeta ");
     huge_xmp.resize(5 * 1024 * 1024, b'A');
@@ -657,7 +627,6 @@ fn oversized_metadata_and_boxes_fail_closed() {
         Err(MotionPhotoReadError::InputLimit)
     ));
 
-    // HEIF meta box larger than max_metadata_bytes.
     let ftyp = common::boxed(b"ftyp", b"heic\0\0\0\0");
     let meta_payload = vec![0u8; 4096];
     let mut heif = ftyp.clone();
@@ -674,7 +643,6 @@ fn oversized_metadata_and_boxes_fail_closed() {
         Err(MotionPhotoReadError::InputLimit)
     ));
 
-    // A top-level box size pointing past EOF is rejected deterministically.
     let mut overrun = ftyp;
     overrun.extend_from_slice(&[0xFF, 0xFF, 0xFF, 0xF0]);
     overrun.extend_from_slice(b"meta");
@@ -686,15 +654,12 @@ fn oversized_metadata_and_boxes_fail_closed() {
         ))
     ));
 
-    // Truncated HEIF meta: the top-level box walk fails closed.
     let movie = common::movie(1000, 1);
     let avif = compose(&common::heif(b"avif"), &movie, TargetProfile::AndroidAvif);
     let truncated = &avif[..avif.len() / 2];
     assert!(probe_bytes(truncated, probe_options(ParseMode::Compatible))
         .result
         .is_err());
-    // Zero-sized mpvd is forbidden for Motion Photo 1.0 even though generic
-    // BMFF allows a zero-sized final box.
     let mpvd_start = {
         let boxes = liblivephoto_format::isobmff::parse_boxes(&avif, 0..avif.len())
             .expect("composed avif boxes parse");
@@ -715,10 +680,6 @@ fn oversized_metadata_and_boxes_fail_closed() {
         .result
         .is_err());
 }
-
-// ---------------------------------------------------------------------------
-// Large synthetic assets: reads must stay far below the file size
-// ---------------------------------------------------------------------------
 
 fn temp_path(label: &str) -> PathBuf {
     let stamp = std::process::id();

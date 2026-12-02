@@ -32,8 +32,6 @@ fn directory(mime: &str, length: usize) -> String {
     )
 }
 
-// Build the XMP bytes directly. The writer is not used, so the read path is
-// exercised on input that a foreign producer could emit.
 fn media_record(attrs: &str, movie: &[u8], mime: &str, length: usize) -> Vec<u8> {
     [
         common::jpeg(&packet_with_description(attrs, &directory(mime, length))),
@@ -51,7 +49,6 @@ fn timestamp_attrs(timestamp: i64) -> String {
 }
 
 fn old_probe(clause: &Value) {
-    // The old Gallery probe and its movie extractor have separate predicates.
     let timestamp_max = number(clause, "max_timestamp_us") as i64;
     assert_eq!(timestamp_max, i64::from(i32::MAX));
     let movie = common::movie(1000, 1);
@@ -92,8 +89,6 @@ fn native_jpeg_gate(clause: &Value) {
         MotionPhoto::parse(Input::SingleFile(data), ParseOptions::compatible()).is_ok()
     };
 
-    // Positive: JPEG, MotionPhoto==1, MotionPhotoVersion==1, nonempty Mime,
-    // positive declared length. This drives the library, not a test-local probe.
     let packed = media(&attrs, &movie);
     let photo = strict(&packed);
     assert_eq!(photo.asset().dialect, VendorDialect::AndroidStandard);
@@ -103,20 +98,15 @@ fn native_jpeg_gate(clause: &Value) {
         MediaTime::new(435_000, 1_000_000)
     );
 
-    // Negative: non-JPEG input.
     assert!(!accepts(b"\x00\x00\x00\x10ftypheic\x00\x00\x00\x00"));
-    // Negative: the flag is present but not 1.
     let zero = attrs.replace("c:MotionPhoto=\"1\"", "c:MotionPhoto=\"0\"");
     assert!(!accepts(&media(&zero, &movie)), "MotionPhoto=0");
-    // Negative: the version gate is not 1.
     let later = attrs.replace("c:MotionPhotoVersion=\"1\"", "c:MotionPhotoVersion=\"2\"");
     assert!(!accepts(&media(&later, &movie)), "MotionPhotoVersion=2");
-    // Negative: the motion directory record needs a nonempty MIME.
     assert!(
         !accepts(&media_record(&attrs, &movie, "", movie.len())),
         "empty Mime"
     );
-    // Negative: the motion directory length must be positive and bounded.
     assert!(
         !accepts(&media_record(&attrs, &movie, "video/mp4", 0)),
         "zero Length"
@@ -250,7 +240,6 @@ fn stable_save(clause: &Value) {
         let meta = xmp(&one);
         assert_eq!(meta.property(CAMERA, "MotionPhoto"), Some("1"));
         assert_eq!(meta.property(CAMERA, "MotionPhotoVersion"), Some("1"));
-        // Absolute value: the writer must not shift known or sentinel times.
         assert_eq!(
             meta.property(CAMERA, "MotionPhotoPresentationTimestampUs"),
             Some(expected.as_str()),
@@ -264,7 +253,6 @@ fn stable_save(clause: &Value) {
             "{timestamp}"
         );
         assert_eq!(write_android(&strict(&one)), one);
-        // A second write must keep the same absolute microseconds and sentinel.
         let twice = xmp(&write_android(&strict(&one)));
         assert_eq!(
             twice.property(CAMERA, "MotionPhotoPresentationTimestampUs"),

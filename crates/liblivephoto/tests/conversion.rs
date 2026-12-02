@@ -389,7 +389,7 @@ fn near_capacity_vendor_exif_survives_in_explicit_sidecar_with_raw_orientation()
     let mut jpeg = common::jpeg(&common::xmp(movie.len(), 123_000, ""));
     let mut tiff = b"II*\0\x08\0\0\0".to_vec();
     tiff.extend_from_slice(&1u16.to_le_bytes());
-    tiff.extend_from_slice(&[0x12, 1, 3, 0, 1, 0, 0, 0, 0, 0, 0, 0]); // Raw orientation 0.
+    tiff.extend_from_slice(&[0x12, 1, 3, 0, 1, 0, 0, 0, 0, 0, 0, 0]);
     tiff.extend_from_slice(&[0; 4]);
     tiff.resize(65_400, 0x5a);
     let exif = [b"Exif\0\0".as_slice(), tiff.as_slice()].concat();

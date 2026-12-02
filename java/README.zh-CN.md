@@ -62,4 +62,4 @@ public final class MotionPhotoExample {
 
 `submit` 使用调用方的 `Executor`。读取阶段报告实际字节数，原生阶段为不确定进度。取消会停止排队或读取，并在同步原生操作结束后丢弃结果。完成或取消操作的线程负责调用回调。
 
-使用 JDK 21 运行 `python3 scripts/test_java.py`，以 `--release 8` 编译并执行主机 JNI 测试。冒烟测试构建并检查动态照片，验证字节、路径和描述符区间输入、原样提取视频、精确时间、取消和响应生命周期。另见 [Android 服务测试](../android/README.zh-CN.md#安装-apk-后测试)和[项目 README](../README.zh-CN.md)。
+使用 JDK 21 运行 `cargo run --locked --manifest-path tools/xtask/Cargo.toml -- test-java`，以 `--release 8` 编译并执行主机 JNI 测试。冒烟测试构建并检查动态照片，验证字节、路径和描述符区间输入、原样提取视频、精确时间、取消和响应生命周期。另见 [Android 服务测试](../android/README.zh-CN.md#安装-apk-后测试)和[项目 README](../README.zh-CN.md)。

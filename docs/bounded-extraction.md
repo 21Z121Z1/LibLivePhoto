@@ -20,7 +20,7 @@ Distinct SharedData IDs may refer to the same extent. Each selected ID counts in
 ## Reproduce the response check
 
 ```sh
-python3 scripts/verify_extraction.py run --evidence evidence/local/verify-extraction
+cargo run --locked --manifest-path tools/xtask/Cargo.toml -- verify-extraction run --evidence evidence/local/verify-extraction
 ```
 
 The replay runs `process` and core extraction in scratch clones with a reduced response cap and a counter of completed resource writes. At an 8,192-byte cap, baseline `b1c556314b0939a6370f68fcd8be63089f7b3883` returned success after copying 46,768 payload bytes. The corrected path rejects over-budget requests with zero counted bytes, including payload-only and wire-overhead cases.

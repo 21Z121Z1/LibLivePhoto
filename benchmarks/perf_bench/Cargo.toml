@@ -1,0 +1,20 @@
+[package]
+name = "perf_bench"
+version = "0.0.0"
+edition = "2021"
+rust-version = "1.88"
+publish = false
+
+[[bin]]
+name = "perf_bench"
+path = "perf_bench.rs"
+
+[dependencies]
+liblivephoto = { path = "../../crates/liblivephoto", features = ["experimental-vendors"] }
+liblivephoto-format = { path = "../../crates/liblivephoto-format" }
+serde_json = "1.0"
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[workspace]

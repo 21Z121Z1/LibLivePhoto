@@ -1,9 +1,3 @@
-//! Byte-level layout invariants of Android Motion Photo single-file writes.
-//!
-//! These tests assert the canonical output layout host apps depend on: the
-//! embedded movie ends exactly at end of file, the XMP directory length equals
-//! the movie length, auxiliary images and the JPEG MPF segment stay before the
-//! movie, and legacy MicroVideo fields never survive a Motion Photo 1.0 write.
 mod common;
 
 use liblivephoto::*;
@@ -87,31 +81,24 @@ fn mpf_tiff(offset: u32, size: u32) -> Vec<u8> {
     tiff.extend_from_slice(b"MM\0*");
     tiff.extend_from_slice(&8u32.to_be_bytes());
     tiff.extend_from_slice(&3u16.to_be_bytes());
-    // 0xB000 MPFVersion = "0100"
     tiff.extend_from_slice(&0xb000u16.to_be_bytes());
     tiff.extend_from_slice(&7u16.to_be_bytes());
     tiff.extend_from_slice(&4u32.to_be_bytes());
     tiff.extend_from_slice(b"0100");
-    // 0xB001 NumberOfImages = 2
     tiff.extend_from_slice(&0xb001u16.to_be_bytes());
     tiff.extend_from_slice(&4u16.to_be_bytes());
     tiff.extend_from_slice(&1u32.to_be_bytes());
     tiff.extend_from_slice(&2u32.to_be_bytes());
-    // 0xB002 MPEntry: 2 * 16 bytes at TIFF offset 50.
     tiff.extend_from_slice(&0xb002u16.to_be_bytes());
     tiff.extend_from_slice(&7u16.to_be_bytes());
     tiff.extend_from_slice(&32u32.to_be_bytes());
     tiff.extend_from_slice(&50u32.to_be_bytes());
-    // Next IFD offset.
     tiff.extend_from_slice(&0u32.to_be_bytes());
     assert_eq!(tiff.len(), 50);
-    // Entry 0: baseline primary image, size/offset left at zero.
-    // MPEntry = flags(4) + size(4) + offset(4) + dependent1(2) + dependent2(2).
     tiff.extend_from_slice(&0x0003_0000u32.to_be_bytes());
     tiff.extend_from_slice(&0u32.to_be_bytes());
     tiff.extend_from_slice(&0u32.to_be_bytes());
     tiff.extend_from_slice(&[0u8; 4]);
-    // Entry 1: dependent image pointing at the appended GainMap.
     tiff.extend_from_slice(&0x0002_0000u32.to_be_bytes());
     tiff.extend_from_slice(&size.to_be_bytes());
     tiff.extend_from_slice(&offset.to_be_bytes());
@@ -180,7 +167,6 @@ fn gainmap_xmp(video_len: usize, gainmap_len: usize, time: i64) -> String {
     common::xmp(video_len, time, &extra)
 }
 
-/// XMP declaring both Motion Photo 1.0 and the legacy MicroVideo generation.
 fn mixed_generation_xmp(video_len: usize, time: i64) -> String {
     format!(
         r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmlns:GCamera="http://ns.google.com/photos/1.0/camera/" xmlns:Container="http://ns.google.com/photos/1.0/container/" xmlns:Item="http://ns.google.com/photos/1.0/container/item/" GCamera:MotionPhoto="1" GCamera:MotionPhotoVersion="1" GCamera:MotionPhotoPresentationTimestampUs="{time}" GCamera:MicroVideo="1" GCamera:MicroVideoVersion="1" GCamera:MicroVideoOffset="{video_len}" GCamera:MicroVideoPresentationTimestampUs="{time}"><Container:Directory><rdf:Seq><rdf:li rdf:parseType="Resource"><Container:Item Item:Mime="image/jpeg" Item:Semantic="Primary" Item:Length="0" Item:Padding="0"/></rdf:li><rdf:li rdf:parseType="Resource"><Container:Item Item:Mime="video/mp4" Item:Semantic="MotionPhoto" Item:Length="{video_len}"/></rdf:li></rdf:Seq></Container:Directory></rdf:Description></rdf:RDF></x:xmpmeta>"#
@@ -194,7 +180,6 @@ fn mime_xmp_infe(item_id: u16) -> Vec<u8> {
     make_full_box(FourCC::new(*b"infe"), 2, 0, &payload).unwrap()
 }
 
-/// Synthetic HEIF/AVIF still carrying one primary XMP item linked to the image.
 fn heif_with_xmp(brand: &[u8; 4], xmp: &[u8]) -> Vec<u8> {
     let ftyp = common::boxed(b"ftyp", &[brand.as_slice(), &[0; 4], b"mif1"].concat());
     let image = b"synthetic-encoded-item";
@@ -428,7 +413,6 @@ fn minimal_mpf_offsets_are_remapped_to_the_preserved_gainmap() {
     let gainmap = gainmap_bytes();
     let xmp = gainmap_xmp(movie.len(), gainmap.len(), 250_000);
     let base = common::jpeg(&xmp);
-    // Insert the MPF segment before EOI; its TIFF header sits 8 bytes into it.
     let insert_pos = base.len() - 2;
     let tiff_len = 82usize;
     let segment_len = 8 + tiff_len;

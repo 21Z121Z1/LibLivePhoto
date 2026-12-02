@@ -148,8 +148,6 @@ fn codec_declarations_and_observed_dimensions_do_not_claim_decoding_or_fixed_res
                 height: 200
             })
         );
-        // The public section leaves frame resolution undefined; no made-up
-        // minimum or secondary>primary pixel rule is used to reject this file.
         let before = movie.clone();
         let still = [255, 216, 255, 217];
         let photo = MotionPhoto::parse(
@@ -225,7 +223,6 @@ fn aac_rate_channels_and_sample_size_have_separate_declared_contracts() {
         let audio = facts[1].audio.as_ref().unwrap();
         assert_eq!(audio.sample_entry_sample_size, 16);
         assert_eq!(audio.aac.as_ref().unwrap().raw, asc);
-        // AAC96kHz is not rejected by the legacy16.16 field's integer width.
     }
     for (asc, size, rule) in [
         (&[0x11, 0xb0][..], 16, "G08.audio-channels"),
@@ -248,8 +245,6 @@ fn aac_rate_channels_and_sample_size_have_separate_declared_contracts() {
 
 #[test]
 fn pce_quicktime_v2_wave_and_duplicate_declarations_never_become_false_passes() {
-    // This declares PCE without carrying one: now a known truncation error,
-    // rather than the old parser's unknown-channel result. It must never pass.
     let truncated = audio_movie(audio_entry(&[0x11, 0x80], 0, 16, false, false));
     assert!(matches!(
         validate_google_video_container(&truncated, selected()),
@@ -289,7 +284,6 @@ fn a_non_box_sample_entry_extension_is_not_reported_as_overlapping_ranges() {
     entry.push(0);
     let len = entry.len() as u32;
     entry[..4].copy_from_slice(&len.to_be_bytes());
-    // mdat precedes moov, so growing the sample entry does not move sample bytes.
     let mut movie = common::many_frame_movie(1, 1);
     replace_entries(&mut movie, 0, &[entry]);
     let error = inspect_video_sample_descriptions(&movie).unwrap_err();
@@ -390,7 +384,6 @@ fn secondary_timestamp_correspondence_is_recommended_and_never_rounds_or_selects
     ));
     assert!(report.checked_rules_satisfied());
     assert!(report.issues[0].message.starts_with("1 secondary frames"));
-    // Rational1/3 timestamps must compare exactly without integer-us conversion.
     let mut movie = common::many_frame_movie(3, 2);
     for index in 0..2 {
         let mdhd = path(&movie, index, &[b"mdia", b"mdhd"]).pop().unwrap();

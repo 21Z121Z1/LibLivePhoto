@@ -442,8 +442,6 @@ pub(crate) fn metadata_at<'a>(
         .ok_or(Error::InvalidPresentation)?
         .value;
     let samples = metadata_samples(data, track)?;
-    // Raw packets use the track's media timeline. Selection uses the edited
-    // movie timeline; payload bytes and embedded timestamps are never changed.
     let selected_edit = if track.edits.is_empty() {
         None
     } else {
@@ -475,8 +473,6 @@ pub(crate) fn metadata_at<'a>(
             }
             elapsed = end;
         }
-        // Edits are sequential movie intervals: at most one can contain target.
-        // Select before mapping samples, avoiding a samples × edits expansion.
         let Some(selected) = selected else {
             return Ok(Vec::new());
         };
@@ -492,8 +488,6 @@ pub(crate) fn metadata_at<'a>(
                 if start >= end {
                     return None;
                 }
-                // The intersection is inside the validated edit, so its mapped
-                // start fits elapsed..end and its duration fits the raw u32.
                 sample.presentation.value =
                     (i128::from(elapsed) + start - i128::from(media_start)) as i64;
                 sample.duration = (end - start) as u32;
@@ -666,7 +660,6 @@ fn video_frames_with_edits(
             }
             let duration =
                 i64::try_from(edit.movie_duration).map_err(|_| Error::InvalidPresentation)?;
-            // Compare rational endpoints without rounding fractional track ticks.
             if edit.media_start >= 0
                 && i128::from(edit.media_start) * i128::from(movie_scale)
                     + i128::from(duration) * i128::from(track.timescale)

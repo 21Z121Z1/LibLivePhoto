@@ -50,7 +50,6 @@ fn primary_xmp<'a>(
             unassociated.push(item);
         }
     }
-    // XMP that describes a different image item cannot describe the primary.
     match (explicit.as_slice(), unassociated.as_slice()) {
         ([item], _) | ([], [item]) => Ok(Some(*item)),
         ([], []) => Ok(None),
@@ -243,9 +242,6 @@ fn replace_metadata(data: &[u8], packet: &[u8], exif: bool) -> Result<Vec<u8>> {
         .map(|i| data[i.box_range.clone()].to_vec())
         .collect();
     if existing.is_none() {
-        // Photos' older HEIC XMP reader accepts infe versions 0–2 only.
-        // Version 2 uses a 16-bit item ID; keep version 3 when the ID does not fit.
-        // EXIF items stay on the existing version-3 layout.
         let wide = exif || id > u32::from(u16::MAX);
         let mut payload = if wide {
             id.to_be_bytes().to_vec()
@@ -266,8 +262,6 @@ fn replace_metadata(data: &[u8], packet: &[u8], exif: bool) -> Result<Vec<u8>> {
         ))?);
     }
     if !exif {
-        // The pinned Photos scanner selects the first RDF/XML infe. Give the
-        // primary XMP that position even when this write creates its item.
         if let Some(first_xmp) = info.entries.iter().position(|item| mime_xmp(data, item)) {
             let primary_at = info
                 .entries
@@ -329,11 +323,7 @@ fn replace_metadata(data: &[u8], packet: &[u8], exif: bool) -> Result<Vec<u8>> {
     }
     let new_meta = fmt(make_box(FourCC::new(*b"meta"), &payload))?;
     let mut output = data.to_vec();
-    // Replace meta with an equal-size free box. Retain its payload: absolute
-    // item extents may point into its idat or other bytes. Clearing those bytes
-    // would silently invalidate preserved coded items before final validation.
     output[m.box_start + 4..m.box_start + 8].copy_from_slice(b"free");
-    // A size-zero final box must become explicit before bytes are appended.
     for b in fmt(parse_boxes(data, 0..data.len()))? {
         if data[b.box_start..b.box_start + 4] == [0, 0, 0, 0] {
             let size = u32::try_from(b.size).map_err(|_| Error::InvalidStill)?;

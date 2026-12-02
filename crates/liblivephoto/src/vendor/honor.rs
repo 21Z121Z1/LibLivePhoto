@@ -108,8 +108,6 @@ pub fn inspect_honor_metadata(data: &[u8]) -> Result<Option<HonorMetadata>> {
             return Err(Error::AmbiguousRecovery);
         }
         let (start, end) = if let Some(range) = versioned {
-            // The two tagged fields carry a frame and a playback interval.
-            // Their relationship to a movie presentation timestamp is unknown.
             range
         } else if let Some((start, end)) = extended {
             if let Some(ms) = tag(&data[end..end + 20]).and_then(|field| field.parse::<u64>().ok())

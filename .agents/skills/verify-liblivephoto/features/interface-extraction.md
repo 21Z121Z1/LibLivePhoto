@@ -10,7 +10,7 @@ Explicit `resourceIds` retain order and unknown SharedData bytes. Duplicate or m
 
 Call `liblivephoto_interface::process` with `{"action":"extract","resourceIds":[6,2,4]}` and an appropriate input. Call `into_envelope` when a wrapper needs LLP1 bytes.
 
-## Driving it with verify_extraction.py
+## Driving it with verify-extraction
 
 The interface tests compare complete results and exercise JPEG and HEIF default XMP, unavailable XMP, unknown resources, invalid later IDs, and ordered multi-extent bytes. The scaled replay rejects an amplified selection before copying, accepts exactly 4919 bytes, and rejects 4918 bytes and payload-only budgets. It compares supported results against baseline `b1c556314b0939a6370f68fcd8be63089f7b3883`. The historical replay requires four assertion failures followed by four passes for three prior aggregate-budget fixes.
 

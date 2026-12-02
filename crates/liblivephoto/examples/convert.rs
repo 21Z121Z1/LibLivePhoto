@@ -61,7 +61,6 @@ fn main() -> Result<(), Box<dyn Error>> {
         photo.extract(resource, std::io::sink())?;
     }
     let plan = photo.plan(target, policy);
-    // Disclose blockers and dispositions before generating or publishing any bytes.
     println!(
         "compatibility={:#?}\nplan={:#?}",
         plan.compatibility(),
@@ -69,7 +68,6 @@ fn main() -> Result<(), Box<dyn Error>> {
     );
     let composed = plan.execute()?;
 
-    // A new directory prevents overwriting an input or an existing conversion.
     fs::create_dir(&output)?;
     let publish = || -> Result<(), Box<dyn Error>> {
         for (index, file) in composed.files.iter().enumerate() {
@@ -93,7 +91,6 @@ fn main() -> Result<(), Box<dyn Error>> {
         Ok(())
     };
     if let Err(error) = publish() {
-        // This directory was created by this invocation and contains only its output.
         fs::remove_dir_all(&output)?;
         return Err(error);
     }

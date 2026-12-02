@@ -152,8 +152,6 @@ fn retain_attributes(
         if is_motion_property(ns, local.as_ref(), replace_private) {
             removed = true;
         } else {
-            // The writer uses double quotes. Escape any literal quotes from a
-            // single-quoted source value and keep its existing XML references.
             if a.value.contains('"') {
                 a.value = a.value.replace('"', "&quot;").into();
             }
@@ -219,8 +217,6 @@ pub(crate) fn rewrite_packet(
                 if candidate {
                     empty_description = Some((depth, start, writer.get_ref().len(), removed));
                 }
-                // The pinned Google reader resolves camera properties in the
-                // first description to declare the camera namespace.
                 if is_ns(&reader, s.name(), RDF, "RDF") {
                     if inserted {
                         return Err(Error::InvalidStill);
@@ -319,7 +315,6 @@ fn splice(jpeg: &[u8], change: Range<usize>, bytes: &[u8]) -> Result<Vec<u8>> {
         jpeg[change.end..].to_vec(),
     ]
     .concat();
-    // MPF offsets are relative to the MPF TIFF header, not to file start.
     for (marker, _, p) in segments(jpeg)? {
         if marker != 226 || !jpeg[p.clone()].starts_with(b"MPF\0") {
             continue;
@@ -422,8 +417,6 @@ fn sync_exif_xmp(jpeg: Vec<u8>, raw_xmp: &[u8]) -> Result<Vec<u8>> {
     if existing == raw_xmp {
         return Ok(jpeg);
     }
-    // Sync Tag 700 when the updated EXIF fits inside the 64 KiB APP1 limit;
-    // otherwise strip the stale Tag 700 entry so consumers never read outdated XMP.
     let updated_tiff = match liblivephoto_format::replace_exif_xmp(tiff, Some(raw_xmp)) {
         Ok(Some(synced)) if synced.len() + 6 <= 65533 => Some(synced),
         _ => match liblivephoto_format::replace_exif_xmp(tiff, None) {
@@ -457,8 +450,6 @@ pub(crate) fn write_xmp(jpeg: &[u8], description: &str, replace_private: bool) -
             )?,
         )
     } else {
-        // Keep a leading EXIF segment before the new XMP. A JPEG without
-        // leading EXIF keeps the standard writer's established APP1 position.
         let insert_pos = segs
             .iter()
             .find(|(marker, _, _)| *marker != 224)
@@ -557,8 +548,6 @@ pub(crate) fn prepare_motion_still(jpeg: &[u8]) -> Result<(&[u8], Vec<MotionPhot
     };
     let mut boundary = padded_end;
     if padded_end != unpadded_end && (jpeg.len() == unpadded_end || has_movie(unpadded_end)) {
-        // Some JPEG producers declare padding that is absent. An actual EOI
-        // and bounded directory lengths or a complete movie prove this boundary.
         boundary = unpadded_end;
         items[0].padding = 0;
     }
@@ -740,8 +729,6 @@ pub(crate) fn write_exif_user_comment(jpeg: &[u8], user_comment: &[u8]) -> Resul
 
 pub(crate) fn order_oplus_metadata(jpeg: &[u8]) -> Result<Vec<u8>> {
     let mut output = jpeg.to_vec();
-    // Move EXIF before XMP and MPF, then move XMP before MPF if needed.
-    // Use the same MPF remapping for a move as for any other metadata splice.
     for wanted in [0u8, 1] {
         let markers = segments(&output)?;
         let rank = |marker, payload: &Range<usize>| match marker {
@@ -773,8 +760,6 @@ pub(crate) fn ensure_mpf_segment(jpeg: &[u8]) -> Result<Vec<u8>> {
     {
         return Ok(jpeg.to_vec());
     }
-    // Build a minimal 1-entry Big-Endian CIPA DC-007 MPF v0100 segment (74 bytes total)
-    // describing only the still JPEG (excluding any appended video payload).
     const MPF_SEGMENT_LEN: usize = 74;
     let total_still_size = u32::try_from(
         liblivephoto_format::jpeg_image_end(jpeg, 0)
@@ -788,35 +773,28 @@ pub(crate) fn ensure_mpf_segment(jpeg: &[u8]) -> Result<Vec<u8>> {
     mpf.extend_from_slice(&[0xff, 0xe2]);
     mpf.extend_from_slice(&((MPF_SEGMENT_LEN - 2) as u16).to_be_bytes());
     mpf.extend_from_slice(b"MPF\0");
-    // TIFF Big-Endian header (8 bytes) + IFD (2 + 3*12 + 4 = 42 bytes) => MP Entry at offset 50.
     mpf.extend_from_slice(b"MM\0*");
     mpf.extend_from_slice(&8u32.to_be_bytes());
     mpf.extend_from_slice(&3u16.to_be_bytes());
-    // 0xB000 MPFVersion = "0100"
     mpf.extend_from_slice(&0xb000u16.to_be_bytes());
     mpf.extend_from_slice(&7u16.to_be_bytes());
     mpf.extend_from_slice(&4u32.to_be_bytes());
     mpf.extend_from_slice(b"0100");
-    // 0xB001 NumberOfImages = 1
     mpf.extend_from_slice(&0xb001u16.to_be_bytes());
     mpf.extend_from_slice(&4u16.to_be_bytes());
     mpf.extend_from_slice(&1u32.to_be_bytes());
     mpf.extend_from_slice(&1u32.to_be_bytes());
-    // 0xB002 MPEntry (16 bytes at offset 50)
     mpf.extend_from_slice(&0xb002u16.to_be_bytes());
     mpf.extend_from_slice(&7u16.to_be_bytes());
     mpf.extend_from_slice(&16u32.to_be_bytes());
     mpf.extend_from_slice(&50u32.to_be_bytes());
-    // Next IFD offset = 0
     mpf.extend_from_slice(&0u32.to_be_bytes());
-    // Entry 0: Baseline MP Primary Image (0x00030000), size = pure JPEG length, offset = 0
     mpf.extend_from_slice(&0x0003_0000u32.to_be_bytes());
     mpf.extend_from_slice(&total_still_size.to_be_bytes());
     mpf.extend_from_slice(&0u32.to_be_bytes());
     mpf.extend_from_slice(&0u32.to_be_bytes());
     debug_assert_eq!(mpf.len(), MPF_SEGMENT_LEN);
 
-    // Insert after the last APP2/APP1/APP0 segment so APP1(XMP) always precedes APP2(MPF).
     let insert_pos = segs
         .iter()
         .rev()
@@ -842,8 +820,6 @@ pub(crate) fn apple_still(
         let original = liblivephoto_format::jpeg_exif_tiff(jpeg)
             .map_err(|_| Error::InvalidStill)?
             .ok_or(Error::InvalidStill)?;
-        // Preserve the raw SHORT value, including invalid vendor values such as 0.
-        // A conversion must not invent a rotation to repair unrelated metadata.
         let le = original.starts_with(b"II");
         let ifd = be_or_le_u32(&original, 4, le)? as usize;
         let count_bytes = original

@@ -1,0 +1,623 @@
+{
+  "schemaVersion": 1,
+  "source": {
+    "repository": "https://github.com/21Z121Z1/XDRemux",
+    "revision": "ca2703d56c8224f4cc95ccbaefa2f49640b5caec",
+    "root": "fixtures",
+    "permission": "fixtures/LICENSE.md"
+  },
+  "samples": [
+    {
+      "vendor": "oppo",
+      "relativePath": "oppo/motion-photo/coloros16-dualstream-ultrahdr-02.jpg",
+      "sourcePath": "motion-photo/oppo/coloros16-dualstream-ultrahdr-02.jpg",
+      "bytes": 29199130,
+      "sha256": "15c19972c3328da9c4bfb8ad9134f92764c6c51827853f8118d5d2d986e967ff",
+      "container": "jpeg",
+      "benchmark": "R_OPPO",
+      "observed": {
+        "demux": {
+          "movieSha256": "2fad275a6b689d0abc839420278251aa94ea78081f454f384a01720bc270802c"
+        },
+        "hdr": {
+          "hdrgmXmp": true,
+          "iso21496": true,
+          "mpf": true
+        },
+        "parse": {
+          "auxiliaryImages": 1,
+          "dialect": "Oplus",
+          "format": "AndroidMotionPhoto",
+          "layout": "AppendedResources",
+          "movieBytes": 13638978,
+          "movieMime": "video/mp4",
+          "presentationTime": [
+            1298732,
+            1000000
+          ],
+          "stillMime": "image/jpeg"
+        },
+        "probe": {
+          "bytesRead": "328399",
+          "dialect": "AndroidStandard",
+          "fileSize": "29199130",
+          "format": "AndroidMotionPhoto",
+          "hdrSummary": {
+            "containerMime": "image/jpeg",
+            "hasGainMap": true,
+            "heifGainMap": null,
+            "iso21496_1": {
+              "inPrimary": true,
+              "inSecondaryImage": true,
+              "minimumVersion": 0,
+              "payloadRanges": [
+                {
+                  "end": "20669",
+                  "start": "20637"
+                },
+                {
+                  "end": "11002622",
+                  "start": "11002533"
+                }
+              ],
+              "urn": "urn:iso:std:iso:ts:21496:-1",
+              "writerVersion": 0
+            },
+            "jpegMpf": {
+              "entries": [
+                {
+                  "absoluteRange": {
+                    "end": "11001244",
+                    "start": "0"
+                  },
+                  "attributes": "0x00030000",
+                  "inBounds": true,
+                  "index": 0,
+                  "relativeOffset": 0,
+                  "size": 11001244,
+                  "startsWithSoi": true
+                },
+                {
+                  "absoluteRange": {
+                    "end": "13591436",
+                    "start": "11001976"
+                  },
+                  "attributes": "0x00000000",
+                  "inBounds": true,
+                  "index": 1,
+                  "relativeOffset": 10981299,
+                  "size": 2589460,
+                  "startsWithSoi": true
+                }
+              ],
+              "integrity": {
+                "completeNonoverlappingImages": null,
+                "entriesInBounds": true,
+                "gainMapDirectoryLengthMatches": null,
+                "secondaryImagesStartWithSoi": true
+              },
+              "littleEndian": false,
+              "numberOfImages": 2,
+              "segmentRange": {
+                "end": "20759",
+                "start": "20669"
+              },
+              "tiffBase": "20677",
+              "version": "0100"
+            },
+            "xmp": {
+              "appleHdrGainMapHeadroom": null,
+              "appleHdrGainMapVersion": null,
+              "directoryGainMapLength": "2589460",
+              "hdrgmFields": {
+                "BaseRenditionIsHDR": "False",
+                "GainMapMax": "2.30045",
+                "GainMapMin": "0",
+                "Gamma": "1",
+                "HDRCapacityMax": "2.30045",
+                "HDRCapacityMin": "0",
+                "OffsetHDR": "0",
+                "OffsetSDR": "0",
+                "Version": "1.0"
+              },
+              "hdrgmVersion": "1.0",
+              "oplusHdrVersion": null
+            }
+          },
+          "isMotionPhoto": true,
+          "layout": "AppendedResources",
+          "movieMime": "video/mp4",
+          "presentationTime": {
+            "timescale": 1000000,
+            "value": "1298732"
+          },
+          "stillMime": "image/jpeg",
+          "stillRange": {
+            "end": "13591436",
+            "start": "0"
+          },
+          "videoRange": {
+            "end": "27230414",
+            "start": "13591436"
+          }
+        },
+        "strip": {
+          "bytes": 13591422,
+          "hdr": {
+            "hdrgmXmp": true,
+            "iso21496": true,
+            "mpf": true
+          },
+          "sha256": "5aa8f7d7ed0aabadc9e8554ac2f37b92072536e1fac82b6901c00bc33dfad210"
+        }
+      },
+      "selectionReason": "ColorOS 16 dual-stream JPEG with MPF, XMP HDR gain map and ISO 21496-1 metadata."
+    },
+    {
+      "vendor": "xiaomi",
+      "relativePath": "xiaomi/motion-photo/android-v1-ultrahdr-01.jpg",
+      "sourcePath": "motion-photo/xiaomi/android-v1-ultrahdr-01.jpg",
+      "bytes": 10550148,
+      "sha256": "18f5d5b9243dec290626b446f6812d7bf41399bdc66d7feb794e562a9ffca4dc",
+      "container": "jpeg",
+      "benchmark": "R_Xiaomi",
+      "observed": {
+        "demux": {
+          "movieSha256": "224323a0ce9578045662dc498b6c8d1f56c0405b0e8ff188e27a5cab4266c59b"
+        },
+        "hdr": {
+          "hdrgmXmp": true,
+          "iso21496": true,
+          "mpf": true
+        },
+        "parse": {
+          "auxiliaryImages": 1,
+          "dialect": "AndroidStandard",
+          "format": "AndroidMotionPhoto",
+          "layout": "AppendedResources",
+          "movieBytes": 1008272,
+          "movieMime": "video/mp4",
+          "presentationTime": [
+            430574,
+            1000000
+          ],
+          "stillMime": "image/jpeg"
+        },
+        "probe": {
+          "bytesRead": "328633",
+          "dialect": "AndroidStandard",
+          "fileSize": "10550148",
+          "format": "AndroidMotionPhoto",
+          "hdrSummary": {
+            "containerMime": "image/jpeg",
+            "hasGainMap": true,
+            "heifGainMap": null,
+            "iso21496_1": {
+              "inPrimary": true,
+              "inSecondaryImage": true,
+              "minimumVersion": 0,
+              "payloadRanges": [
+                {
+                  "end": "2553408",
+                  "start": "2553376"
+                },
+                {
+                  "end": "8299402",
+                  "start": "8299313"
+                }
+              ],
+              "urn": "urn:iso:std:iso:ts:21496:-1",
+              "writerVersion": 0
+            },
+            "jpegMpf": {
+              "entries": [
+                {
+                  "absoluteRange": {
+                    "end": "8272033",
+                    "start": "0"
+                  },
+                  "attributes": "0x00030000",
+                  "inBounds": true,
+                  "index": 0,
+                  "relativeOffset": 0,
+                  "size": 8272033,
+                  "startsWithSoi": true
+                },
+                {
+                  "absoluteRange": {
+                    "end": "9541876",
+                    "start": "8298756"
+                  },
+                  "attributes": "0x00000000",
+                  "inBounds": true,
+                  "index": 1,
+                  "relativeOffset": 5745340,
+                  "size": 1243120,
+                  "startsWithSoi": true
+                }
+              ],
+              "integrity": {
+                "completeNonoverlappingImages": null,
+                "entriesInBounds": true,
+                "gainMapDirectoryLengthMatches": null,
+                "secondaryImagesStartWithSoi": true
+              },
+              "littleEndian": false,
+              "numberOfImages": 2,
+              "segmentRange": {
+                "end": "2553498",
+                "start": "2553408"
+              },
+              "tiffBase": "2553416",
+              "version": "0100"
+            },
+            "xmp": {
+              "appleHdrGainMapHeadroom": null,
+              "appleHdrGainMapVersion": null,
+              "directoryGainMapLength": "1243120",
+              "hdrgmFields": {
+                "BaseRenditionIsHDR": "False",
+                "GainMapMax": "1.58496",
+                "GainMapMin": "0",
+                "Gamma": "1",
+                "HDRCapacityMax": "1.58496",
+                "HDRCapacityMin": "0",
+                "OffsetHDR": "0",
+                "OffsetSDR": "0",
+                "Version": "1.0"
+              },
+              "hdrgmVersion": "1.0",
+              "oplusHdrVersion": null
+            }
+          },
+          "isMotionPhoto": true,
+          "layout": "AppendedResources",
+          "movieMime": "video/mp4",
+          "presentationTime": {
+            "timescale": 1000000,
+            "value": "430574"
+          },
+          "stillMime": "image/jpeg",
+          "stillRange": {
+            "end": "9541876",
+            "start": "0"
+          },
+          "videoRange": {
+            "end": "10550148",
+            "start": "9541876"
+          }
+        },
+        "strip": {
+          "bytes": 9541628,
+          "hdr": {
+            "hdrgmXmp": true,
+            "iso21496": true,
+            "mpf": true
+          },
+          "sha256": "fad2b1cfc9bcdecc579330671be1a5f6a590f14a6ca624429c94f7e09f41a350"
+        }
+      },
+      "selectionReason": "Android Motion Photo version 1 JPEG with an Ultra HDR gain map."
+    },
+    {
+      "vendor": "samsung",
+      "relativePath": "samsung/motion-photo/heif-ultrahdr-01.heic",
+      "sourcePath": "motion-photo/samsung/heif-ultrahdr-01.heic",
+      "bytes": 5786707,
+      "sha256": "06eb244bc69ae464bd7b0a60b769f4fc3429dc543451481f5331586a7536b8d0",
+      "container": "heic",
+      "benchmark": "R_Samsung_HEIC",
+      "observed": {
+        "demux": {
+          "error": "Samsung SEF strip"
+        },
+        "hdr": {
+          "auxC": 1,
+          "localLhdr": false,
+          "localUhdr": false,
+          "metaError": null,
+          "tmapItem": true
+        },
+        "parse": {
+          "auxiliaryImages": 55,
+          "dialect": "SamsungSef",
+          "format": "AndroidMotionPhoto",
+          "layout": "BmffVideoBox",
+          "movieBytes": 3949505,
+          "movieMime": "video/mp4",
+          "presentationTime": [
+            1540401,
+            1000000
+          ],
+          "stillMime": "image/heic"
+        },
+        "probe": {
+          "bytesRead": "334063",
+          "dialect": "SamsungSef",
+          "fileSize": "5786707",
+          "format": "AndroidMotionPhoto",
+          "hdrSummary": {
+            "containerMime": "image/heic",
+            "hasGainMap": true,
+            "heifGainMap": {
+              "gainMapAuxItems": [
+                {
+                  "auxTargetItemIds": [
+                    49
+                  ],
+                  "auxTypeUrn": "urn:com:samsung:photo:2024:aux:hdrgainmap",
+                  "extents": [
+                    {
+                      "end": "1213477",
+                      "start": "1213469"
+                    }
+                  ],
+                  "itemId": 55
+                }
+              ],
+              "tmapItems": [
+                {
+                  "extents": [
+                    {
+                      "end": "1213539",
+                      "start": "1213477"
+                    }
+                  ],
+                  "itemId": 56,
+                  "referencedItemIds": [
+                    49,
+                    55
+                  ]
+                }
+              ]
+            },
+            "iso21496_1": null,
+            "jpegMpf": null,
+            "xmp": {
+              "appleHdrGainMapHeadroom": null,
+              "appleHdrGainMapVersion": null,
+              "directoryGainMapLength": "0",
+              "hdrgmFields": {
+                "Version": "1.0"
+              },
+              "hdrgmVersion": "1.0",
+              "oplusHdrVersion": null
+            }
+          },
+          "isMotionPhoto": true,
+          "layout": "BmffVideoBox",
+          "movieMime": "video/mp4",
+          "presentationTime": {
+            "timescale": 1000000,
+            "value": "1540401"
+          },
+          "stillMime": "image/heic",
+          "stillRange": {
+            "end": "1232154",
+            "start": "0"
+          },
+          "videoRange": {
+            "end": "5181667",
+            "start": "1232162"
+          }
+        },
+        "strip": {
+          "error": "Samsung SEF strip"
+        }
+      },
+      "selectionReason": "HEIC motion photo with Samsung SEF, a tmap item and an auxiliary gain map."
+    },
+    {
+      "vendor": "vivo",
+      "relativePath": "vivo/motion-photo/android-v1-sdr-01.jpg",
+      "sourcePath": "motion-photo/vivo/android-v1-sdr-01.jpg",
+      "bytes": 6031584,
+      "sha256": "f71104787d3ce236e5543a71cfc50f8208fd9acbaeef057178350dfbacecd277",
+      "container": "jpeg",
+      "benchmark": "R_vivo",
+      "observed": {
+        "demux": {
+          "movieSha256": "6ef0caac66c61ba9dd3bbab4e9ff1b4088959225b303089c717e4c625581e25e"
+        },
+        "hdr": {
+          "hdrgmXmp": false,
+          "iso21496": false,
+          "mpf": false
+        },
+        "parse": {
+          "auxiliaryImages": 0,
+          "dialect": "AndroidStandard",
+          "format": "AndroidMotionPhoto",
+          "layout": "AppendedResources",
+          "movieBytes": 2723622,
+          "movieMime": "video/mp4",
+          "presentationTime": [
+            1333944,
+            1000000
+          ],
+          "stillMime": "image/jpeg"
+        },
+        "probe": {
+          "bytesRead": "327812",
+          "dialect": "AndroidStandard",
+          "fileSize": "6031584",
+          "format": "AndroidMotionPhoto",
+          "hdrSummary": null,
+          "isMotionPhoto": true,
+          "layout": "AppendedResources",
+          "movieMime": "video/mp4",
+          "presentationTime": {
+            "timescale": 1000000,
+            "value": "1333944"
+          },
+          "stillMime": "image/jpeg",
+          "stillRange": {
+            "end": "3307962",
+            "start": "0"
+          },
+          "videoRange": {
+            "end": "6031584",
+            "start": "3307962"
+          }
+        },
+        "strip": {
+          "bytes": 3306969,
+          "hdr": {
+            "hdrgmXmp": false,
+            "iso21496": false,
+            "mpf": false
+          },
+          "sha256": "adaed79252d66fcaab2bbb3e9b1e4e47af5ac0362c231fd3517d4ef43dc118ae"
+        }
+      },
+      "selectionReason": "Smaller of the two vivo SDR Motion Photo JPEGs, with probe, parse and demux coverage."
+    }
+  ],
+  "skipped": [
+    {
+      "sourcePath": "LICENSE.md",
+      "status": "SKIPPED",
+      "reason": "Upstream fixture documentation or permission notice"
+    },
+    {
+      "sourcePath": "LICENSE.zh-CN.md",
+      "status": "SKIPPED",
+      "reason": "Upstream fixture documentation or permission notice"
+    },
+    {
+      "sourcePath": "README.en.md",
+      "status": "SKIPPED",
+      "reason": "Upstream fixture documentation or permission notice"
+    },
+    {
+      "sourcePath": "README.md",
+      "status": "SKIPPED",
+      "reason": "Upstream fixture documentation or permission notice"
+    },
+    {
+      "sourcePath": "SHA256SUMS",
+      "status": "SKIPPED",
+      "reason": "Upstream integrity index"
+    },
+    {
+      "sourcePath": "motion-photo/oppo/coloros15-ultrahdr-01.jpg",
+      "status": "SKIPPED",
+      "reason": "Retained motion-photo/oppo/coloros16-dualstream-ultrahdr-02.jpg as the representative for oppo."
+    },
+    {
+      "sourcePath": "motion-photo/oppo/coloros15-ultrahdr-02.jpg",
+      "status": "SKIPPED",
+      "reason": "Retained motion-photo/oppo/coloros16-dualstream-ultrahdr-02.jpg as the representative for oppo."
+    },
+    {
+      "sourcePath": "motion-photo/oppo/coloros15-ultrahdr-03.jpg",
+      "status": "SKIPPED",
+      "reason": "Retained motion-photo/oppo/coloros16-dualstream-ultrahdr-02.jpg as the representative for oppo."
+    },
+    {
+      "sourcePath": "motion-photo/oppo/coloros16-dualstream-ultrahdr-01.jpg",
+      "status": "SKIPPED",
+      "reason": "Retained motion-photo/oppo/coloros16-dualstream-ultrahdr-02.jpg as the representative for oppo."
+    },
+    {
+      "sourcePath": "motion-photo/samsung/jpeg-ultrahdr-01.jpg",
+      "status": "SKIPPED",
+      "reason": "Retained motion-photo/samsung/heif-ultrahdr-01.heic as the representative for samsung."
+    },
+    {
+      "sourcePath": "motion-photo/samsung/jpeg-ultrahdr-02.jpg",
+      "status": "SKIPPED",
+      "reason": "Retained motion-photo/samsung/heif-ultrahdr-01.heic as the representative for samsung."
+    },
+    {
+      "sourcePath": "motion-photo/samsung/heif-ultrahdr-01-duplicate-r002.heic",
+      "status": "SKIPPED",
+      "reason": "Byte-identical to the retained sample motion-photo/samsung/heif-ultrahdr-01.heic."
+    },
+    {
+      "sourcePath": "motion-photo/samsung/heif-ultrahdr-02.heic",
+      "status": "SKIPPED",
+      "reason": "Retained motion-photo/samsung/heif-ultrahdr-01.heic as the representative for samsung."
+    },
+    {
+      "sourcePath": "motion-photo/samsung/heif-ultrahdr-02-duplicate-r003.heic",
+      "status": "SKIPPED",
+      "reason": "Retained motion-photo/samsung/heif-ultrahdr-01.heic as the representative for samsung."
+    },
+    {
+      "sourcePath": "motion-photo/vivo/android-v1-sdr-02.jpg",
+      "status": "SKIPPED",
+      "reason": "Retained motion-photo/vivo/android-v1-sdr-01.jpg as the representative for vivo."
+    },
+    {
+      "sourcePath": "proxdr/oppo/find-x6-pro/lhdr-v1-01.heic",
+      "status": "SKIPPED",
+      "reason": "Retained motion-photo/oppo/coloros16-dualstream-ultrahdr-02.jpg as the representative for oppo."
+    },
+    {
+      "sourcePath": "proxdr/oppo/find-x7-ultra/lhdr-v2-01.heic",
+      "status": "SKIPPED",
+      "reason": "Retained motion-photo/oppo/coloros16-dualstream-ultrahdr-02.jpg as the representative for oppo."
+    },
+    {
+      "sourcePath": "proxdr/oppo/find-x7-ultra/lhdr-v2-02.heic",
+      "status": "SKIPPED",
+      "reason": "Retained motion-photo/oppo/coloros16-dualstream-ultrahdr-02.jpg as the representative for oppo."
+    },
+    {
+      "sourcePath": "proxdr/oppo/find-x7-ultra/lhdr-v2-03.heic",
+      "status": "SKIPPED",
+      "reason": "Retained motion-photo/oppo/coloros16-dualstream-ultrahdr-02.jpg as the representative for oppo."
+    },
+    {
+      "sourcePath": "proxdr/oppo/find-x7-ultra/lhdr-v2-04.heic",
+      "status": "SKIPPED",
+      "reason": "Retained motion-photo/oppo/coloros16-dualstream-ultrahdr-02.jpg as the representative for oppo."
+    },
+    {
+      "sourcePath": "proxdr/oppo/find-x7-ultra/lhdr-v2-05.heic",
+      "status": "SKIPPED",
+      "reason": "Retained motion-photo/oppo/coloros16-dualstream-ultrahdr-02.jpg as the representative for oppo."
+    },
+    {
+      "sourcePath": "proxdr/oppo/find-x7-ultra/lhdr-v2-xpan-01.heic",
+      "status": "SKIPPED",
+      "reason": "Retained motion-photo/oppo/coloros16-dualstream-ultrahdr-02.jpg as the representative for oppo."
+    },
+    {
+      "sourcePath": "proxdr/oppo/find-x9-ultra/uhdr-hr-01.heic",
+      "status": "SKIPPED",
+      "reason": "Retained motion-photo/oppo/coloros16-dualstream-ultrahdr-02.jpg as the representative for oppo."
+    },
+    {
+      "sourcePath": "proxdr/oppo/find-x9-ultra/uhdr-hr-02.heic",
+      "status": "SKIPPED",
+      "reason": "Retained motion-photo/oppo/coloros16-dualstream-ultrahdr-02.jpg as the representative for oppo."
+    },
+    {
+      "sourcePath": "proxdr/oppo/find-x9-ultra/uhdr-master-v1-01.heic",
+      "status": "SKIPPED",
+      "reason": "Retained motion-photo/oppo/coloros16-dualstream-ultrahdr-02.jpg as the representative for oppo."
+    },
+    {
+      "sourcePath": "proxdr/oppo/find-x9-ultra/uhdr-master-v2-01.heic",
+      "status": "SKIPPED",
+      "reason": "Retained motion-photo/oppo/coloros16-dualstream-ultrahdr-02.jpg as the representative for oppo."
+    },
+    {
+      "sourcePath": "proxdr/oppo/find-x9-ultra/uhdr-master-v2-02.heic",
+      "status": "SKIPPED",
+      "reason": "Retained motion-photo/oppo/coloros16-dualstream-ultrahdr-02.jpg as the representative for oppo."
+    },
+    {
+      "sourcePath": "proxdr/oppo/find-x9-ultra/uhdr-portrait-01.heic",
+      "status": "SKIPPED",
+      "reason": "Retained motion-photo/oppo/coloros16-dualstream-ultrahdr-02.jpg as the representative for oppo."
+    },
+    {
+      "sourcePath": "proxdr/oppo/find-x9-ultra/uhdr-portrait-02.heic",
+      "status": "SKIPPED",
+      "reason": "Retained motion-photo/oppo/coloros16-dualstream-ultrahdr-02.jpg as the representative for oppo."
+    }
+  ]
+}

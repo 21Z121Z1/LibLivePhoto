@@ -55,8 +55,6 @@ pub unsafe extern "C" fn llp_process(
     {
         failure("invalidPointer", "null pointer with nonzero input length")
     } else {
-        // SAFETY: The foreign caller contract above guarantees readable input spans;
-        // zero-length spans use a real Rust empty slice instead of a null raw slice.
         let req = if request_len == 0 {
             &[]
         } else {
@@ -120,6 +118,7 @@ use std::io::{Read, Seek, SeekFrom, Write};
 use std::os::fd::{FromRawFd, RawFd};
 #[cfg(unix)]
 use std::os::unix::fs::FileExt;
+/// A pending JVM exception is preserved and the JNI return value is null.
 #[no_mangle]
 pub extern "system" fn Java_org_liblivephoto_NativeEngine_nativeProcess(
     mut env: JNIEnv<'_>,
@@ -162,8 +161,6 @@ pub extern "system" fn Java_org_liblivephoto_NativeEngine_nativeProcess(
         Ok(Err(e)) => failure("jniError", &e),
         Err(_) => failure("nativePanic", "JNI operation panicked"),
     };
-    // Preserve an existing JVM exception (including OOM); do not replace it with
-    // a fabricated success response or clear it. JNI locals die with this call.
     if env.exception_check().unwrap_or(true) {
         return std::ptr::null_mut();
     }
@@ -225,8 +222,6 @@ impl RangeReader {
                 "invalid streaming input range",
             ));
         }
-        // SAFETY: the foreign caller owns the descriptor for the duration of
-        // this call; ManuallyDrop prevents this wrapper from closing it.
         let file = unsafe { std::mem::ManuallyDrop::new(std::fs::File::from_raw_fd(fd)) };
         let size = file.metadata()?.len();
         if offset.checked_add(length).is_none_or(|end| end > size) {
@@ -338,7 +333,7 @@ pub extern "system" fn Java_org_liblivephoto_NativeEngine_nativeProbeFd(
 
 /// Run one streaming action and write its complete LLP1 envelope to the output
 /// descriptor. Returns 0 for a handled response (including a failure envelope)
-/// and 1 when no envelope could be produced.
+/// and 1 when no envelope could be produced. Both descriptors remain caller-owned.
 #[cfg(unix)]
 #[no_mangle]
 pub extern "system" fn Java_org_liblivephoto_NativeEngine_nativeProcessStreamFd(
@@ -361,8 +356,6 @@ pub extern "system" fn Java_org_liblivephoto_NativeEngine_nativeProcessStreamFd(
             return Err("invalid streaming output descriptor".into());
         }
         let mut reader = RangeReader::new(input_fd, offset, length).map_err(|e| e.to_string())?;
-        // SAFETY: the service owns this pipe descriptor for the call duration;
-        // ManuallyDrop keeps it out of this wrapper's ownership.
         let mut output =
             unsafe { std::mem::ManuallyDrop::new(std::fs::File::from_raw_fd(output_fd)) };
         liblivephoto_interface::process_streaming_reader(&request, &mut reader, &mut *output)
