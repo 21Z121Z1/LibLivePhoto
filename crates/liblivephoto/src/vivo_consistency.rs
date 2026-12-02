@@ -154,7 +154,6 @@ impl MotionPhoto<'_> {
             }
         }
         let movie = self.motion_video_bytes()?;
-        // This is only a bounded preflight; actual association remains top-level UUID parsing.
         let extension = if movie
             .windows(16)
             .any(|w| w == b"vivoMediaEStream" || w == b"vivoMediaExtInfo")

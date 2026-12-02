@@ -116,8 +116,6 @@ fn honor_raw_probe(clause: &Value) {
     assert_eq!(width, 20);
     assert_eq!(prefix, "LIVE_");
 
-    // The library must validate the JPEG and movie after the raw probe. A
-    // complete versioned trailer is the only accepted form.
     let movie = common::movie(1100, 1);
     let tail = honor_versioned_trailer(movie.len());
     let accepted = [JPEG, movie.as_slice(), tail.as_slice()].concat();
@@ -130,8 +128,6 @@ fn honor_raw_probe(clause: &Value) {
     let play = field("0:500", width);
     let version = field("v2_f0", width);
     let mut variants = Vec::new();
-    // The trimmed last field must START with LIVE_. An embedded LIVE_ after a
-    // foreign prefix must not select the movie.
     variants.push((
         "X_LIVE_ embedded prefix",
         field(&format!("X_LIVE_{declared}"), width),
@@ -157,7 +153,6 @@ fn honor_raw_probe(clause: &Value) {
         );
     }
 
-    // A raw 60-byte field set is not a motion file by itself.
     let bare = [
         version.as_slice(),
         play.as_slice(),
@@ -276,8 +271,6 @@ fn honor_serialization(clause: &Value) {
     let standard = write_android(&movie);
     assert_eq!(write_android(&strict(&standard)), standard);
 
-    // Standard conversion must append the complete source movie; a truncated
-    // video that matches its own directory length must not pass.
     let result = movie
         .plan(
             TargetProfile::AndroidJpeg,
@@ -467,8 +460,6 @@ fn zte_directory(clause: &Value) {
     let semantic = string(clause, "semantic");
     let mime = string(clause, "mime");
     let movie = common::movie(1600, 1);
-    // Hand-build the directory. The writer is not used, so the reader is
-    // exercised on foreign bytes.
     let data = zte_media(mime, semantic, movie.len(), &movie);
     let still_len = data.len() - movie.len();
     let photo = strict(&data);
@@ -488,25 +479,20 @@ fn zte_directory(clause: &Value) {
         .parse::<usize>()
         .unwrap();
     assert_eq!(declared, movie.len());
-    // The declared directory length must end exactly at EOF.
     assert_eq!(still_len + declared, data.len());
 
-    // A non-video MIME value must be rejected even when the payload is movie.
     let non_video = zte_media("video/avc", semantic, movie.len(), &movie);
     assert!(
         MotionPhoto::parse(Input::SingleFile(&non_video), ParseOptions::strict()).is_err(),
         "non-video MIME"
     );
 
-    // Bytes after the declared movie end must not extend the movie range.
     let mut trailing = data.clone();
     trailing.extend_from_slice(b"JUNK");
     assert!(
         MotionPhoto::parse(Input::SingleFile(&trailing), ParseOptions::compatible()).is_err(),
         "trailing bytes"
     );
-    // A declared length that absorbs trailing bytes describes a movie range that
-    // does not end at the encoded movie boundary; strict mode must reject it.
     let mut absorbed = zte_media(mime, semantic, movie.len() + 4, &movie);
     absorbed.extend_from_slice(b"JUNK");
     assert!(
@@ -514,7 +500,6 @@ fn zte_directory(clause: &Value) {
         "declared length absorbs trailing bytes"
     );
 
-    // A declared length that does not reach EOF must not shift the movie start.
     let short = zte_media(mime, semantic, movie.len() - 8, &movie);
     assert!(
         MotionPhoto::parse(Input::SingleFile(&short), ParseOptions::compatible()).is_err(),
@@ -568,8 +553,6 @@ fn zte_serialization(clause: &Value) {
             Some(time.as_str())
         );
 
-        // Re-parse the written file: the movie payload must be the source movie
-        // exactly, and the appended movie must appear once only.
         let parsed = strict(&once);
         assert_eq!(parsed.motion_video_bytes().unwrap(), movie);
         let range = parsed.motion_video().extents[0];
@@ -582,7 +565,6 @@ fn zte_serialization(clause: &Value) {
             1,
             "writer must append exactly one movie"
         );
-        // Exactly one motion directory item.
         let marker = b"Semantic=\"MotionPhoto\"".as_slice();
         assert_eq!(
             packet(parsed.still_bytes().unwrap())

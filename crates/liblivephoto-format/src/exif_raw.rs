@@ -474,8 +474,6 @@ pub fn exif_makernote(tiff: &[u8]) -> Result<Option<Vec<u8>>> {
         ));
     }
     let field_type = order.read_u16(&entry[2..4]);
-    // This raw accessor does not interpret the vendor value. Some original
-    // files use ASCII rather than the EXIF-recommended UNDEFINED field type.
     let width = match field_type {
         1 | 2 | 6 | 7 => 1,
         3 | 8 => 2,

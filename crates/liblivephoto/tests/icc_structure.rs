@@ -1,8 +1,6 @@
 use liblivephoto::*;
 
 fn profile() -> Vec<u8> {
-    // Two distinct private tags share one11-byte unknown data element; the
-    // original three-byte payload and final one-byte pad are kept exactly.
     let mut p = vec![0; 168];
     p[..4].copy_from_slice(&168u32.to_be_bytes());
     p[8..12].copy_from_slice(&[4, 0x40, 0, 0]);

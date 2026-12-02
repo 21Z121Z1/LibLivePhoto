@@ -149,8 +149,6 @@ pub fn validate_heif_color_information(data: &[u8]) -> Result<FormatConformanceR
             .checked_add(count(data, ipma, false)?)
             .filter(|v| *v <= 4096)
             .ok_or(Error::InputLimit)?;
-        // With the row/association bounds below, a supported encoded table is
-        // <256KiB. Preflight this before the shared parser allocates its rows.
         if p.len() > 256 * 1024 {
             return Err(Error::InputLimit);
         }

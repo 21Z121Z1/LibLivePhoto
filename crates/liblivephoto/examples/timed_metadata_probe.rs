@@ -1,4 +1,3 @@
-//! Test-only adapter for exact timed-metadata reference comparisons.
 #[path = "../tests/common/mod.rs"]
 mod common;
 fn main() -> Result<(), Box<dyn std::error::Error>> {

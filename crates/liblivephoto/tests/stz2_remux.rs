@@ -91,7 +91,6 @@ fn all_compact_widths_preserve_each_sample_cts_dts_and_relocated_index_targets()
         let indexed = convert(&old, width);
         let before = snapshot(&indexed, 2);
         assert_eq!(before, snapshot(&old, 2));
-        // Independently enumerated DTS0,2,7 plus ctts=-1 gives CTS-1,1,6.
         assert_eq!(before.iter().map(|p| p.1).collect::<Vec<_>>(), [-1, 1, 6]);
         assert_eq!(before.iter().map(|p| p.3).collect::<Vec<_>>(), [2, 5, 3]);
         for compact_unreferenced_media in [false, true] {
@@ -104,9 +103,9 @@ fn all_compact_widths_preserve_each_sample_cts_dts_and_relocated_index_targets()
             .unwrap();
             assert!(out.report.encoded_samples_unchanged);
             assert_eq!(snapshot(&out.bytes, 2), before);
-            assert_eq!(tables(&out.bytes, b"stts"), tables(&indexed, b"stts")); // Exact DTS construction unchanged.
+            assert_eq!(tables(&out.bytes, b"stts"), tables(&indexed, b"stts"));
             assert_eq!(tables(&out.bytes, b"ctts"), tables(&indexed, b"ctts"));
-            assert_eq!(tables(&out.bytes, b"stz2"), tables(&indexed, b"stz2")); // Includes the unused odd nibble.
+            assert_eq!(tables(&out.bytes, b"stz2"), tables(&indexed, b"stz2"));
             assert!(out.bytes.windows(4).any(|w| w == b"co64"));
             assert_eq!(
                 video_frame_times(&out.bytes, 1, 100).unwrap(),

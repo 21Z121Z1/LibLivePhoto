@@ -608,8 +608,6 @@ fn aac(raw: &[u8]) -> Result<AacConfiguration> {
             return Err(Error::UnsupportedLayout("AAC GA extension with PCE"));
         }
         let (config, n) = pce(&mut bits, sample_rate, frame_length_flag)?;
-        // A bounded LC-only subset: recognize the explicit no-SBR sync suffix
-        // emitted by the owned FFmpeg fixture; refuse other extensions.
         if raw.len() * 8 - bits.bit >= 16
             && (bits.take(11)? != 0x2b7 || bits.take(5)? != 5 || bits.take(1)? != 0)
         {
@@ -740,8 +738,6 @@ pub fn inspect_video_sample_descriptions(data: &[u8]) -> Result<Vec<SampleDescri
             };
             if let Some(start) = child_start {
                 let mut esds_seen = false;
-                // A trailing non-box byte is a sample-entry limit, not an
-                // overlapping Motion Photo resource range.
                 let extensions = parse_boxes(data, entry.data_start + start..entry.data_end)
                     .map_err(|_| {
                         Error::UnsupportedLayout("sample entry extensions are not a box list")

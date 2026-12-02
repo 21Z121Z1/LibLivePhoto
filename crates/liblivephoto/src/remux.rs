@@ -103,7 +103,6 @@ pub fn remove_metadata_tracks(movie: &[u8], track_ids: &[u32]) -> Result<Metadat
     }
     result.bytes[moov.box_start + 4..moov.box_start + 8].copy_from_slice(b"free");
     result.bytes[moov.data_start..moov.data_end].fill(0);
-    // Preserve the meaning of a formerly final size-zero mdat before appending.
     for b in &top {
         if movie[b.box_start..b.box_start + 4] == [0; 4] {
             let size = u32::try_from(b.size).map_err(|_| Error::InvalidResource)?;

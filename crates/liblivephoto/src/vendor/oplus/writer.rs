@@ -106,7 +106,6 @@ fn invalid(message: &'static str) -> Error {
     Error::MetadataMismatch(message)
 }
 
-/// Parsed OPlus EXIF `UserComment` tagflags token.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OplusTagFlags {
     /// True when the raw EXIF `UserComment` began with the 8-byte `ASCII\0\0\0` header.
@@ -115,7 +114,6 @@ pub struct OplusTagFlags {
     pub prefix: String,
     /// Original decimal digit width (preserved when zero-padded).
     pub digit_count: usize,
-    /// Parsed 64-bit bitmask value.
     pub flags: u64,
     /// Byte range of `<prefix><digits>` within the raw `UserComment` slice.
     pub token_start: usize,
@@ -123,7 +121,6 @@ pub struct OplusTagFlags {
 }
 
 impl OplusTagFlags {
-    /// Returns true if bit 23 (`OPLUS_TAGFLAG_OLIVE`) is set.
     pub fn has_olive_flag(&self) -> bool {
         (self.flags & OPLUS_TAGFLAG_OLIVE) != 0
     }
@@ -400,7 +397,6 @@ pub fn write_oplus_jpeg(
 
     let mut still = raw_still.to_vec();
 
-    // 1. Update EXIF UserComment (0x9286) before appending movie so MPF offsets stay exact.
     let existing_uc = liblivephoto_format::jpeg_exif_tiff(&still)
         .ok()
         .flatten()
@@ -427,8 +423,6 @@ pub fn write_oplus_jpeg(
         }
     };
 
-    // Only reuse edit controls when the source itself associates the still and
-    // movie. A caller-supplied JPEG can refer to an earlier, superseded movie.
     let controls = if photo.asset().layout == crate::PhysicalLayout::AppendedResources {
         crate::jpeg_write::read_xmp(raw_still)?
             .map(crate::android::parse_xmp_with_vendor)
@@ -467,7 +461,6 @@ pub fn write_oplus_jpeg(
     ensure_xmp_packet_fits(&still, &description, replace_private)?;
     still = crate::jpeg_write::write_xmp(&still, &description, replace_private)?;
 
-    // 3. Enforce XMP before MPF and synthesize a 1-entry still-only MPF when absent.
     if options.ensure_xmp_before_mpf {
         still = crate::jpeg_write::order_oplus_metadata(&still)?;
     }
@@ -480,7 +473,6 @@ pub fn write_oplus_jpeg(
         return Err(Error::InvalidStill);
     }
 
-    // 4. Append original movie bytes verbatim and validate round-trip.
     let mut combined = Vec::with_capacity(still.len() + movie.len());
     combined.extend_from_slice(&still);
     combined.extend_from_slice(movie);

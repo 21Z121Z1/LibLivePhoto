@@ -80,8 +80,6 @@ pub fn standalone_bmff_length(data: &[u8]) -> Result<usize> {
             }
             saw_ftyp = true;
         } else if kind == *b"ftyp" {
-            // A second top-level ftyp belongs to another embedded stream rather
-            // than to the first standalone movie.
             if saw_moov && saw_mdat {
                 break;
             }

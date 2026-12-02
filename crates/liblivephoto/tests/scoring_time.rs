@@ -162,7 +162,6 @@ fn raw_google_scoring_uses_declared_global_time_even_with_metadata_edits() {
         &[(&source.raw_bytes, 2000)],
         250,
     );
-    // The metadata track is shifted/trimmed independently of its embedded frame time.
     let movie = common::metadata_edits(movie, 1000, &[(500, -1, 1, 0), (500, 1000, 1, 0)]);
     let actual = extract_video_metadata(
         &movie,
@@ -309,7 +308,6 @@ fn fractional_movie_microseconds_are_never_rounded() {
         Err(MotionPhotoReadError::InvalidPresentation)
     ));
     let movie = common::many_frame_movie(2, 1);
-    // 1us is not an integral tick of this track's 1000Hz media clock.
     assert!(matches!(
         project_scoring_media_times(&movie, &scores(1, &[]), tracks(), 1),
         Err(MotionPhotoReadError::InvalidPresentation)

@@ -683,7 +683,6 @@ fn publish_with(
                 cleanup_errors.push(format!("{}: {e}", path.display()));
             }
         }
-        // Never recursively delete: another writer may have added its own file.
         if let Err(e) = fs::remove_dir(dir) {
             cleanup_errors.push(format!("{}: {e}", dir.display()));
         }
