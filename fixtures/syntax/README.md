@@ -18,7 +18,7 @@ The [source ledger](https://github.com/21Z121Z1/LibLivePhoto/blob/2fb54887aba91c
 - The compact-index input contains 103 unreferenced bytes in its single `mdat`. Compaction removes those bytes and preserves all 17 packets.
 - The AGTM sample comes from the owned bindings fixture. It uses compact sizes and relocated chunk offsets and keeps the original AGTM bytes.
 
-`scripts/test_syntax_contracts.py` runs the CLI and checks eight output movies, including the import, removal, and legacy `stsz` outputs, against ffprobe. The independent comparison covers 198 packets, their SHA-256 hashes, exact DTS/PTS/duration, and indexed `mdat` positions.
+`cargo run --locked --manifest-path tools/xtask/Cargo.toml -- test-syntax-contracts` runs the CLI and checks eight output movies, including the import, removal, and legacy `stsz` outputs, against ffprobe. The independent comparison covers 198 packets, their SHA-256 hashes, exact DTS/PTS/duration, and indexed `mdat` positions.
 
 To regenerate the acceptance inputs and expected outputs, use another new directory. CI uses the checked-in inputs.
 

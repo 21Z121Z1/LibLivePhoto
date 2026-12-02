@@ -1,6 +1,7 @@
 name: Verify independent format library
 on:
   push:
+    branches: [main]
     paths-ignore:
       - '**/*.md'
       - 'docs/**'
@@ -8,14 +9,32 @@ on:
     paths-ignore:
       - '**/*.md'
       - 'docs/**'
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: Verification suite to run
+        type: choice
+        default: all
+        options:
+          - all
+          - msrv
+          - crates
+          - extraction
+          - portable
+          - portable-linux
+          - portable-macos
+          - portable-windows
+          - fixtures
+          - fuzz
 permissions:
   contents: read
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}${{ github.event_name == 'workflow_dispatch' && format('-manual-{0}', inputs.suite) || '' }}
   cancel-in-progress: true
 jobs:
   msrv:
     name: Rust 1.88 minimum
+    if: github.event_name != 'workflow_dispatch' || inputs.suite == 'all' || inputs.suite == 'msrv'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -23,9 +42,18 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@1.88.0
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-provider: github
+          cache-workspace-crates: "true"
+          workspaces: |
+            . -> target
+            tools/xtask -> target
       - run: cargo test --locked --workspace --all-targets --all-features
+      - run: cargo test --locked --manifest-path tools/xtask/Cargo.toml
   crates:
     name: Published crate contents
+    if: github.event_name != 'workflow_dispatch' || inputs.suite == 'all' || inputs.suite == 'crates'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -33,16 +61,25 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@1.90.0
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-provider: github
+          cache-workspace-crates: "true"
+          workspaces: |
+            . -> target
+            tools/xtask -> target
       - run: python3 scripts/test_release.py
-      - run: python3 scripts/verify_crates.py
+      - run: cargo run --locked --manifest-path tools/xtask/Cargo.toml -- verify-crates
       - uses: actions/upload-artifact@v4
         with:
           name: crate-packages
+          compression-level: 0
           path: |
             target/package/*.crate
             evidence/local/crate-packages/receipt.json
   extraction:
     name: Bounded extraction and historical replay
+    if: github.event_name != 'workflow_dispatch' || inputs.suite == 'all' || inputs.suite == 'extraction'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -55,7 +92,15 @@ jobs:
           EXPECTED_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
         run: test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
       - uses: dtolnay/rust-toolchain@stable
-      - run: python3 scripts/verify_extraction.py run --evidence evidence/local/verify-extraction
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-provider: github
+          shared-key: verify-linux-stable-deps-${{ hashFiles('tools/xtask/Cargo.toml', 'tools/xtask/Cargo.lock') }}
+          save-if: "false"
+          cache-workspace-crates: "false"
+          workspaces: . -> target
+          cache-directories: tools/xtask/target
+      - run: cargo run --locked --manifest-path tools/xtask/Cargo.toml -- verify-extraction run --evidence evidence/local/verify-extraction
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -63,10 +108,14 @@ jobs:
           path: evidence/local/verify-extraction/
   portable:
     name: Portable (${{ matrix.os }})
+    if: github.event_name != 'workflow_dispatch' || inputs.suite == 'all' || startsWith(inputs.suite, 'portable')
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: ${{ fromJSON(inputs.suite == 'portable-linux' && '["ubuntu-latest"]'
+          || inputs.suite == 'portable-macos' && '["macos-latest"]'
+          || inputs.suite == 'portable-windows' && '["windows-latest"]'
+          || '["ubuntu-latest","macos-latest","windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -81,18 +130,39 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        if: matrix.os == 'ubuntu-latest'
+        with:
+          cache-provider: github
+          # Keep dependencies and xtask small enough for the extraction and fixture jobs to restore.
+          shared-key: verify-linux-stable-deps-${{ hashFiles('tools/xtask/Cargo.toml', 'tools/xtask/Cargo.lock') }}
+          cache-workspace-crates: "false"
+          workspaces: . -> target
+          cache-directories: tools/xtask/target
+      - uses: Swatinem/rust-cache@v2
+        if: matrix.os != 'ubuntu-latest'
+        with:
+          cache-provider: github
+          cache-workspace-crates: "true"
+          workspaces: |
+            . -> target
+            tools/xtask -> target
       - run: cargo fmt --all --check
+      - run: cargo fmt --manifest-path tools/xtask/Cargo.toml -- --check
+      - run: cargo clippy --locked --manifest-path tools/xtask/Cargo.toml --all-targets -- -D warnings
+      - run: cargo test --locked --manifest-path tools/xtask/Cargo.toml
       - run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
       - run: cargo test --locked --workspace --all-targets
       - run: cargo test --locked --workspace --all-targets --all-features
-      - run: python scripts/test_google_differential_contract.py
-      - run: python scripts/external_consumer.py
+      - run: cargo run --locked --manifest-path tools/xtask/Cargo.toml -- test-google-differential-contract
+      - run: cargo run --locked --manifest-path tools/xtask/Cargo.toml -- external-consumer
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 21
-      - run: python scripts/test_java.py
-      - run: python scripts/test_c_abi.py
+      - run: cargo run --locked --manifest-path tools/xtask/Cargo.toml -- test-java
+      - run: cargo run --locked --manifest-path tools/xtask/Cargo.toml -- test-c-abi
+      # Keep Python ZIP metadata and compression for the host SDK artifacts.
       - run: python scripts/package_native.py
       - name: Verify packaged release SDK and external Java consumer
         shell: bash
@@ -111,10 +181,11 @@ jobs:
           ffmpeg -version
       - name: Reproducible CLI syntax, independent packet contracts and decode comparison
         if: matrix.os == 'ubuntu-latest'
-        run: python scripts/test_syntax_contracts.py
+        run: cargo run --locked --manifest-path tools/xtask/Cargo.toml -- test-syntax-contracts
       - uses: actions/upload-artifact@v4
         with:
           name: native-sdk-${{ matrix.os }}
+          compression-level: 0
           path: |
             dist/*-sdk.zip
             dist/*-sdk.zip.sha256
@@ -122,6 +193,7 @@ jobs:
             evidence/local/syntax-contracts-*/receipt.json
   fixtures:
     name: Exact original fixture round trips
+    if: github.event_name != 'workflow_dispatch' || inputs.suite == 'all' || inputs.suite == 'fixtures'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -134,7 +206,19 @@ jobs:
           EXPECTED_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
         run: test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
       - uses: dtolnay/rust-toolchain@stable
-      - run: python3 scripts/fixtures.py --fetch
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-provider: github
+          shared-key: verify-linux-stable-deps-${{ hashFiles('tools/xtask/Cargo.toml', 'tools/xtask/Cargo.lock') }}
+          save-if: "false"
+          cache-workspace-crates: "false"
+          workspaces: . -> target
+          cache-directories: tools/xtask/target
+      - uses: actions/cache@v4
+        with:
+          path: fixtures/cache
+          key: liblivephoto-public-fixtures-${{ hashFiles('fixtures/manifest.json') }}
+      - run: cargo run --locked --manifest-path tools/xtask/Cargo.toml -- fixtures --fetch
       - run: cargo test --locked -p liblivephoto --test fixtures -- --ignored --nocapture
       - name: Verify public vendor contracts
         env:
@@ -142,6 +226,7 @@ jobs:
         run: cargo test --locked -p liblivephoto --features experimental-vendors --test vendor_conformance -- --nocapture
   fuzz:
     name: Sanitizer and coverage campaign
+    if: github.event_name != 'workflow_dispatch' || inputs.suite == 'all' || inputs.suite == 'fuzz'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -154,6 +239,14 @@ jobs:
           EXPECTED_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
         run: test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
       - uses: dtolnay/rust-toolchain@nightly
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-provider: github
+          cache-workspace-crates: "true"
+          workspaces: |
+            . -> target
+            tools/xtask -> target
+            fuzz -> target
       - run: cargo install cargo-fuzz --locked
       - run: bash scripts/fuzz.sh 60 evidence/local/ci-fuzz
       - uses: actions/upload-artifact@v4

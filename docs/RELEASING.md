@@ -37,10 +37,10 @@ cargo fmt --all --check
 cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 python3 scripts/check_markdown_links.py
 python3 scripts/check_translations.py
-python3 scripts/verify_crates.py
+cargo run --locked --manifest-path tools/xtask/Cargo.toml -- verify-crates
 ```
 
-`verify_crates.py` dry-runs workspace publication, extracts the six crate archives, and runs tests and examples, doctests, rustdoc, an external Rust converter, and CLI installation. Local dependency patches point to the extracted archives. Registry-only installation runs after registry publication. Use `--allow-dirty` for a working-tree check.
+`verify-crates` dry-runs workspace publication, extracts the six crate archives, and runs tests and examples, doctests, rustdoc, an external Rust converter, and CLI installation. Local dependency patches point to the extracted archives. Registry-only installation runs after registry publication. Use `--allow-dirty` for a working-tree check.
 
 The package check compares the synthetic `tests/data` copies with the repository fixtures byte for byte. Original-corpus tests use opt-in inputs. Packages provide bilingual documentation and retain executable agent instructions and third-party notices in their original languages.
 
