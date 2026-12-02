@@ -74,9 +74,14 @@ fn scan_jpeg(
     }
 
     let mut cursor = soi_end;
-    let mut entropy_coded = false;
+    #[derive(PartialEq)]
+    enum ScanPhase {
+        Markers,
+        Entropy,
+    }
+    let mut phase = ScanPhase::Markers;
     while cursor < data.len() {
-        if entropy_coded {
+        if phase == ScanPhase::Entropy {
             let relative = data[cursor..]
                 .iter()
                 .position(|byte| *byte == 0xff)
@@ -97,7 +102,7 @@ fn scan_jpeg(
                 continue;
             }
             cursor = marker_start;
-            entropy_coded = false;
+            phase = ScanPhase::Markers;
             continue;
         }
 
@@ -147,7 +152,9 @@ fn scan_jpeg(
             });
         }
         visit(marker, raw_start..segment_end, cursor + 2..segment_end)?;
-        entropy_coded = marker == 0xda;
+        if marker == 0xda {
+            phase = ScanPhase::Entropy;
+        }
         cursor = segment_end;
     }
 

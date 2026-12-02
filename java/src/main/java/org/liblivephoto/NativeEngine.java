@@ -37,14 +37,37 @@ public final class NativeEngine {
   public NativeResult extract(Input input,boolean still,boolean video,boolean xmp)throws IOException{return execute(new Request("extract").option("still",still).option("video",video).option("xmp",xmp),input,null);}
   public NativeResult build(Input still,Input movie,ExactTime time,String target)throws IOException {Request r=new Request("build").inputKind("parts").target(target);if(time!=null)r.time(time);return execute(r,still,movie);}
   public NativeResult agtm(Input input,ExactTime time,boolean standaloneVideo)throws IOException{Request r=new Request("agtm").option("videoInput",standaloneVideo);if(time!=null)r.time(time);return execute(r,input,null);}
-  public Operation submit(Executor executor,Request request,Input primary,Input movie,Progress progress,Completion completion){final String immutableRequest=request.toJson();Operation op=new Operation(completion);try{executor.execute(()->{if(!op.start())return;try{NativeResult r=executeJson(immutableRequest,primary,movie,(p,n,t)->{if(op.cancelled.get())throw new CancellationException("operation cancelled");progress.update(p,n,t);});op.finish(r,null);}catch(Throwable e){op.finish(null,e);}});}catch(RuntimeException e){op.finish(null,e);}return op;}
+  public Operation submit(Executor executor,Request request,Input primary,Input movie,Progress progress,Completion completion){final String immutableRequest=request.toJson();Operation op=new Operation(completion);try{executor.execute(()->{if(!op.start())return;try{NativeResult r=executeJson(immutableRequest,primary,movie,(p,n,t)->{if(op.state() == Operation.State.CANCELLED)throw new CancellationException("operation cancelled");progress.update(p,n,t);});op.finish(r,null);}catch(Throwable e){op.finish(null,e);}});}catch(RuntimeException e){op.finish(null,e);}return op;}
   /** Read cancellation stops at chunk callbacks. Synchronous native work cannot
    * be interrupted within its phase; late results are discarded after cancel. */
   public static final class Operation {
     public enum State {PENDING,RUNNING,COMPLETED,FAILED,CANCELLED}
-    private final AtomicReference<State> state=new AtomicReference<>(State.PENDING);private final AtomicBoolean terminal=new AtomicBoolean(),cancelled=new AtomicBoolean();private final Completion completion;
-    Operation(Completion c){completion=c;}public State state(){return state.get();}boolean start(){return state.compareAndSet(State.PENDING,State.RUNNING);}
-    public boolean cancel(){if(!terminal.compareAndSet(false,true))return false;cancelled.set(true);state.set(State.CANCELLED);completion.complete(null,new CancellationException("operation cancelled"));return true;}
-    void finish(NativeResult result,Throwable error){if(terminal.compareAndSet(false,true)){state.set(error==null&&result!=null&&result.success?State.COMPLETED:State.FAILED);completion.complete(result,error);}}
+    private final AtomicReference<State> state = new AtomicReference<>(State.PENDING);
+    private final Completion completion;
+
+    Operation(Completion completion) { this.completion = completion; }
+    public State state() { return state.get(); }
+
+    boolean start() { return state.compareAndSet(State.PENDING, State.RUNNING); }
+
+    public boolean cancel() {
+      if (!terminate(State.CANCELLED)) return false;
+      completion.complete(null, new CancellationException("operation cancelled"));
+      return true;
+    }
+
+    void finish(NativeResult result, Throwable error) {
+      State next = error == null && result != null && result.success ? State.COMPLETED : State.FAILED;
+      if (terminate(next)) completion.complete(result, error);
+    }
+
+    private boolean terminate(State next) {
+      State previous;
+      do {
+        previous = state.get();
+        if (previous != State.PENDING && previous != State.RUNNING) return false;
+      } while (!state.compareAndSet(previous, next));
+      return true;
+    }
   }
 }

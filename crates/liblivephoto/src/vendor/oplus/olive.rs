@@ -29,7 +29,6 @@ fn numeric(xml: &[u8]) -> Result<Option<BTreeMap<String, i64>>, Error> {
     let mut reader = NsReader::from_reader(xml);
     let mut fields = BTreeMap::new();
     let mut current = None;
-    let mut text = String::new();
     let mut marker = false;
     let mut depth = 0usize;
     fn key(
@@ -85,11 +84,7 @@ fn numeric(xml: &[u8]) -> Result<Option<BTreeMap<String, i64>>, Error> {
                 }
                 if let Some((name, is_oplus)) = key(&reader, e.name(), false) {
                     marker |= is_oplus;
-                    if current.is_some() {
-                        return Err(Error::MetadataMismatch("nested OpCamera scalar"));
-                    }
-                    current = Some(name);
-                    text.clear();
+                    current = Some((name, String::new()));
                 }
                 for (index, a) in e.attributes().with_checks(true).enumerate() {
                     if index >= 256 {
@@ -106,7 +101,7 @@ fn numeric(xml: &[u8]) -> Result<Option<BTreeMap<String, i64>>, Error> {
                 }
                 if !empty {
                     depth += 1;
-                } else if let Some(key) = current.take() {
+                } else if let Some((key, _)) = current.take() {
                     put(&mut fields, key, "")?;
                 }
                 if depth > 512 {
@@ -114,7 +109,7 @@ fn numeric(xml: &[u8]) -> Result<Option<BTreeMap<String, i64>>, Error> {
                 }
             }
             Event::Text(e) => {
-                if current.is_some() {
+                if let Some((_, text)) = &mut current {
                     let part = e.xml_content(XmlVersion::Implicit1_0);
                     if text.len() + part.len() > 128 {
                         return Err(Error::InputLimit);
@@ -124,7 +119,7 @@ fn numeric(xml: &[u8]) -> Result<Option<BTreeMap<String, i64>>, Error> {
             }
             Event::End(_) => {
                 depth = depth.saturating_sub(1);
-                if let Some(key) = current.take() {
+                if let Some((key, text)) = current.take() {
                     put(&mut fields, key, &text)?;
                 }
             }

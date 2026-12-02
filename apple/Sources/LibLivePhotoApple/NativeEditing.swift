@@ -9,7 +9,10 @@ public final class NativeEditingSession {
     public let context: PHLivePhotoEditingContext
     public let input: PHContentEditingInput
     private let operationLock = NSLock()
-    private var activeOperation: UUID?
+    private enum EditingState: Equatable {
+        case idle, active(UUID), cancelling(UUID)
+    }
+    private var editingState: EditingState = .idle
     public init(input: PHContentEditingInput) throws {
         guard let context = PHLivePhotoEditingContext(livePhotoEditingInput: input) else { throw LivePhotoAdapterError.invalidResources("content editing input has no editable Live Photo") }
         self.context = context
@@ -26,12 +29,24 @@ public final class NativeEditingSession {
     }
     private func begin() -> UUID? {
         operationLock.lock(); defer { operationLock.unlock() }
-        guard activeOperation == nil else { return nil }
-        let id = UUID(); activeOperation = id; return id
+        guard editingState == .idle else { return nil }
+        let id = UUID(); editingState = .active(id); return id
     }
     private func end(_ id: UUID) {
         operationLock.lock(); defer { operationLock.unlock() }
-        if activeOperation == id { activeOperation = nil }
+        if editingState == .active(id) { editingState = .idle }
+    }
+    private func cancel(_ id: UUID) {
+        operationLock.lock()
+        guard editingState == .active(id) else { operationLock.unlock(); return }
+        editingState = .cancelling(id)
+        operationLock.unlock()
+
+        context.cancel()
+
+        operationLock.lock()
+        editingState = .idle
+        operationLock.unlock()
     }
     @discardableResult public func preview(targetSize: CGSize, completion: @escaping (Result<PHLivePhoto, Error>) -> Void) -> NativeOperation<PHLivePhoto> {
         let op = NativeOperation<PHLivePhoto>(completion: completion); op.report(.init(.preparing))
@@ -41,7 +56,7 @@ public final class NativeEditingSession {
             if let photo = photo { op.finish(.success(photo)) }
             else { op.finish(.failure(error ?? LivePhotoAdapterError.nativeFailure("editing preview failed"))) }
         }
-        op.installCancellation { [self] in context.cancel(); end(id) }; return op
+        op.installCancellation { [self] in cancel(id) }; return op
     }
     /// Writes a PHContentEditingOutput. Host submits it via PHAssetChangeRequest
     /// separately; saving this output does not mutate the Photo Library asset.
@@ -54,7 +69,7 @@ public final class NativeEditingSession {
             if success { op.finish(.success(output)) }
             else { op.finish(.failure(error ?? LivePhotoAdapterError.nativeFailure("editing output failed"))) }
         }
-        op.installCancellation { [self] in context.cancel(); end(id) }; return op
+        op.installCancellation { [self] in cancel(id) }; return op
     }
 }
 #endif
