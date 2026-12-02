@@ -352,8 +352,9 @@ mod tests {
                 "{short}: {error}"
             );
         }
-        for identifier in ["ABCD", "ABCDE"] {
-            let maker = build_apple_makernote(identifier).unwrap();
+        for length in [4, 5, 16, 36, 63] {
+            let identifier: String = "AB12".chars().cycle().take(length).collect();
+            let maker = build_apple_makernote(&identifier).unwrap();
             let entry = &maker[APPLE_MAKERNOTE_IFD_OFFSET + 2..][..APPLE_MAKERNOTE_ENTRY_SIZE];
             assert_eq!(
                 u16::from_be_bytes([entry[0], entry[1]]),

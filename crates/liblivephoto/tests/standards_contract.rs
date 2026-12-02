@@ -234,6 +234,62 @@ fn heif_idat_extents_cannot_escape_into_other_boxes_that_fit_the_file() {
     .is_err());
 }
 
+#[test]
+fn heif_rewrite_preserves_absolute_item_bytes_inside_the_old_meta_box() {
+    use liblivephoto_format::exif::read_item_payload;
+
+    let movie = common::movie(1000, 1);
+    for (brand, target) in [
+        (b"heic", TargetProfile::AndroidHeif),
+        (b"avif", TargetProfile::AndroidAvif),
+    ] {
+        let still = common::heif(brand);
+        let top = parse_boxes(&still, 0..still.len()).unwrap();
+        let meta = parse_meta_box(&still, &top[1]).unwrap();
+        let expected = b"synthetic-encoded-item";
+        let original_idat = meta.idat.unwrap();
+        assert_eq!(
+            &still[original_idat.data_start..original_idat.data_end],
+            expected
+        );
+        let mut entry = meta.iloc.entries[0].clone();
+        entry.construction_method = 0;
+        entry.extents[0].offset = original_idat.data_start as u64;
+        let replacement = make_iloc_box(1, 4, 4, 0, 0, &[entry]).unwrap();
+        let still = replace_meta_child(&still, b"iloc", &replacement);
+        let source = MotionPhoto::parse(
+            Input::Parts {
+                still: &still,
+                movie: &movie,
+                presentation: None,
+            },
+            ParseOptions::strict(),
+        )
+        .unwrap();
+        let output = source
+            .plan(target, WritePolicy::default())
+            .execute()
+            .unwrap();
+        let bytes = &output.files[0].bytes;
+        let top = parse_boxes(bytes, 0..bytes.len()).unwrap();
+        let meta_header = top
+            .iter()
+            .find(|header| header.kind.as_bytes() == b"meta")
+            .unwrap();
+        let meta = parse_meta_box(bytes, meta_header).unwrap();
+        let entry = meta
+            .iloc
+            .entries
+            .iter()
+            .find(|entry| entry.item_id == meta.primary_item_id)
+            .unwrap();
+        assert_eq!(
+            read_item_payload(bytes, entry, meta.idat.as_ref()).unwrap(),
+            expected
+        );
+    }
+}
+
 fn nclx(primaries: u16, transfer: u16) -> Vec<u8> {
     [
         b"nclx".to_vec(),

@@ -1229,10 +1229,18 @@ mod header_len {
 
     #[test]
     fn payload_past_u32_uses_the_extended_mpvd_header() {
-        assert_eq!(mpvd_header_len(10).unwrap(), 8);
         let fits = u32::MAX as usize - 8;
-        assert_eq!(mpvd_header_len(fits).unwrap(), 8);
-        assert_eq!(mpvd_header_len(fits + 1).unwrap(), 16);
+        for length in [0, 10, fits - 1, fits] {
+            assert_eq!(mpvd_header_len(length).unwrap(), 8);
+        }
+        if usize::BITS > 32 {
+            for length in [fits + 1, fits + 257] {
+                assert_eq!(mpvd_header_len(length).unwrap(), 16);
+            }
+        } else {
+            assert!(mpvd_header_len(fits + 1).is_err());
+        }
+        assert!(mpvd_header_len(usize::MAX).is_err());
     }
 }
 

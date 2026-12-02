@@ -102,6 +102,30 @@ fn jpeg_app1_directory_matches_motion_photo_1_and_drops_legacy_microvideo() {
 }
 
 #[test]
+fn jpeg_without_leading_exif_places_motion_xmp_before_app0() {
+    let movie = common::movie(1000, 1);
+    for length in [5_u16, 10, 31, 255] {
+        let app0_payload = [b"JFIF\0".as_slice(), &vec![0; usize::from(length) - 5]].concat();
+        let still = [
+            [0xff, 0xd8, 0xff, 0xe0].as_slice(),
+            &(length + 2).to_be_bytes(),
+            &app0_payload,
+            &[0xff, 0xd9],
+        ]
+        .concat();
+        let output = build(&still, &movie, TargetProfile::AndroidJpeg, false);
+        let bytes = &output.files[0].bytes;
+        let segments = liblivephoto_format::jpeg_segments::jpeg_metadata_segments(bytes).unwrap();
+        assert_eq!(segments[0].marker, 0xe1, "APP0 payload length {length}");
+        assert!(bytes[segments[0].payload.clone()].starts_with(b"http://ns.adobe.com/xap/1.0/\0"));
+        assert_eq!(segments[1].marker, 0xe0);
+        assert_eq!(bytes[segments[1].payload.clone()], app0_payload);
+        let photo = MotionPhoto::parse(Input::SingleFile(bytes), ParseOptions::strict()).unwrap();
+        assert_eq!(photo.motion_video_bytes().unwrap(), movie);
+    }
+}
+
+#[test]
 fn heic_and_avif_use_a_mime_xmp_item_and_a_terminal_mpvd() {
     let movie = common::movie(1000, 1);
     for (brand, target, mime) in [
@@ -386,27 +410,32 @@ fn primary_motion_xmp_becomes_the_first_rdf_xml_infe() {
 
 #[test]
 fn new_primary_motion_xmp_precedes_existing_auxiliary_xmp() {
-    let aux_xmp = b"auxiliary XMP bytes";
-    let still = heif_with_leading_auxiliary_xmp(aux_xmp, None);
-    let before = parsed_meta(&still);
-    let movie = common::movie(1000, 1);
-    let out = build(&still, &movie, TargetProfile::AndroidHeif, false);
-    let bytes = &out.files[0].bytes;
-    let after = parsed_meta(bytes);
-    let rdf: Vec<_> = after
-        .iinf
-        .entries
-        .iter()
-        .filter(|item| is_rdf_xml(bytes, item))
-        .map(|item| item.item_id)
-        .collect();
-    assert_eq!(rdf, [4, 3]);
-    assert_eq!(payload(bytes, &after, 3), aux_xmp);
-    assert_eq!(payload(bytes, &after, 2), payload(&still, &before, 2));
-    let references = after.iref.unwrap().entries;
-    assert_eq!(references[0].to_item_ids, [2]);
-    assert_eq!(references[1].from_item_id, 4);
-    assert_eq!(references[1].to_item_ids, [1]);
-    let parsed = MotionPhoto::parse(Input::SingleFile(bytes), ParseOptions::strict()).unwrap();
-    assert_eq!(parsed.motion_video_bytes().unwrap(), movie);
+    for aux_xmp in [
+        b"auxiliary XMP bytes".as_slice(),
+        b"extra",
+        b"padding before the primary XMP",
+    ] {
+        let still = heif_with_leading_auxiliary_xmp(aux_xmp, None);
+        let before = parsed_meta(&still);
+        let movie = common::movie(1000, 1);
+        let out = build(&still, &movie, TargetProfile::AndroidHeif, false);
+        let bytes = &out.files[0].bytes;
+        let after = parsed_meta(bytes);
+        let rdf: Vec<_> = after
+            .iinf
+            .entries
+            .iter()
+            .filter(|item| is_rdf_xml(bytes, item))
+            .map(|item| item.item_id)
+            .collect();
+        assert_eq!(rdf, [4, 3]);
+        assert_eq!(payload(bytes, &after, 3), aux_xmp);
+        assert_eq!(payload(bytes, &after, 2), payload(&still, &before, 2));
+        let references = after.iref.unwrap().entries;
+        assert_eq!(references[0].to_item_ids, [2]);
+        assert_eq!(references[1].from_item_id, 4);
+        assert_eq!(references[1].to_item_ids, [1]);
+        let parsed = MotionPhoto::parse(Input::SingleFile(bytes), ParseOptions::strict()).unwrap();
+        assert_eq!(parsed.motion_video_bytes().unwrap(), movie);
+    }
 }

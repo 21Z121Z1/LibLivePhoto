@@ -25,6 +25,7 @@ jobs:
         with:
           targets: aarch64-apple-ios,aarch64-apple-ios-sim,x86_64-apple-ios
       - run: cargo build --locked -p liblivephoto-native
+      - run: python3 scripts/test_apple_harness.py
       - run: swift test --package-path apple
         env:
           LIBLIVEPHOTO_NATIVE_LIBRARY: ${{ github.workspace }}/target/debug/liblivephoto_native.dylib

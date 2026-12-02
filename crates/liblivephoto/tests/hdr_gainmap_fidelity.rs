@@ -616,82 +616,91 @@ fn heif_tmap_and_gainmap_auxc_detected_and_preserved_losslessly() {
 
 #[test]
 fn rejects_in_bounds_mpf_entry_that_truncates_the_gainmap() {
-    let (mut source, _, _) = build_ultrahdr_motion_jpeg();
-    let (base, still_len) = {
-        let photo = MotionPhoto::parse(Input::SingleFile(&source), ParseOptions::strict()).unwrap();
-        let summary = photo.hdr_summary().unwrap();
-        (
-            summary.jpeg_mpf.unwrap().tiff_base as usize,
-            photo.still_bytes().unwrap().len(),
-        )
-    };
-    // Shorten the second entry by two bytes, keeping its SOI and range in bounds.
-    let size_pos = base + 50 + 16 + 4;
-    let size = u32::from_be_bytes(source[size_pos..size_pos + 4].try_into().unwrap());
-    source[size_pos..size_pos + 4].copy_from_slice(&(size - 2).to_be_bytes());
-    let mpf = parse_jpeg_mpf(&source[..still_len], None).unwrap();
-    assert!(mpf.integrity.entries_in_bounds);
-    assert!(mpf.integrity.secondary_images_start_with_soi);
-    assert_eq!(mpf.integrity.complete_nonoverlapping_images, Some(false));
-    let photo = MotionPhoto::parse(Input::SingleFile(&source), ParseOptions::compatible()).unwrap();
-    assert!(photo.validate_hdr_fidelity().is_err());
-    assert!(photo.strip_to_still().is_err());
-    assert!(photo
-        .plan(TargetProfile::AndroidJpeg, WritePolicy::default())
-        .execute()
-        .is_err());
+    for missing_bytes in [1, 2, 9] {
+        let (mut source, _, _) = build_ultrahdr_motion_jpeg();
+        let (base, still_len) = {
+            let photo =
+                MotionPhoto::parse(Input::SingleFile(&source), ParseOptions::strict()).unwrap();
+            let summary = photo.hdr_summary().unwrap();
+            (
+                summary.jpeg_mpf.unwrap().tiff_base as usize,
+                photo.still_bytes().unwrap().len(),
+            )
+        };
+        // Keep the secondary entry’s SOI and range in bounds.
+        let size_pos = base + 50 + 16 + 4;
+        let size = u32::from_be_bytes(source[size_pos..size_pos + 4].try_into().unwrap());
+        source[size_pos..size_pos + 4].copy_from_slice(&(size - missing_bytes).to_be_bytes());
+        let mpf = parse_jpeg_mpf(&source[..still_len], None).unwrap();
+        assert!(mpf.integrity.entries_in_bounds);
+        assert!(mpf.integrity.secondary_images_start_with_soi);
+        assert_eq!(mpf.integrity.complete_nonoverlapping_images, Some(false));
+        let photo =
+            MotionPhoto::parse(Input::SingleFile(&source), ParseOptions::compatible()).unwrap();
+        assert!(photo.validate_hdr_fidelity().is_err());
+        assert!(photo.strip_to_still().is_err());
+        assert!(photo
+            .plan(TargetProfile::AndroidJpeg, WritePolicy::default())
+            .execute()
+            .is_err());
+    }
 }
 
 #[test]
 fn repairs_stale_primary_mpf_size_without_changing_gainmap() {
-    let (mut source, gainmap, movie) = build_ultrahdr_motion_jpeg();
-    let base = {
+    for missing_bytes in [1, 2, 7, 31] {
+        let (mut source, gainmap, movie) = build_ultrahdr_motion_jpeg();
+        let base = {
+            let photo =
+                MotionPhoto::parse(Input::SingleFile(&source), ParseOptions::strict()).unwrap();
+            photo.hdr_summary().unwrap().jpeg_mpf.unwrap().tiff_base as usize
+        };
+        let size_pos = base + 50 + 4;
+        let size = u32::from_be_bytes(source[size_pos..size_pos + 4].try_into().unwrap());
+        source[size_pos..size_pos + 4].copy_from_slice(&(size - missing_bytes).to_be_bytes());
         let photo = MotionPhoto::parse(Input::SingleFile(&source), ParseOptions::strict()).unwrap();
-        photo.hdr_summary().unwrap().jpeg_mpf.unwrap().tiff_base as usize
-    };
-    let size_pos = base + 50 + 4;
-    let size = u32::from_be_bytes(source[size_pos..size_pos + 4].try_into().unwrap());
-    source[size_pos..size_pos + 4].copy_from_slice(&(size - 2).to_be_bytes());
-    let photo = MotionPhoto::parse(Input::SingleFile(&source), ParseOptions::strict()).unwrap();
-    assert!(photo.validate_hdr_fidelity().is_err());
-    let built = photo
-        .plan(TargetProfile::AndroidJpeg, WritePolicy::default())
-        .execute()
+        assert!(photo.validate_hdr_fidelity().is_err());
+        let built = photo
+            .plan(TargetProfile::AndroidJpeg, WritePolicy::default())
+            .execute()
+            .unwrap();
+        let output = MotionPhoto::parse(
+            Input::SingleFile(&built.files[0].bytes),
+            ParseOptions::strict(),
+        )
         .unwrap();
-    let output = MotionPhoto::parse(
-        Input::SingleFile(&built.files[0].bytes),
-        ParseOptions::strict(),
-    )
-    .unwrap();
-    output.validate_hdr_fidelity().unwrap();
-    let hdr = output.hdr_summary().unwrap();
-    let mpf = hdr.jpeg_mpf.unwrap();
-    let still = output.still_bytes().unwrap();
-    assert_eq!(
-        mpf.entries[0].size as usize,
-        liblivephoto_format::jpeg_image_end(still, 0).unwrap()
-    );
-    let range = mpf.entries[1].absolute_range.unwrap();
-    assert_eq!(
-        &still[range.lower_bound as usize..range.upper_bound as usize],
-        gainmap
-    );
-    assert_eq!(output.motion_video_bytes().unwrap(), movie);
-    let stripped = photo.strip_to_still().unwrap();
-    let mpf = parse_jpeg_mpf(&stripped, Some(gainmap.len() as u64)).unwrap();
-    assert_eq!(mpf.integrity.complete_nonoverlapping_images, Some(true));
+        output.validate_hdr_fidelity().unwrap();
+        let hdr = output.hdr_summary().unwrap();
+        let mpf = hdr.jpeg_mpf.unwrap();
+        let still = output.still_bytes().unwrap();
+        assert_eq!(
+            mpf.entries[0].size as usize,
+            liblivephoto_format::jpeg_image_end(still, 0).unwrap()
+        );
+        let range = mpf.entries[1].absolute_range.unwrap();
+        assert_eq!(
+            &still[range.lower_bound as usize..range.upper_bound as usize],
+            gainmap
+        );
+        assert_eq!(output.motion_video_bytes().unwrap(), movie);
+        let stripped = photo.strip_to_still().unwrap();
+        let mpf = parse_jpeg_mpf(&stripped, Some(gainmap.len() as u64)).unwrap();
+        assert_eq!(mpf.integrity.complete_nonoverlapping_images, Some(true));
+    }
 }
 
 #[test]
 fn gainmap_before_declared_trailing_padding_matches_mpf() {
-    let (source, gainmap, movie) = build_ultrahdr_with_trailing_padding(31);
-    let still = &source[..source.len() - movie.len()];
-    let hdr = inspect_still_hdr_summary(still, "image/jpeg", None);
-    let mpf = hdr.jpeg_mpf.unwrap();
-    assert_eq!(mpf.integrity.gainmap_directory_length_matches, Some(true));
-    let range = mpf.entries[1].absolute_range.unwrap();
-    assert_eq!(
-        &still[range.lower_bound as usize..range.upper_bound as usize],
-        gainmap.as_slice()
-    );
+    for padding in [1, 2, 31, 64, 511] {
+        let (source, gainmap, movie) = build_ultrahdr_with_trailing_padding(padding);
+        let still = &source[..source.len() - movie.len()];
+        let hdr = inspect_still_hdr_summary(still, "image/jpeg", None);
+        let mpf = hdr.jpeg_mpf.unwrap();
+        assert_eq!(mpf.integrity.gainmap_directory_length_matches, Some(true));
+        let range = mpf.entries[1].absolute_range.unwrap();
+        assert_eq!(
+            &still[range.lower_bound as usize..range.upper_bound as usize],
+            gainmap.as_slice()
+        );
+    }
 }
