@@ -628,11 +628,14 @@ mod experimental {
             assert_eq!(entries[0].2, 0, "MPF entry 0 offset");
             assert_eq!(entries[1].0, 0);
             assert_eq!(base as i64, source_base as i64 + delta, "MPF TIFF base");
-            assert_eq!(
-                entries[0].1 as i64,
-                source_entries[0].1 as i64 + delta,
-                "MPF entry 0 size"
+            let source_eoi = liblivephoto_format::jpeg_image_end(source_still, 0).unwrap();
+            let eoi = liblivephoto_format::jpeg_image_end(still, 0).unwrap();
+            assert!(
+                source_entries[0].1 as usize <= source_eoi,
+                "source MPF entry 0 must not extend beyond the primary JPEG"
             );
+            assert_eq!(eoi as i64, source_eoi as i64 + delta, "primary JPEG end");
+            assert_eq!(entries[0].1 as usize, eoi, "MPF entry 0 size");
             let gain_abs = base + entries[1].2 as usize;
             let source_gain = source_base + source_entries[1].2 as usize;
             assert_eq!(gain_abs as i64, source_gain as i64 + delta, "GainMap start");

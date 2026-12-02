@@ -25,6 +25,9 @@
 
 - 小米 JPEG 的已知时间必须精确表示为非负 i32 微秒；未知时间合成为 0，并在报告中标明生成而非精确保留。OPlus 与 vivo 单文件使用各自的 XMP 时间契约，不施加小米 i32 限制。vivo 双文件使用默认帧索引映射，时间量化或未知时间合成均在报告中标明。独立辅助资源按 `Reject`、`PreserveSidecars` 或 `DropExplicitly` 处理。
 
+- 新增一等公民只读 HDR / Gain Map 元数据探测（`HdrGainMapSummary`、`MotionPhoto::hdr_summary`、`inspect_still_hdr_summary`、`parse_jpeg_mpf`），并在 `llp parse`、`llp check`、`llp probe`、`llp demux`、`llp strip` 中输出 `hdrSummary`。
+- 校验 JPEG MPF（`0xB000`/`0xB001`/`0xB002`）副图边界、SOI 起始标记及 `Container:Directory` `GainMap` 长度一致性；在 JPEG/HEIF 构建、拆包与剥离链路中逐字节无损保留 `hdrgm:*`、`OpCamera:hdrVersion`、ISO 21496-1 APP2 载荷与 HEIF `tmap` / GainMap `auxC` 项。
+
 ## 0.1.0 — 2026-11-06
 
 Rust 核心与 `llp` CLI 的首个普通版本。GitHub Releases 提供源码和 SDK 归档，并记录 crates.io 的发布状态。

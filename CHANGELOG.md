@@ -34,6 +34,9 @@
 
 - Xiaomi JPEG requires a known time to be exactly representable as nonnegative i32 microseconds; unknown time becomes zero and is reported as generated, not exact preservation. OPlus and vivo single-file targets use their XMP time contracts without Xiaomi's i32 cap. The vivo pair uses the default frame-index mapping and reports quantization or synthesized cover time. Independent auxiliary resources follow `Reject`, `PreserveSidecars` or `DropExplicitly`.
 
+- Add first-class read-only HDR / Gain Map metadata inspection (`HdrGainMapSummary`, `MotionPhoto::hdr_summary`, `inspect_still_hdr_summary`, `parse_jpeg_mpf`) and expose `hdrSummary` in `llp parse`, `llp check`, `llp probe`, `llp demux`, and `llp strip`.
+- Validate JPEG MPF (`0xB000`/`0xB001`/`0xB002`) secondary image bounds, SOI markers, and `Container:Directory` `GainMap` length consistency; preserve `hdrgm:*`, `OpCamera:hdrVersion`, ISO 21496-1 APP2 payloads, and HEIF `tmap` / GainMap `auxC` items byte-for-byte across JPEG/HEIF build, demux, and strip paths.
+
 ## 0.1.0 — 2026-11-06
 
 First ordinary release of the Rust core and `llp` CLI.

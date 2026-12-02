@@ -380,16 +380,20 @@ fn splice(jpeg: &[u8], change: Range<usize>, bytes: &[u8]) -> Result<Vec<u8>> {
                         le,
                     )?;
                 } else {
-                    let size = be_or_le_u32(tiff, mp + 4, le)? as usize;
-                    if size != 0 {
-                        let end = map_position(size, &change, bytes.len())?;
-                        put_u32(
-                            &mut output,
-                            new_tiff + mp + 4,
-                            u32::try_from(end).map_err(|_| Error::InvalidStill)?,
-                            le,
-                        )?;
+                    if mp != start {
+                        return Err(Error::InvalidStill);
                     }
+                    // The source's primary size can be stale (ColorOS 16).
+                    // Recompute from the actual JPEG EOI, not the old field.
+                    let size = liblivephoto_format::jpeg_image_end(jpeg, 0)
+                        .map_err(|_| Error::InvalidStill)?;
+                    let end = map_position(size, &change, bytes.len())?;
+                    put_u32(
+                        &mut output,
+                        new_tiff + mp + 4,
+                        u32::try_from(end).map_err(|_| Error::InvalidStill)?,
+                        le,
+                    )?;
                 }
             }
         }

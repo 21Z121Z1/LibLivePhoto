@@ -38,10 +38,92 @@
           "stillMime": "image/jpeg"
         },
         "probe": {
-          "bytesRead": "327768",
+          "bytesRead": "328399",
           "dialect": "AndroidStandard",
           "fileSize": "29199130",
           "format": "AndroidMotionPhoto",
+          "hdrSummary": {
+            "containerMime": "image/jpeg",
+            "hasGainMap": true,
+            "heifGainMap": null,
+            "iso21496_1": {
+              "inPrimary": true,
+              "inSecondaryImage": true,
+              "minimumVersion": 0,
+              "payloadRanges": [
+                {
+                  "end": "20669",
+                  "start": "20637"
+                },
+                {
+                  "end": "11002622",
+                  "start": "11002533"
+                }
+              ],
+              "urn": "urn:iso:std:iso:ts:21496:-1",
+              "writerVersion": 0
+            },
+            "jpegMpf": {
+              "entries": [
+                {
+                  "absoluteRange": {
+                    "end": "11001244",
+                    "start": "0"
+                  },
+                  "attributes": "0x00030000",
+                  "inBounds": true,
+                  "index": 0,
+                  "relativeOffset": 0,
+                  "size": 11001244,
+                  "startsWithSoi": true
+                },
+                {
+                  "absoluteRange": {
+                    "end": "13591436",
+                    "start": "11001976"
+                  },
+                  "attributes": "0x00000000",
+                  "inBounds": true,
+                  "index": 1,
+                  "relativeOffset": 10981299,
+                  "size": 2589460,
+                  "startsWithSoi": true
+                }
+              ],
+              "integrity": {
+                "completeNonoverlappingImages": null,
+                "entriesInBounds": true,
+                "gainMapDirectoryLengthMatches": null,
+                "secondaryImagesStartWithSoi": true
+              },
+              "littleEndian": false,
+              "numberOfImages": 2,
+              "segmentRange": {
+                "end": "20759",
+                "start": "20669"
+              },
+              "tiffBase": "20677",
+              "version": "0100"
+            },
+            "xmp": {
+              "appleHdrGainMapHeadroom": null,
+              "appleHdrGainMapVersion": null,
+              "directoryGainMapLength": "2589460",
+              "hdrgmFields": {
+                "BaseRenditionIsHDR": "False",
+                "GainMapMax": "2.30045",
+                "GainMapMin": "0",
+                "Gamma": "1",
+                "HDRCapacityMax": "2.30045",
+                "HDRCapacityMin": "0",
+                "OffsetHDR": "0",
+                "OffsetSDR": "0",
+                "Version": "1.0"
+              },
+              "hdrgmVersion": "1.0",
+              "oplusHdrVersion": null
+            }
+          },
           "isMotionPhoto": true,
           "layout": "AppendedResources",
           "movieMime": "video/mp4",
@@ -66,7 +148,7 @@
             "iso21496": true,
             "mpf": true
           },
-          "sha256": "13daf4eaf7d84334d577ffb44557ea264aaa91e59cfd5768bd30c323fc8b0f8d"
+          "sha256": "5aa8f7d7ed0aabadc9e8554ac2f37b92072536e1fac82b6901c00bc33dfad210"
         }
       },
       "selectionReason": "ColorOS 16 dual-stream JPEG with MPF, XMP HDR gain map and ISO 21496-1 metadata."
@@ -102,10 +184,92 @@
           "stillMime": "image/jpeg"
         },
         "probe": {
-          "bytesRead": "327896",
+          "bytesRead": "328633",
           "dialect": "AndroidStandard",
           "fileSize": "10550148",
           "format": "AndroidMotionPhoto",
+          "hdrSummary": {
+            "containerMime": "image/jpeg",
+            "hasGainMap": true,
+            "heifGainMap": null,
+            "iso21496_1": {
+              "inPrimary": true,
+              "inSecondaryImage": true,
+              "minimumVersion": 0,
+              "payloadRanges": [
+                {
+                  "end": "2553408",
+                  "start": "2553376"
+                },
+                {
+                  "end": "8299402",
+                  "start": "8299313"
+                }
+              ],
+              "urn": "urn:iso:std:iso:ts:21496:-1",
+              "writerVersion": 0
+            },
+            "jpegMpf": {
+              "entries": [
+                {
+                  "absoluteRange": {
+                    "end": "8272033",
+                    "start": "0"
+                  },
+                  "attributes": "0x00030000",
+                  "inBounds": true,
+                  "index": 0,
+                  "relativeOffset": 0,
+                  "size": 8272033,
+                  "startsWithSoi": true
+                },
+                {
+                  "absoluteRange": {
+                    "end": "9541876",
+                    "start": "8298756"
+                  },
+                  "attributes": "0x00000000",
+                  "inBounds": true,
+                  "index": 1,
+                  "relativeOffset": 5745340,
+                  "size": 1243120,
+                  "startsWithSoi": true
+                }
+              ],
+              "integrity": {
+                "completeNonoverlappingImages": null,
+                "entriesInBounds": true,
+                "gainMapDirectoryLengthMatches": null,
+                "secondaryImagesStartWithSoi": true
+              },
+              "littleEndian": false,
+              "numberOfImages": 2,
+              "segmentRange": {
+                "end": "2553498",
+                "start": "2553408"
+              },
+              "tiffBase": "2553416",
+              "version": "0100"
+            },
+            "xmp": {
+              "appleHdrGainMapHeadroom": null,
+              "appleHdrGainMapVersion": null,
+              "directoryGainMapLength": "1243120",
+              "hdrgmFields": {
+                "BaseRenditionIsHDR": "False",
+                "GainMapMax": "1.58496",
+                "GainMapMin": "0",
+                "Gamma": "1",
+                "HDRCapacityMax": "1.58496",
+                "HDRCapacityMin": "0",
+                "OffsetHDR": "0",
+                "OffsetSDR": "0",
+                "Version": "1.0"
+              },
+              "hdrgmVersion": "1.0",
+              "oplusHdrVersion": null
+            }
+          },
           "isMotionPhoto": true,
           "layout": "AppendedResources",
           "movieMime": "video/mp4",
@@ -130,7 +294,7 @@
             "iso21496": true,
             "mpf": true
           },
-          "sha256": "ea3e9f9f92a1e8902cfc3ce0b616831d59461cb6c1756356db4eae16d584beb2"
+          "sha256": "fad2b1cfc9bcdecc579330671be1a5f6a590f14a6ca624429c94f7e09f41a350"
         }
       },
       "selectionReason": "Android Motion Photo version 1 JPEG with an Ultra HDR gain map."
@@ -172,6 +336,54 @@
           "dialect": "SamsungSef",
           "fileSize": "5786707",
           "format": "AndroidMotionPhoto",
+          "hdrSummary": {
+            "containerMime": "image/heic",
+            "hasGainMap": true,
+            "heifGainMap": {
+              "gainMapAuxItems": [
+                {
+                  "auxTargetItemIds": [
+                    49
+                  ],
+                  "auxTypeUrn": "urn:com:samsung:photo:2024:aux:hdrgainmap",
+                  "extents": [
+                    {
+                      "end": "1213477",
+                      "start": "1213469"
+                    }
+                  ],
+                  "itemId": 55
+                }
+              ],
+              "tmapItems": [
+                {
+                  "extents": [
+                    {
+                      "end": "1213539",
+                      "start": "1213477"
+                    }
+                  ],
+                  "itemId": 56,
+                  "referencedItemIds": [
+                    49,
+                    55
+                  ]
+                }
+              ]
+            },
+            "iso21496_1": null,
+            "jpegMpf": null,
+            "xmp": {
+              "appleHdrGainMapHeadroom": null,
+              "appleHdrGainMapVersion": null,
+              "directoryGainMapLength": "0",
+              "hdrgmFields": {
+                "Version": "1.0"
+              },
+              "hdrgmVersion": "1.0",
+              "oplusHdrVersion": null
+            }
+          },
           "isMotionPhoto": true,
           "layout": "BmffVideoBox",
           "movieMime": "video/mp4",
@@ -230,6 +442,7 @@
           "dialect": "AndroidStandard",
           "fileSize": "6031584",
           "format": "AndroidMotionPhoto",
+          "hdrSummary": null,
           "isMotionPhoto": true,
           "layout": "AppendedResources",
           "movieMime": "video/mp4",
