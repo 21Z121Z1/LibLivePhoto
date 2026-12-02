@@ -672,9 +672,14 @@ fn scan_jpeg_head<R: Read + Seek>(
         return Err(MotionPhotoReadError::InvalidStill);
     }
     let mut pos = 2u64;
-    let mut xmp = None;
+    enum XmpPackets {
+        Absent,
+        Single(Vec<u8>),
+        Multiple,
+    }
+    let mut packets = XmpPackets::Absent;
     let mut iso_21496_1_urn = None;
-    let mut multiple_xmp = false;
+    #[derive(Clone, Copy)]
     enum HeaderEnd {
         ScanOrEof,
         Image(u64),
@@ -742,13 +747,13 @@ fn scan_jpeg_head<R: Read + Seek>(
                 if packet_length > budget.max_metadata_bytes.min(MAX_XMP_BYTES) {
                     return Err(input_limit());
                 }
-                if xmp.is_some() {
-                    multiple_xmp = true;
-                } else {
-                    let packet = budget
-                        .read_at(payload_start + JPEG_XMP_PREFIX.len() as u64, packet_length)?;
-                    xmp = Some(packet);
-                }
+                packets = match packets {
+                    XmpPackets::Absent => XmpPackets::Single(
+                        budget
+                            .read_at(payload_start + JPEG_XMP_PREFIX.len() as u64, packet_length)?,
+                    ),
+                    XmpPackets::Single(_) | XmpPackets::Multiple => XmpPackets::Multiple,
+                };
             }
         } else if marker == 0xE2 && length > 2 && iso_21496_1_urn.is_none() {
             let payload_length = length - 2;
@@ -761,9 +766,11 @@ fn scan_jpeg_head<R: Read + Seek>(
             break HeaderEnd::ScanOrEof;
         }
     };
-    if matches!(end, HeaderEnd::Invalid) || multiple_xmp {
-        xmp = raw_xmp_scan(budget)?;
-    }
+    let xmp = match (end, packets) {
+        (HeaderEnd::Invalid, _) | (_, XmpPackets::Multiple) => raw_xmp_scan(budget)?,
+        (_, XmpPackets::Single(packet)) => Some(packet),
+        (_, XmpPackets::Absent) => None,
+    };
     let eoi_end = match end {
         HeaderEnd::Image(offset) => Some(offset),
         HeaderEnd::ScanOrEof | HeaderEnd::Invalid => None,

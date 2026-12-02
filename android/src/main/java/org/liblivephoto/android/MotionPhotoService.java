@@ -201,6 +201,7 @@ public abstract class MotionPhotoService extends Service {
     @Override public boolean onUnbind(Intent intent) { trace("unbind", 0); return super.onUnbind(intent); }
     @Override public void onDestroy() {
         trace("destroy.begin", 0);
+        executor.shutdown();
         for (Work work : active.values()) work.cancel("service destroyed");
         executor.shutdownNow(); super.onDestroy(); trace("destroy.return", 0);
     }

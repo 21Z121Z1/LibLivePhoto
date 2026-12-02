@@ -95,8 +95,13 @@ pub fn validate_metadata(bytes: &[u8]) -> Result<(), Error> {
         b"/plist",
     ];
     let mut position = 0usize;
-    let mut declaration = false;
-    let mut doctype = false;
+    #[derive(PartialEq)]
+    enum Prolog {
+        Start,
+        Declaration,
+        DocType,
+    }
+    let mut prolog = Prolog::Start;
     let mut reader = Reader::from_reader(bytes);
     loop {
         let token = match reader
@@ -144,12 +149,12 @@ pub fn validate_metadata(bytes: &[u8]) -> Result<(), Error> {
                 value.as_ref().as_bytes().to_vec()
             }
             Event::Comment(_) => continue,
-            Event::Decl(_) if position == 0 && !declaration && !doctype => {
-                declaration = true;
+            Event::Decl(_) if position == 0 && prolog == Prolog::Start => {
+                prolog = Prolog::Declaration;
                 continue;
             }
-            Event::DocType(_) if position == 0 && !doctype => {
-                doctype = true;
+            Event::DocType(_) if position == 0 && prolog != Prolog::DocType => {
+                prolog = Prolog::DocType;
                 continue;
             }
             Event::Eof => break,
