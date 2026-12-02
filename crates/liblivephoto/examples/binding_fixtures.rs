@@ -10,8 +10,6 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
             .ok_or("new output directory required")?,
     );
     std::fs::create_dir(&directory)?;
-    // Complete version-0 shared curve with two rules (the existing decoder's
-    // independent golden vector). The primary video remains real encoded H.264.
     let mut agtm = vec![0, 0x40, 0x27, 0x10, 0x2f];
     for value in [
         35400u16, 14600, 8500, 39850, 6550, 2300, 15635, 16450, 20000,

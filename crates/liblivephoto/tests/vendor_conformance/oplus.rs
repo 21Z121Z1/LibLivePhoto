@@ -42,8 +42,6 @@ fn android_directory(movie_len: usize) -> String {
     )
 }
 
-// Build the JPEG and movie bytes by hand. The writer is not used, so the
-// recognition path is driven with foreign input.
 fn op_media(attrs: &str, movie: &[u8], lpex: bool) -> Vec<u8> {
     let mut still = common::jpeg(&packet_with_description(
         attrs,
@@ -64,14 +62,12 @@ fn base_attrs() -> String {
 }
 
 fn gallery_jpeg_probe(clause: &Value) {
-    // This predicate covers the JPEG reader, before device and database gates.
     let flag = number(clause, "motion_flag") as i64;
     assert_eq!(flag, 1);
     let forbidden = string(clause, "reject_if_present");
     assert_eq!(forbidden, "MicroVideoVersion");
     let movie = common::movie(1000, 1);
 
-    // A standard directory plus an OPlus LPEX marker is the OPlus dialect.
     let accepted = op_media(&base_attrs(), &movie, true);
     assert!(oplus_gallery_jpeg_probe(&accepted).unwrap());
     let photo = MotionPhoto::parse(Input::SingleFile(&accepted), ParseOptions::compatible())
@@ -86,8 +82,6 @@ fn gallery_jpeg_probe(clause: &Value) {
     assert_eq!(accepted_xmp.property(CAMERA, "MotionPhoto"), Some("1"));
     assert_eq!(accepted_xmp.property(CAMERA, forbidden), None);
 
-    // The probe rejects every non-1 MotionPhoto value, an absent value and a
-    // zero or one MicroVideoVersion even when the directory is otherwise valid.
     let rejected = [
         ("c:MotionPhoto=\"0\"", "MotionPhoto=0"),
         ("c:MotionPhoto=\"2\"", "MotionPhoto=2"),
@@ -113,7 +107,6 @@ fn gallery_jpeg_probe(clause: &Value) {
         assert!(!oplus_gallery_jpeg_probe(&data).unwrap(), "{label}");
     }
 
-    // Only the first Adobe XMP APP1 packet is probed.
     let plain = op_media(&base_attrs(), &movie, false);
     let first = packet_with_description("c:MotionPhoto=\"0\"", "");
     let multiple = [
@@ -145,8 +138,6 @@ fn cover_and_primary_movie(clause: &Value) {
             &data[start as usize..end as usize]
         );
         assert_eq!(photo.presentation_time(), MediaTime::new(pts, 1_000_000));
-        // The signed microsecond cover value comes from the Google XMP. A
-        // vendor LPEX cover must not replace it.
         let presentation = photo.asset().presentation.as_ref().unwrap();
         assert_eq!(presentation.source, TimeSource::Xmp);
         assert_eq!(presentation.time.value, pts);
@@ -157,7 +148,6 @@ fn cover_and_primary_movie(clause: &Value) {
             .all(|r| r.role != ResourceRole::VendorAuxiliaryVideo));
     }
 
-    // Unknown XMP cover time (-1 sentinel) with an LPEX cover frame.
     let movie = common::movie(1000, 1);
     let body = format!(
         concat!(
@@ -314,7 +304,6 @@ mod experimental {
             MediaTime::new(pts, 1_000_000)
         );
 
-        // Signed trim values must survive a write and a same-movie rewrite.
         let negative = OplusJpegOptions {
             video_start_us: Some(-5_000),
             video_end_us: Some(-1_000),
@@ -344,7 +333,6 @@ mod experimental {
 
     type MpfEntry = (u32, u32, u32);
 
-    // (tiff base absolute, little-endian, MP Entry table offset in tiff, entries)
     fn mpf_table(jpeg: &[u8]) -> Option<(usize, bool, usize, Vec<MpfEntry>)> {
         let (_, payload, _) = segments(jpeg)
             .into_iter()
@@ -403,8 +391,6 @@ mod experimental {
         jpeg[at..at + 4].copy_from_slice(&bytes);
     }
 
-    // Move the MPF APP2 segment before the XMP APP1 segment and patch its
-    // relative references, so the writer must perform a real reorder remap.
     fn mpf_before_xmp(clause: &Value) {
         let Some((_, data)) = fixtures(clause).next() else {
             return;
@@ -449,7 +435,6 @@ mod experimental {
                 set_mpf_entry_offset(&mut reordered, new_base, le, new_table, index, shifted);
             }
         }
-        // Input invariant: the MPF segment now precedes the XMP segment.
         let input_segs = segments(&reordered);
         let input_mpf = input_segs
             .iter()
@@ -618,7 +603,6 @@ mod experimental {
                 MotionPhoto::parse(Input::SingleFile(&output), ParseOptions::strict()).unwrap();
             let still = photo.still_bytes().unwrap();
 
-            // Absolute layout: EXIF, XMP and MPF in that order with real offsets.
             let segs = segments(still);
             let range = |prefix: &[u8]| {
                 segs.iter()
@@ -635,9 +619,6 @@ mod experimental {
             assert!(xmp_end <= mpf_start);
             assert!(mpf_start < mpf_end);
 
-            // Absolute MPF relations against the source layout. Entry 0 keeps
-            // the primary image size; every absolute offset after the XMP
-            // packet moves by exactly the still-length delta.
             let source_still = source.still_bytes().unwrap();
             let (source_base, _, _, source_entries) = mpf_table(source_still).unwrap();
             let delta = still.len() as i64 - source_still.len() as i64;

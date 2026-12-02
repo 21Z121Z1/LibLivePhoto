@@ -296,8 +296,6 @@ pub fn validate_google_video_container(
             )?,
         }
     }
-    // Validate exact supported timing even without a secondary track, so a
-    // fragmented/non-unit layout cannot accidentally receive an unqualified pass.
     let mut budget = 100000usize;
     let mut primary_times = BTreeSet::new();
     let mut primary_timing_known = false;

@@ -251,8 +251,8 @@ fn parse_tkhd(data: &[u8], header: &BoxHeader) -> Result<TkhdInfo> {
             })
         }
     };
-    cursor.skip(8)?; // reserved
-    cursor.skip(8)?; // layer, alternate group, volume, reserved
+    cursor.skip(8)?;
+    cursor.skip(8)?;
     let mut matrix = [0i32; 9];
     for value in &mut matrix {
         *value = cursor.read_u32()? as i32;
@@ -343,8 +343,6 @@ fn parse_stsd(data: &[u8], header: &BoxHeader, track_kind: MovieTrackKind) -> Re
     let video_dimensions = if track_kind == MovieTrackKind::Video {
         entries.first().and_then(|entry| {
             let payload = data.get(entry.payload_range())?;
-            // VisualSampleEntry width/height follow the 78-byte sample entry
-            // header at payload offsets 24 and 26.
             if payload.len() < 28 {
                 return None;
             }
@@ -554,8 +552,6 @@ pub fn parse_movie_info_reader<R: Read + Seek>(
             .try_into()
             .map_err(|_| FormatError::invalid("top-level ISOBMFF box", "type is truncated"))?;
         let (size, header_size) = match size32 {
-            // A zero size means the box extends to the end of the input,
-            // matching the in-memory parser.
             0 => (remaining, 8u64),
             1 => {
                 if remaining < 16 {
@@ -1101,7 +1097,6 @@ mod tests {
             rotation_degrees([0, -MATRIX_UNITY, 0, MATRIX_UNITY, 0, 0, 0, 0, 1_073_741_824]),
             Some(270)
         );
-        // Scaling, mirroring and shears are not display rotations.
         assert_eq!(
             rotation_degrees([131_072, 0, 0, 0, 131_072, 0, 0, 0, 1_073_741_824]),
             None
@@ -1341,17 +1336,14 @@ mod tests {
         assert!(parse_movie_info(&movie[..10]).is_err());
         assert!(parse_movie_info(&movie[..movie.len() - 1]).is_err());
 
-        // A box size smaller than its own header.
         let mut short_header = movie.clone();
         short_header[..4].copy_from_slice(&4u32.to_be_bytes());
         assert!(parse_movie_info(&short_header).is_err());
 
-        // A box that ends past the bounded input.
         let mut overrun = movie.clone();
         overrun[..4].copy_from_slice(&(movie.len() as u32 + 8).to_be_bytes());
         assert!(parse_movie_info(&overrun).is_err());
 
-        // A zero largesize is invalid even when enough bytes exist.
         let mut zero_largesize = Vec::new();
         zero_largesize.extend_from_slice(&1u32.to_be_bytes());
         zero_largesize.extend_from_slice(b"ftyp");
@@ -1359,7 +1351,6 @@ mod tests {
         zero_largesize.extend_from_slice(&[0u8; 8]);
         assert!(parse_movie_info(&zero_largesize).is_err());
 
-        // moov is required for movie metadata.
         let without_moov = [ftyp(), mdat()].concat();
         assert!(parse_movie_info(&without_moov).is_err());
     }
@@ -1471,9 +1462,6 @@ mod tests {
         let (streamed, bytes_read) = streamed_info(&movie);
         assert_eq!(streamed, memory);
         assert_eq!(streamed.size_bytes, movie.len() as u64);
-        // ftyp and moov are read in full; the moov header is scanned once and
-        // then read again as part of the complete box, and mdat contributes
-        // only its 8-byte header.
         assert_eq!(
             bytes_read,
             (ftyp_box.len() + moov_box.len() + 16) as u64,
@@ -1483,7 +1471,6 @@ mod tests {
             movie.len()
         );
 
-        // moov after mdat: the reader sees the same order.
         let after = [ftyp(), mdat(), moov(&[mvhd(0, 1000, 3000)])].concat();
         let (streamed, _) = streamed_info(&after);
         assert_eq!(streamed, parse_movie_info(&after).unwrap());
@@ -1501,7 +1488,6 @@ mod tests {
             movie.len()
         );
 
-        // A reader positioned at the movie start reports movie-relative sizes.
         let movie = basic_movie();
         let memory = parse_movie_info(&movie).unwrap();
         let mut prefixed = vec![0xa5u8; 13];
@@ -1578,7 +1564,6 @@ mod tests {
             Err(FormatError::Unsupported { .. })
         ));
 
-        // One more top-level box than the deterministic box-count bound.
         let mut many_boxes = ftyp();
         for _ in 0..MAX_TOP_LEVEL_BOXES {
             many_boxes.extend_from_slice(&8u32.to_be_bytes());

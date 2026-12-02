@@ -445,9 +445,6 @@ fn compose(
         .iter()
         .find(|b| b.kind.as_bytes() == b"ftyp")
         .ok_or_else(err)?;
-    // Only the primary movie-level metadata belongs to the destination asset.
-    // Imported movie-level metadata is retained as explicit sidecars instead
-    // of re-associating it with a different set of destination tracks.
     let build = |base: u64| -> Result<Vec<u8>, Error> {
         let mut p = Vec::new();
         for b in &primary.movie {

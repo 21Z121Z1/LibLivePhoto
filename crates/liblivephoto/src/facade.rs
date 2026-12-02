@@ -1,5 +1,3 @@
-//! File-level reading, resource extraction and structural validation.
-
 use std::borrow::Cow;
 use std::fmt;
 use std::fs::File;
@@ -241,7 +239,6 @@ fn slice(data: &[u8], range: ByteRange) -> ReadResult<&[u8]> {
         .ok_or(MotionPhotoReadError::InvalidResource)
 }
 
-// Walk top-level boxes without allocating an unbounded BoxHeader list.
 fn validate_boxes(data: &[u8], heif: bool) -> ReadResult<()> {
     let mut offset = 0usize;
     let mut count = 0;
@@ -517,7 +514,6 @@ impl<'a> MotionPhoto<'a> {
         {
             if let Some(meta) = crate::inspect_oplus_metadata(data)? {
                 if let Some(video) = meta.video {
-                    // Standard directory input still takes its established path.
                     if !matches!(parse_android_motion_photo(data), Ok(Some(_))) {
                         let mut photo = Self::from_oplus(data, &meta, video)?;
                         photo.diagnostics.push(Diagnostic::VendorCompatibility);
@@ -597,8 +593,6 @@ impl<'a> MotionPhoto<'a> {
                 return Err(MotionPhotoReadError::InvalidResource);
             }
             photo.asset.dialect = VendorDialect::SamsungSef;
-            // Replace coarse suffix views with the evidenced payload views.
-            // complete_model retains every intervening header and padding byte.
             photo
                 .asset
                 .auxiliary
@@ -765,8 +759,6 @@ impl<'a> MotionPhoto<'a> {
         video: ByteRange,
     ) -> ReadResult<Self> {
         let mut auxiliary = Vec::new();
-        // Each directory extent remains an observed, generically named vendor
-        // resource. Unclaimed gaps and the directory/footer remain opaque.
         let mut ranges = meta
             .records
             .iter()
@@ -962,7 +954,6 @@ impl<'a> MotionPhoto<'a> {
     ) -> ReadResult<Self> {
         let still_end = jpeg_image_end(data, 0).map_err(|_| MotionPhotoReadError::Unrecognized)?;
         let start = still_end.max(data.len().saturating_sub(options.max_scan_bytes));
-        // A partial tail scan cannot establish that there is only one candidate.
         if start != still_end {
             return Err(MotionPhotoReadError::ScanLimit);
         }
@@ -1078,8 +1069,6 @@ impl<'a> MotionPhoto<'a> {
                 byte_length: data.len() as u64,
             })
             .collect();
-        // Positive directory items inside the still container are extractable children.
-        // Zero-length entries are explicit shared-data views of the preceding item.
         if let Some(android) = &self.android_asset {
             if self.asset.layout == PhysicalLayout::AppendedResources {
                 let mut end = self.sources[0].len() as u64;
@@ -1145,7 +1134,6 @@ impl<'a> MotionPhoto<'a> {
             )?;
             self.asset.auxiliary.extend(items);
         }
-        // Retain every unclaimed source byte, including mpvd headers and padding.
         for (source_index, source) in self.sources.iter().enumerate() {
             let mut occupied: Vec<_> = self
                 .resources()
@@ -1381,8 +1369,6 @@ impl<'a> MotionPhoto<'a> {
     }
 }
 
-// Bound candidate allocation before calling the existing scanner. The scanner
-// remains the format-specific authority on ftyp plausibility.
 fn bounded_candidates(data: &[u8], start: usize, max_candidates: usize) -> ReadResult<Vec<usize>> {
     let mut candidates = Vec::new();
     for (relative, window) in data[start..].windows(8).enumerate() {

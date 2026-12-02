@@ -149,9 +149,6 @@ mod experimental {
             let end_length = base + if refocus.is_some() { extra } else { 0 };
             let begin = bytes.len() - end_length;
             assert!(bytes[..begin].ends_with(string(clause, "json_marker").as_bytes()));
-            // The 12-byte refocus block, when present, is [0, 0, 0, source, 0..]
-            // immediately before the 47-byte tail. Assert the content, so moving
-            // the block in both encoder and parser is detected.
             let tail_start = match refocus {
                 Some(source) => {
                     let mut expected = [0u8; 12];
@@ -304,9 +301,6 @@ mod experimental {
         assert!(frame_index_to_ms(u32::MAX, 1).is_err());
         assert!(ms_to_frame_index(u32::MAX, u32::MAX).is_err());
 
-        // At 30 fps these frames give (frame * 1000) mod fps == 20. The +15
-        // numerator bias then changes the rounded millisecond, so the bias is
-        // pinned rather than inferred from one arbitrary frame.
         for frame in [2u32, 5, 8, 11] {
             let residue = (u64::from(frame) * 1000) % 30;
             assert_eq!(residue, 20, "frame {frame} residue");
@@ -315,7 +309,6 @@ mod experimental {
             assert_eq!(biased, (u64::from(frame) * 1000 + 15) / 30);
             assert_ne!(biased, unbiased, "frame {frame} must expose the 15 bias");
         }
-        // The +500 bias changes the rounded frame index at these inputs.
         for (ms, fps) in [(25u32, 60u32), (50, 30), (150, 30)] {
             let residue = (u64::from(ms) * u64::from(fps)) % 1000;
             assert_eq!(residue, 500, "({ms}, {fps}) residue");
@@ -535,7 +528,6 @@ mod experimental {
     }
 
     fn tag700(exif_xmp: &[u8]) -> Vec<u8> {
-        // Independent TIFF fixture with an IFD0 XMP entry and little-endian offsets.
         let mut tiff = b"II*\0\x08\0\0\0\x01\0\xbc\x02\x01\0".to_vec();
         tiff.extend_from_slice(&(exif_xmp.len() as u32).to_le_bytes());
         tiff.extend_from_slice(&26u32.to_le_bytes());

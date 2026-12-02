@@ -475,7 +475,6 @@ mod tests {
                 length: 2,
             }],
         };
-        // The same bytes fit the file, but cross this idat's payload boundary.
         assert!(read_item_payload(&data, &entry, Some(&idat)).is_err());
         entry.extents[0].length = 1;
         assert_eq!(

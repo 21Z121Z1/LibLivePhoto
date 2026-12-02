@@ -257,8 +257,6 @@ fn schema_and_oracle_coverage() {
     }
 }
 
-// The repository schema uses only these JSON Schema 2020-12 keywords.
-// Fail if the schema begins to use a keyword this test cannot enforce.
 fn validate_schema(value: &Value, rule: &Value, schema: &Value) -> Result<(), String> {
     let fail = |name: &str| Err(format!("JSON Schema {name} failed for {value}"));
     let object = rule.as_object().ok_or("Expected a schema object")?;
@@ -468,8 +466,6 @@ fn collect_fixture_digests(value: &Value, digests: &mut BTreeSet<String>) {
     }
 }
 
-// The fixture probe runs only in a child process. The strictness tests start the
-// test binary again with --exact so that one process holds one environment.
 #[test]
 fn fixture_strictness_probe() {
     let Some(digest) = std::env::var_os("LIBLIVEPHOTO_PROBE_FIXTURE") else {

@@ -1,8 +1,3 @@
-//! Streaming export contracts.
-//!
-//! Every streaming export is compared byte-for-byte with the in-memory API, a
-//! synthetic large file proves the reader stays bounded, and malformed probe
-//! results return deterministic errors instead of panicking.
 mod common;
 
 use std::cell::RefCell;
@@ -20,7 +15,6 @@ const LARGE_MDAT_BYTES: usize = 40 * 1024 * 1024;
 
 static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
-/// A uniquely named temporary file removed when the test ends.
 struct TempPath(PathBuf);
 
 impl TempPath {
@@ -86,7 +80,6 @@ struct StreamedBytes {
     video: Vec<u8>,
 }
 
-/// Exercise every export on one file and compare it with the in-memory API.
 fn compare_stream_exports(bytes: &[u8], photo: &MotionPhoto<'_>) -> StreamedBytes {
     let expected_video = photo.motion_video_bytes().unwrap().to_vec();
     let expected_still = photo.strip_to_still().unwrap();
@@ -125,7 +118,6 @@ fn compare_stream_exports(bytes: &[u8], photo: &MotionPhoto<'_>) -> StreamedByte
     );
     assert_eq!(ranged, expected_video);
 
-    // The in-memory and streaming summaries must report the same declared facts.
     let streamed_summary = stream.embedded_video_summary().unwrap();
     let in_memory_summary = photo.embedded_video_summary().unwrap();
     assert_eq!(streamed_summary, in_memory_summary);
@@ -139,7 +131,6 @@ fn demo_jpeg_exports_match_the_in_memory_api() {
     let photo = MotionPhoto::parse(Input::SingleFile(bytes), ParseOptions::compatible()).unwrap();
     let compared = compare_stream_exports(bytes, &photo);
     assert!(!compared.still.is_empty());
-    // The demo fixture embeds the same movie as the standalone demo asset.
     assert_eq!(
         compared.video,
         include_bytes!("data/web/public/demo/motion.mp4")
@@ -193,8 +184,6 @@ fn app(marker: u8, payload: &[u8]) -> Vec<u8> {
     .concat()
 }
 
-/// Android Ultra HDR still with an appended gain map, an MPF directory that
-/// references it, and a trailing Motion Photo movie.
 fn synthetic_ultrahdr_android_jpeg(movie: &[u8], time_us: i64) -> Vec<u8> {
     let gainmap_item = format!(
         r#"<rdf:li rdf:parseType="Resource"><Container:Item Item:Mime="image/jpeg" Item:Semantic="GainMap" Item:Length="{}" Item:Padding="0"/></rdf:li>"#,
@@ -214,12 +203,10 @@ fn synthetic_ultrahdr_android_jpeg(movie: &[u8], time_us: i64) -> Vec<u8> {
         tiff.extend_from_slice(&[0xb0, 0x01, 0, 4, 0, 0, 0, 1, 0, 0, 0, 2]);
         tiff.extend_from_slice(&[0xb0, 0x02, 0, 7, 0, 0, 0, 32, 0, 0, 0, 50]);
         tiff.extend_from_slice(&0_u32.to_be_bytes());
-        // Entry 0: primary image; offset zero, size is the absolute end.
         tiff.extend_from_slice(&0x0003_0000_u32.to_be_bytes());
         tiff.extend_from_slice(&primary_len.to_be_bytes());
         tiff.extend_from_slice(&0_u32.to_be_bytes());
         tiff.extend_from_slice(&0_u32.to_be_bytes());
-        // Entry 1: gain map.
         tiff.extend_from_slice(&0_u32.to_be_bytes());
         tiff.extend_from_slice(&(GAINMAP.len() as u32).to_be_bytes());
         tiff.extend_from_slice(&gainmap_rel_offset.to_be_bytes());
@@ -249,7 +236,6 @@ fn gain_map_jpeg_exports_match_the_in_memory_strip() {
     let photo = MotionPhoto::parse(Input::SingleFile(&bytes), ParseOptions::compatible()).unwrap();
     assert_eq!(photo.motion_video_bytes().unwrap(), movie.as_slice());
     let compared = compare_stream_exports(&bytes, &photo);
-    // The gain map survives immediately after the still EOI; the movie does not.
     let eoi = liblivephoto_format::jpeg_image_end(&compared.still, 0).unwrap();
     assert_eq!(&compared.still[eoi..], GAINMAP);
 }
@@ -347,7 +333,6 @@ impl Write for HashingWriter {
 
 #[test]
 fn large_movie_is_streamed_in_bounded_reads() {
-    // A valid small movie header plus a 40 MiB mdat payload.
     let mut movie = common::movie(1000, 1);
     movie.extend(common::boxed(b"mdat", &vec![0x5a; LARGE_MDAT_BYTES]));
     let xmp = common::xmp(movie.len(), 812_500, "");
@@ -369,7 +354,6 @@ fn large_movie_is_streamed_in_bounded_reads() {
     let limits = StreamingLimits::default();
     let mut stream = MotionPhotoStream::new(reader, probe, limits);
 
-    // The still export only touches the still range.
     reset_stats(&stats);
     let mut stripped = Vec::new();
     stream.strip_to_still_to(&mut stripped).unwrap();
@@ -383,7 +367,6 @@ fn large_movie_is_streamed_in_bounded_reads() {
         bytes.len()
     );
 
-    // The video export copies chunk-sized blocks and never the whole movie.
     reset_stats(&stats);
     let mut hashing = HashingWriter::new();
     let copied = stream.extract_video_to(&mut hashing).unwrap();
@@ -405,7 +388,6 @@ fn large_movie_is_streamed_in_bounded_reads() {
         video_stats.calls
     );
 
-    // Metadata parsing reads only ftyp and moov, not the mdat payload.
     reset_stats(&stats);
     let info = stream.parse_movie_info().unwrap();
     let metadata_stats = snapshot(&stats);
@@ -431,7 +413,6 @@ fn malformed_probe_results_fail_deterministically() {
     let temp = TempPath::new(&bytes);
     let limits = StreamingLimits::default();
 
-    // A video range beyond the declared file size is rejected before any copy.
     let mut bad_video = probe.clone();
     bad_video.video_range = Some(ByteRange::new(0, bytes.len() as u64 + 16).unwrap());
     let mut stream = MotionPhotoStream::new(temp.open(), bad_video, limits);
@@ -440,7 +421,6 @@ fn malformed_probe_results_fail_deterministically() {
         Err(MotionPhotoReadError::InvalidInputRange)
     ));
 
-    // A still range above the still budget refuses to materialize the still.
     let mut limited = limits;
     limited.max_still_bytes = 8;
     let mut stream = MotionPhotoStream::new(temp.open(), probe.clone(), limited);
@@ -449,7 +429,6 @@ fn malformed_probe_results_fail_deterministically() {
         Err(MotionPhotoReadError::InputLimit)
     ));
 
-    // A declared file above the whole-file budget is rejected everywhere.
     let mut budget = limits;
     budget.max_file_bytes = 16;
     let mut stream = MotionPhotoStream::new(temp.open(), probe.clone(), budget);
@@ -458,7 +437,6 @@ fn malformed_probe_results_fail_deterministically() {
         Err(MotionPhotoReadError::InputLimit)
     ));
 
-    // A zero chunk size cannot silently copy without a buffer.
     let mut no_chunk = limits;
     no_chunk.chunk_bytes = 0;
     let mut stream = MotionPhotoStream::new(temp.open(), probe.clone(), no_chunk);
@@ -467,8 +445,6 @@ fn malformed_probe_results_fail_deterministically() {
         Err(MotionPhotoReadError::InputLimit)
     ));
 
-    // A file shorter than the declared size is a truncated input and is
-    // rejected before any export starts.
     let truncated = TempPath::new(&bytes[..bytes.len() - 4]);
     let mut stream = MotionPhotoStream::new(truncated.open(), probe.clone(), limits);
     assert!(matches!(
@@ -480,7 +456,6 @@ fn malformed_probe_results_fail_deterministically() {
         Err(MotionPhotoReadError::InvalidResource)
     ));
 
-    // The same check covers a file truncated inside the still range.
     let truncated_still = TempPath::new(&bytes[..64]);
     let mut stream = MotionPhotoStream::new(truncated_still.open(), probe, limits);
     assert!(matches!(

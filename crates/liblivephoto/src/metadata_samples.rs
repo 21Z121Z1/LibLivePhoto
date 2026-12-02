@@ -65,7 +65,6 @@ pub fn extract_video_metadata(
     for track in container.tracks.iter().filter(|t| {
         !matches!(t.kind, TrackKind::Video | TrackKind::Audio) && t.sample_entries.contains(b"mett")
     }) {
-        // Test the actual sample description before interpreting the sample bytes.
         for packet in crate::tracks::metadata_samples(video, track)? {
             const MIME: &[u8] = b"application/motionphoto-image-meta";
             if packet.description != *b"mett" {

@@ -651,8 +651,6 @@ impl ConversionPlan<'_, '_> {
             let source = self.photo.source_bytes(0).ok_or(Error::InvalidResource)?;
             let sef = crate::vendor::samsung::parse(source)?;
             let description="<rdf:Description xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\" xmlns:GCamera=\"http://ns.google.com/photos/1.0/camera/\" GCamera:MotionPhoto=\"0\"/>";
-            // SEF has no evidenced exact-time field. Preserve the original XMP time
-            // as a non-recognition attribute; the SEF parser does not invent a value.
             if self.photo.presentation_time().is_some() {
                 return Err(Error::ConversionBlocked(vec!["SEF target has no supported presentation-time mapping; use Android or PreserveSource".into()]));
             }

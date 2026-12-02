@@ -762,7 +762,6 @@ fn rebuild_moov(
     make_box_checked(MOOV, &payload)
 }
 
-// Keep unknown mdta keys, values and meta children. Change only pairing identity.
 fn merge_movie_metadata(
     source: &[u8],
     meta: &BoxHeader,
@@ -1191,8 +1190,6 @@ pub fn read_live_photo_still_presentation(
         ));
     }
 
-    // With no edit, use the marker's media PTS. An empty edit delays the
-    // marker; a nonzero media start subtracts that offset in media ticks.
     let has_edts = boxes(data, marker_track.data_start, marker_track.data_end)?
         .iter()
         .any(|child| child.kind == EDTS);
@@ -1244,8 +1241,6 @@ fn still_image_time_marker_ranges(
         .iter()
         .filter(|b| b.kind == TRAK)
     {
-        // Use the same predicate as track removal so a marker-looking track is
-        // never retained while its sample mdat is freed.
         if !is_still_image_time_track(data, track)? {
             retained.push(track_id(data, track)?);
             continue;
@@ -1278,7 +1273,6 @@ fn still_image_time_marker_ranges(
         marker_ranges.push((offset, u64::from(size)));
     }
     if !marker_ranges.is_empty() {
-        // No mdat can be cleared or ignored when a retained track uses its bytes.
         let error = |error| LivePhotoMovieError::format("shared metadata chunk", error);
         let container = crate::tracks::inspect(data, crate::ResourceId(0), false).map_err(error)?;
         for track in container
@@ -1311,8 +1305,6 @@ pub fn media_mdat_payloads(data: &[u8]) -> LivePhotoMovieResult<Vec<Vec<u8>>> {
         let payload = data
             .get(item.data_start..item.data_end)
             .ok_or_else(|| LivePhotoMovieError::invalid("mdat lies outside file"))?;
-        // A byte prefix alone cannot establish a metadata sample. Require an
-        // actual timed-metadata track that owns the entire mdat payload.
         let metadata_marker = payload.len() <= 512
             && marker_ranges.contains(&(item.data_start as u64, payload.len() as u64))
             && payload.starts_with(&[0, 0, 0, 9, 0, 0, 0, 1]);

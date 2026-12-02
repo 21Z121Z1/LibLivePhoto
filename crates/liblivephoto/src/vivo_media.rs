@@ -50,7 +50,6 @@ fn streams<'a>(
         .checked_sub(count.checked_mul(19).ok_or(Error::InputLimit)?)
         .filter(|n| *n >= start)
         .ok_or(Error::MetadataMismatch("vivo stream directory extent"))?;
-    // Preflight declarations before building record vectors or exposing a prefix.
     let rows = data[table..count_at].as_chunks::<19>().0;
     let mut declared = 0usize;
     for row in rows {

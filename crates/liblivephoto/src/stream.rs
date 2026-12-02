@@ -74,12 +74,10 @@ impl<R: Read + Seek> MotionPhotoStream<R> {
         }
     }
 
-    /// The probe result this stream was built from.
     pub fn probe_info(&self) -> &ProbeResult {
         &self.info
     }
 
-    /// The budgets this stream enforces.
     pub fn limits(&self) -> StreamingLimits {
         self.limits
     }
@@ -264,8 +262,6 @@ impl<R: Read + Seek> MotionPhotoStream<R> {
             .clone()
             .ok_or(MotionPhotoReadError::InvalidResource)?;
         if layout == PhysicalLayout::PairedFiles {
-            // A pair is already two files; only the Apple pair carries the
-            // validated association contract.
             if self.info.format != Some(AssetFormat::AppleLivePhoto) {
                 return Err(MotionPhotoReadError::UnsupportedLayout(
                     "demux of a caller-declared pair",
@@ -282,8 +278,6 @@ impl<R: Read + Seek> MotionPhotoStream<R> {
         }
         if self.info.dialect == Some(crate::VendorDialect::SamsungSef) && still_mime != "image/jpeg"
         {
-            // Samsung SEF embeds the movie in a directory that a HEIF still
-            // cannot be separated from without rewriting boxes.
             return Err(MotionPhotoReadError::UnsupportedLayout("Samsung SEF strip"));
         }
         let still = self.read_bounded(still_range, self.limits.max_still_bytes)?;
@@ -292,9 +286,6 @@ impl<R: Read + Seek> MotionPhotoStream<R> {
                 let items = crate::android::parse_xmp_with_vendor(packet)?.items;
                 crate::demux::strip_jpeg_bytes(&still, &items)
             } else {
-                // Without a probe-level XMP snapshot, fall back to the still
-                // container's own XMP and boundary so vendor JPEG variants keep
-                // the in-memory behavior.
                 let (body, items) = crate::jpeg_write::prepare_motion_still(&still)?;
                 crate::demux::strip_jpeg_bytes(body, &items)
             }

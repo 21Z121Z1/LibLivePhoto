@@ -366,7 +366,6 @@ pub fn sef(records: &[(u16, &str, Vec<u8>)]) -> Vec<u8> {
     d
 }
 
-/// Synthetic metadata timeline fixture; mdat offsets precede the appended moov.
 pub fn metadata_edits(movie: Vec<u8>, movie_scale: u32, edits: &[(u64, i64, i16, i16)]) -> Vec<u8> {
     movie_track_edits(movie, 1, movie_scale, edits)
 }
@@ -383,7 +382,7 @@ pub fn movie_track_edits(
         .into_iter()
         .find(|b| b.kind.as_bytes() == b"moov")
         .unwrap();
-    assert_eq!(moov.data_end, movie.len()); // mdat offsets precede moov.
+    assert_eq!(moov.data_end, movie.len());
     let children = parse_boxes(&movie, moov.data_start..moov.data_end).unwrap();
     let mvhd = children
         .iter()

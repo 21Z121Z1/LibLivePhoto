@@ -199,7 +199,6 @@ fn still_with_inline_apple_identifier(id: &str) -> Vec<u8> {
     [JPEG[..2].to_vec(), app(0xe1, &payload), vec![0xff, 0xd9]].concat()
 }
 
-/// Assert the movie meta keys/ilst carry the exact content identifier bytes.
 fn assert_movie_identifier_bytes(movie: &[u8], id: &str) {
     let moov = movie_moov(movie);
     let meta = require_child(movie, &moov, b"meta");
@@ -252,7 +251,6 @@ fn assert_movie_identifier_bytes(movie: &[u8], id: &str) {
     );
 }
 
-/// Assert the still-image-time mebx sample entry and its exact key bytes.
 fn assert_still_time_entry_bytes(movie: &[u8]) {
     let track = still_time_track(movie);
     let entries = sample_entry_fourccs(movie, &track);
@@ -265,7 +263,6 @@ fn assert_still_time_entry_bytes(movie: &[u8]) {
     assert_eq!(occurrences, 1, "exact still-image-time key bytes");
 }
 
-/// Assert the version-0 edit list duration/media_time words of the marker track.
 fn assert_still_time_elst_bytes(movie: &[u8], empty_ticks: u32, marker_ticks: u32) {
     let track = still_time_track(movie);
     let edts = require_child(movie, &track, b"edts");
@@ -363,7 +360,6 @@ fn still_time_chunk(movie: &[u8], track: &BoxHeader) -> (usize, usize) {
     (offset, size)
 }
 
-/// A HEIF still with a primary image item and a primary XMP mime item.
 fn heif_still_with_xmp(xmp: &[u8]) -> Vec<u8> {
     let ftyp = make_box(FourCC::new(*b"ftyp"), b"heic\0\0\0\0mif1heic").unwrap();
     let hdlr = make_full_box(
@@ -454,7 +450,6 @@ fn heif_still_with_xmp(xmp: &[u8]) -> Vec<u8> {
     [ftyp, meta, mdat].concat()
 }
 
-/// Read the primary XMP payload of a HEIF still through its item location.
 fn heif_primary_xmp(still: &[u8]) -> Vec<u8> {
     let top = parse_boxes(still, 0..still.len()).unwrap();
     let metas: Vec<_> = top
@@ -483,7 +478,6 @@ fn heif_primary_xmp(still: &[u8]) -> Vec<u8> {
     liblivephoto_format::exif::read_item_payload(still, entry, parsed.idat.as_ref()).unwrap()
 }
 
-/// Rename a mebx sample entry to junk without changing any byte count.
 fn rename_mebx_to_junk(movie: &[u8]) -> Vec<u8> {
     let mut renamed = movie.to_vec();
     let positions: Vec<_> = renamed
@@ -605,12 +599,10 @@ fn synthetic_ultrahdr_android_jpeg(movie: &[u8], time_us: i64) -> Vec<u8> {
         tiff.extend_from_slice(&[0xb0, 0x01, 0, 4, 0, 0, 0, 1, 0, 0, 0, 2]);
         tiff.extend_from_slice(&[0xb0, 0x02, 0, 7, 0, 0, 0, 32, 0, 0, 0, 50]);
         tiff.extend_from_slice(&0_u32.to_be_bytes());
-        // Entry 0: Primary
         tiff.extend_from_slice(&0x0003_0000_u32.to_be_bytes());
         tiff.extend_from_slice(&primary_len.to_be_bytes());
         tiff.extend_from_slice(&0_u32.to_be_bytes());
         tiff.extend_from_slice(&0_u32.to_be_bytes());
-        // Entry 1: GainMap
         tiff.extend_from_slice(&0_u32.to_be_bytes());
         tiff.extend_from_slice(&(gainmap_jpeg.len() as u32).to_be_bytes());
         tiff.extend_from_slice(&gainmap_rel_offset.to_be_bytes());
@@ -767,7 +759,6 @@ fn mebx_still_time_track_required(clause: &Value) {
     let valid = apple::remux_movie(&movie, "PAIR-CASE", time).unwrap();
     assert_eq!(apple::read_presentation(&valid).unwrap(), Some(time));
 
-    // A size-preserving rename of the declared key must not resolve a still time.
     let mut renamed_key = valid.clone();
     let pos = renamed_key
         .windows(still_time_key.len())
@@ -783,7 +774,6 @@ fn mebx_still_time_track_required(clause: &Value) {
         "renamed still-image-time key is not recognized"
     );
 
-    // Mutate the metadata track's handler from "meta" to "text" (mirrors wrong-handler probe).
     let mut wrong_handler = valid.clone();
     let pos = wrong_handler
         .windows(b"mhlrmetaappl".len())
@@ -792,7 +782,6 @@ fn mebx_still_time_track_required(clause: &Value) {
     wrong_handler[pos + 4..pos + 8].copy_from_slice(b"text");
     assert_eq!(apple::read_presentation(&wrong_handler).unwrap(), None);
 
-    // Base movie without any mebx marker track yields None.
     assert_eq!(apple::read_presentation(&movie).unwrap(), None);
 }
 
@@ -801,10 +790,8 @@ fn exact_elst_media_time_read(clause: &Value) {
     let timescale = number(clause, "timescale") as u32;
     let time = MediaTime::new(ticks, timescale).unwrap();
     let movie = common::movie(1000, 1);
-    // elst v0 + stco
     let remuxed = apple::remux_movie(&movie, "PAIR-CASE", time).unwrap();
     assert_eq!(apple::read_presentation(&remuxed).unwrap(), Some(time));
-    // elst v1 + co64
     let v1_co64 = upgrade_mebx_to_elst_v1_and_co64(&remuxed);
     assert!(v1_co64.windows(4).any(|w| w == b"co64"));
     assert_eq!(apple::read_presentation(&v1_co64).unwrap(), Some(time));
@@ -813,8 +800,6 @@ fn exact_elst_media_time_read(clause: &Value) {
 fn makernote_inline_and_out_of_line_ids(clause: &Value) {
     let movie = common::movie(1000, 1);
     let time = MediaTime::new(100, 1000).unwrap();
-    // The reader still decodes inline values that conformant external writers
-    // may produce, even though the platform decoder mis-reads them.
     for id in param(clause, "inline_ids").as_array().unwrap() {
         let id = id.as_str().unwrap();
         let still = still_with_inline_apple_identifier(id);
@@ -824,7 +809,6 @@ fn makernote_inline_and_out_of_line_ids(clause: &Value) {
             "inline MakerApple ID {id}"
         );
     }
-    // Generated pairs must decode out-of-line identifiers exactly.
     for id in param(clause, "out_of_line_ids").as_array().unwrap() {
         let id = id.as_str().unwrap();
         let (still, _) = build_apple_pair(JPEG, &movie, id, time);
@@ -933,9 +917,6 @@ fn remux_replaces_stale_still_time_track(clause: &Value) {
     assert_eq!(apple::read_presentation(&second).unwrap(), Some(t2));
     assert_eq!(apple::media_payloads(&second).unwrap(), orig_media);
 
-    // A meta-handler track that carries the still-image-time key with a non-mebx
-    // sample entry is not a still-image-time track. Remux must neither remove the
-    // track nor free the sample mdat that the retained chunk table references.
     let marker_source = apple::remux_movie(&common::movie(1000, 1), "PREDICATE-BASE", t1).unwrap();
     let marker_track = still_time_track(&marker_source);
     let (marker_offset, marker_size) = still_time_chunk(&marker_source, &marker_track);
@@ -979,7 +960,6 @@ fn cross_format_roundtrip_preserves_time_and_media(clause: &Value) {
     let movie = common::movie(1000, 1);
     let orig_media = apple::media_payloads(&movie).unwrap();
 
-    // Test synthetic UltraHDR GainMap JPEG -> ApplePair -> AndroidJpeg round-trip.
     let uhdr_android = synthetic_ultrahdr_android_jpeg(&movie, time_us);
     let parsed_android = strict(&uhdr_android);
     let apple_out = parsed_android
@@ -995,7 +975,6 @@ fn cross_format_roundtrip_preserves_time_and_media(clause: &Value) {
     let still_file = &apple_out.files[0];
     let mov_file = &apple_out.files[1];
 
-    // GainMap MPF & XMP must survive Android -> ApplePair conversion.
     verify_gain_map_edit(parsed_android.still_bytes().unwrap(), &still_file.bytes);
 
     let parsed_apple = MotionPhoto::parse(
@@ -1041,7 +1020,6 @@ fn apple_pair_write_contract(clause: &Value) {
         for still_input in [JPEG, heif.as_slice()] {
             let (still, mov) = build_apple_pair(still_input, &movie, id, time);
             assert_eq!(&mov[8..12], brand.as_bytes(), "ftyp major brand");
-            // Raw byte coverage: tag 17, mdta, mebx sample entry, and exact elst ticks.
             assert_makernote_out_of_line(&still, id);
             assert_movie_identifier_bytes(&mov, id);
             assert_still_time_entry_bytes(&mov);
@@ -1058,9 +1036,6 @@ fn apple_pair_write_contract(clause: &Value) {
             assert_eq!(count_still_time_tracks(&mov), 1);
         }
     }
-    // A 1..=3 character identifier cannot be stored out-of-line (TIFF keeps at
-    // most 4 bytes inline), and inline tag 17 values are mis-decoded by the
-    // platform. The writer must reject them instead of emitting a broken pair.
     for id in param(clause, "rejected_ids").as_array().unwrap() {
         let id = id.as_str().unwrap();
         for still_input in [JPEG, heif.as_slice()] {

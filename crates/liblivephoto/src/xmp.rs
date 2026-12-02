@@ -158,8 +158,6 @@ impl XmpDocument {
                         "padding on a secondary directory item",
                     ));
                 }
-                // Motion Photo 1.0 permits the Padding attribute only on the
-                // primary item, including when a secondary value would be zero.
                 let padding = if index == 0 {
                     format!(" Item:Padding=\"{}\"", item.padding)
                 } else {

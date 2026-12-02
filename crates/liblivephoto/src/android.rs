@@ -246,8 +246,6 @@ fn parse_description(parsed: &mut ParsedXmp, attrs: &BTreeMap<String, String>) -
             .and_then(|v| i32::try_from(v).ok())
             .or(controls.motion_photo_editor_flag);
     }
-    // Invalid numbers and conflicting declarations must not become unknown time
-    // or an inactive flag. Unknown properties remain opaque.
     for (name, raw) in attrs {
         if !camera_property(name) {
             continue;
