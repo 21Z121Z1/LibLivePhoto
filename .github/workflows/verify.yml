@@ -69,13 +69,16 @@ jobs:
             . -> target
             tools/xtask -> target
       - run: python3 scripts/test_release.py
+      - run: python3 scripts/test_cargo_paths.py
       - run: cargo run --locked --manifest-path tools/xtask/Cargo.toml -- verify-crates
+        env:
+          CARGO_TARGET_DIR: ${{ runner.temp }}/llp-custom-target
       - uses: actions/upload-artifact@v4
         with:
           name: crate-packages
           compression-level: 0
           path: |
-            target/package/*.crate
+            ${{ runner.temp }}/llp-custom-target/package/*.crate
             evidence/local/crate-packages/receipt.json
   extraction:
     name: Bounded extraction and historical replay
@@ -161,7 +164,11 @@ jobs:
           distribution: temurin
           java-version: 21
       - run: cargo run --locked --manifest-path tools/xtask/Cargo.toml -- test-java
+        env:
+          CARGO_TARGET_DIR: ${{ runner.temp }}/llp-custom-target
       - run: cargo run --locked --manifest-path tools/xtask/Cargo.toml -- test-c-abi
+        env:
+          CARGO_TARGET_DIR: ${{ runner.temp }}/llp-custom-target
       # Keep Python ZIP metadata and compression for the host SDK artifacts.
       - run: python scripts/package_native.py
       - name: Verify packaged release SDK and external Java consumer
@@ -181,6 +188,8 @@ jobs:
           ffmpeg -version
       - name: Reproducible CLI syntax, independent packet contracts and decode comparison
         if: matrix.os == 'ubuntu-latest'
+        env:
+          CARGO_TARGET_DIR: ${{ runner.temp }}/llp-custom-target
         run: cargo run --locked --manifest-path tools/xtask/Cargo.toml -- test-syntax-contracts
       - uses: actions/upload-artifact@v4
         with:
@@ -199,6 +208,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
           persist-credentials: false
       - name: Verify exact checked-out head
         shell: bash
@@ -232,6 +242,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
           persist-credentials: false
       - name: Verify exact checked-out head
         shell: bash
