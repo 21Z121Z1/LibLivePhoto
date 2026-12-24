@@ -1082,6 +1082,37 @@ impl<'a> MotionPhoto<'a> {
                     }
                     end = start;
                 }
+                let still_upper = self
+                    .asset
+                    .still
+                    .extents
+                    .first()
+                    .map_or(self.sources[0].len() as u64, |r| r.upper_bound);
+                let primary_eoi = liblivephoto_format::jpeg_image_end(&self.sources[0], 0)
+                    .map_err(|_| MotionPhotoReadError::InvalidStill)?
+                    as u64;
+                let mut physical_jpeg = vec![None; android.items.len()];
+                {
+                    let mut cursor = primary_eoi;
+                    for (index, item) in android.items.iter().enumerate().skip(1) {
+                        if item.semantic.eq_ignore_ascii_case("MotionPhoto")
+                            || item.mime != "image/jpeg"
+                            || ranges[index].is_none()
+                        {
+                            continue;
+                        }
+                        if let Ok(pe) =
+                            liblivephoto_format::jpeg_image_end(&self.sources[0], cursor as usize)
+                        {
+                            if pe as u64 > cursor && pe as u64 <= still_upper {
+                                if let Ok(rng) = ByteRange::new(cursor, pe as u64) {
+                                    physical_jpeg[index] = Some(rng);
+                                    cursor = pe as u64;
+                                }
+                            }
+                        }
+                    }
+                }
                 let mut previous = (self.asset.still.id, self.asset.still.extents.clone());
                 for (index, item) in android.items.iter().enumerate().skip(1) {
                     if item.semantic.eq_ignore_ascii_case("MotionPhoto") {
@@ -1089,9 +1120,32 @@ impl<'a> MotionPhoto<'a> {
                     }
                     let id = ResourceId(self.asset.auxiliary.len() + 2);
                     let shared = ranges[index].is_none();
-                    let extents = ranges[index]
+                    let mut extents = ranges[index]
                         .map(|r| vec![r])
                         .unwrap_or_else(|| previous.1.clone());
+                    if item.mime == "image/jpeg" && ranges[index].is_some() {
+                        let source_len = self.sources[0].len();
+                        let valid = ranges[index].is_some_and(|r| {
+                            r.lower_bound >= primary_eoi
+                                && r.upper_bound <= still_upper
+                                && r.lower_bound < r.upper_bound
+                                && r.upper_bound <= source_len as u64
+                                && liblivephoto_format::jpeg_image_end(
+                                    &self.sources[0][r.lower_bound as usize..],
+                                    0,
+                                )
+                                .ok()
+                                    == Some((r.upper_bound - r.lower_bound) as usize)
+                        });
+                        if !valid {
+                            // Never expose an overlapping or non-JPEG extent for an
+                            // image/jpeg auxiliary item: emit the exact physical JPEG
+                            // span, or refuse to construct an ambiguous asset.
+                            let physical = physical_jpeg[index]
+                                .ok_or(MotionPhotoReadError::InvalidResource)?;
+                            extents = vec![physical];
+                        }
+                    }
                     if extents
                         .iter()
                         .any(|r| r.upper_bound > self.asset.still.extents[0].upper_bound)

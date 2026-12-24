@@ -117,16 +117,27 @@ pub(crate) fn non_motion_still_bytes<'a>(
 ) -> ReadResult<&'a [u8]> {
     let eoi = jpeg_image_end(still, 0).map_err(|_| MotionPhotoReadError::InvalidStill)?;
     let mut keep_end = eoi;
+    let mut cursor = eoi;
     for item in items.iter().skip(1) {
         if item.semantic.eq_ignore_ascii_case("MotionPhoto") {
             continue;
         }
         let length =
             usize::try_from(item.length).map_err(|_| MotionPhotoReadError::InvalidStill)?;
-        keep_end = keep_end
-            .checked_add(length)
-            .filter(|end| *end <= still.len())
-            .ok_or(MotionPhotoReadError::InvalidStill)?;
+        let declared_end = cursor.checked_add(length);
+        // Prefer exact declared lengths. Only an oversize declared length that
+        // extends past a complete JPEG's EOI falls back to physical EOI; an
+        // undersize declared length that truncates JPEG data still fails closed.
+        let next = match liblivephoto_format::jpeg_image_end(still, cursor).ok() {
+            Some(physical) if physical > cursor && declared_end.is_none_or(|d| d >= physical) => {
+                physical
+            }
+            _ => declared_end
+                .filter(|end| *end <= still.len())
+                .ok_or(MotionPhotoReadError::InvalidStill)?,
+        };
+        cursor = next;
+        keep_end = keep_end.max(cursor);
     }
     if let Some(referenced_end) = mpf_referenced_end(still)? {
         keep_end = keep_end.max(referenced_end.min(still.len()));
@@ -271,14 +282,14 @@ fn mpf_referenced_end(jpeg: &[u8]) -> ReadResult<Option<usize>> {
         }
         seen = true;
         let tiff_start = segment.payload.start + 4;
-        if let Some(referenced) = mpf_tiff_end(tiff, tiff_start)? {
+        if let Some(referenced) = mpf_tiff_end(tiff, tiff_start, jpeg)? {
             end = Some(end.map_or(referenced, |current| current.max(referenced)));
         }
     }
     Ok(end)
 }
 
-fn mpf_tiff_end(tiff: &[u8], tiff_start: usize) -> ReadResult<Option<usize>> {
+fn mpf_tiff_end(tiff: &[u8], tiff_start: usize, jpeg: &[u8]) -> ReadResult<Option<usize>> {
     let le = match tiff.get(..4) {
         Some(b"II*\0") => true,
         Some(b"MM\0*") => false,
@@ -312,7 +323,7 @@ fn mpf_tiff_end(tiff: &[u8], tiff_start: usize) -> ReadResult<Option<usize>> {
         for entry_start in (start..entries_end).step_by(16) {
             let size = u64::from(read_u32(tiff, entry_start + 4, le)?);
             let offset = u64::from(read_u32(tiff, entry_start + 8, le)?);
-            let absolute = if offset == 0 {
+            let declared_absolute = if offset == 0 {
                 size
             } else {
                 (tiff_start as u64)
@@ -320,6 +331,14 @@ fn mpf_tiff_end(tiff: &[u8], tiff_start: usize) -> ReadResult<Option<usize>> {
                     .and_then(|value| value.checked_add(size))
                     .ok_or(MotionPhotoReadError::InvalidStill)?
             };
+            let physical_start = if offset == 0 {
+                Some(0usize)
+            } else {
+                usize::try_from((tiff_start as u64).saturating_add(offset)).ok()
+            };
+            let absolute = physical_start
+                .and_then(|s| liblivephoto_format::jpeg_image_end(jpeg, s).ok())
+                .map_or(declared_absolute, |end| end as u64);
             let absolute =
                 usize::try_from(absolute).map_err(|_| MotionPhotoReadError::InvalidStill)?;
             if absolute != 0 {

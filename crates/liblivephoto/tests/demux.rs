@@ -434,3 +434,279 @@ fn real_heic_still_demux_keeps_coded_items_and_exif() {
     assert_not_motion(&demuxed.still, "real HEIC still");
     assert_eq!(demuxed.still, photo.strip_to_still().unwrap());
 }
+
+fn synthetic_nontight_mpf_jpeg(
+    movie: &[u8],
+    time_us: i64,
+    xmp_gain_len: u64,
+    mpf_gain_size: u32,
+    mpf_primary_size: Option<u32>,
+    offset_shift: i64,
+) -> Vec<u8> {
+    let gainmap_item = format!(
+        r#"<rdf:li rdf:parseType="Resource"><Container:Item Item:Mime="image/jpeg" Item:Semantic="GainMap" Item:Length="{}" Item:Padding="0"/></rdf:li>"#,
+        xmp_gain_len
+    );
+    let xmp_xml = common::xmp(movie.len(), time_us, &gainmap_item).replace(
+        "Camera:MotionPhoto=\"1\"",
+        "xmlns:hdrgm=\"http://ns.adobe.com/hdr-gain-map/1.0/\" hdrgm:Version=\"1.0\" Camera:MotionPhoto=\"1\"",
+    );
+    let xmp_seg = app(0xe1, &[ADOBE, xmp_xml.as_bytes()].concat());
+    let build_mpf = |primary_size: u32, gain_size: u32, gain_offset: u32| {
+        let mut tiff = Vec::new();
+        tiff.extend_from_slice(b"MM\0*\0\0\0\x08");
+        tiff.extend_from_slice(&3_u16.to_be_bytes());
+        tiff.extend_from_slice(&[0xb0, 0x00, 0, 7, 0, 0, 0, 4]);
+        tiff.extend_from_slice(b"0100");
+        tiff.extend_from_slice(&[0xb0, 0x01, 0, 4, 0, 0, 0, 1, 0, 0, 0, 2]);
+        tiff.extend_from_slice(&[0xb0, 0x02, 0, 7, 0, 0, 0, 32, 0, 0, 0, 50]);
+        tiff.extend_from_slice(&0_u32.to_be_bytes());
+        tiff.extend_from_slice(&0x0003_0000_u32.to_be_bytes());
+        tiff.extend_from_slice(&primary_size.to_be_bytes());
+        tiff.extend_from_slice(&0_u32.to_be_bytes());
+        tiff.extend_from_slice(&0_u32.to_be_bytes());
+        tiff.extend_from_slice(&0_u32.to_be_bytes());
+        tiff.extend_from_slice(&gain_size.to_be_bytes());
+        tiff.extend_from_slice(&gain_offset.to_be_bytes());
+        tiff.extend_from_slice(&0_u32.to_be_bytes());
+        app(0xe2, &[b"MPF\0".as_slice(), &tiff].concat())
+    };
+    let provisional = build_mpf(0, 0, 0);
+    let tiff_base = 2 + xmp_seg.len() + 4 + 4;
+    let primary_end = 2 + xmp_seg.len() + provisional.len() + 2;
+    let gain_offset = ((primary_end as i64 - tiff_base as i64) + offset_shift) as u32;
+    let primary_size = mpf_primary_size.unwrap_or(primary_end as u32);
+    let mpf_seg = build_mpf(primary_size, mpf_gain_size, gain_offset);
+    let still = [
+        b"\xff\xd8".as_slice(),
+        &xmp_seg,
+        &mpf_seg,
+        b"\xff\xd9",
+        GAINMAP,
+    ]
+    .concat();
+    assert_eq!(still.len(), primary_end + GAINMAP.len());
+    [still, movie.to_vec()].concat()
+}
+
+fn extract_resource_bytes(photo: &MotionPhoto<'_>, resource: &Resource) -> Vec<u8> {
+    let mut out = Vec::new();
+    let n = photo.extract(resource, &mut out).unwrap();
+    assert_eq!(n as usize, out.len());
+    out
+}
+
+#[test]
+fn nontight_mpf_gainmap_resource_extents_and_extract_match_exact_jpeg() {
+    let movie = common::movie(1000, 1);
+    let true_len = GAINMAP.len() as u64;
+    // Mirrors Google libuhdr Ultra HDR MPF samples (motion_photo_agtm.MP.jpg and
+    // motion_photo_no_agtm.MP.jpg): MPF offset points to exact secondary SOI, but
+    // directory/XMP length is non-tight (larger or smaller than physical EOI span).
+    let deltas: [i64; 3] = [551, 1, 1_024];
+    for delta in deltas {
+        let declared = (true_len as i64 + delta) as u64;
+        for mpf_primary_size in [None, Some(28)] {
+            // Some(28) below is patched into an exact stale-primary size relative to actual EOI.
+            let mut input =
+                synthetic_nontight_mpf_jpeg(&movie, 2_000_000, declared, declared as u32, None, 0);
+            if mpf_primary_size == Some(28) {
+                let eoi = liblivephoto_format::jpeg_image_end(&input, 0).unwrap();
+                let mpf_seg = jpeg_metadata_segments(&input)
+                    .unwrap()
+                    .into_iter()
+                    .find(|s| s.marker == 0xe2 && input[s.payload.clone()].starts_with(b"MPF\0"))
+                    .unwrap();
+                let size_off = mpf_seg.payload.start + 4 + 50 + 4;
+                let stale = (eoi - 2) as u32;
+                input[size_off..size_off + 4].copy_from_slice(&stale.to_be_bytes());
+            }
+            let photo =
+                MotionPhoto::parse(Input::SingleFile(&input), ParseOptions::compatible()).unwrap();
+            assert_eq!(photo.motion_video_bytes().unwrap(), movie.as_slice());
+            let aux: Vec<_> = photo
+                .resources()
+                .filter(|r| r.role == ResourceRole::AuxiliaryImage)
+                .collect();
+            assert_eq!(aux.len(), 1, "delta={delta}: expected one AuxiliaryImage");
+            let extents = &aux[0].extents;
+            assert_eq!(extents.len(), 1);
+            let primary_eoi = liblivephoto_format::jpeg_image_end(&input, 0).unwrap() as u64;
+            assert_eq!(extents[0].lower_bound, primary_eoi, "delta={delta} lower");
+            assert_eq!(
+                extents[0].upper_bound,
+                primary_eoi + true_len,
+                "delta={delta} upper"
+            );
+            let extracted = extract_resource_bytes(&photo, aux[0]);
+            assert_eq!(
+                extracted, GAINMAP,
+                "delta={delta}: extracted GainMap must be exact secondary JPEG bytes"
+            );
+
+            // Raw directory size is intentionally non-tight here: validate_hdr_fidelity
+            // (strict validation) still reports it, while resource extents and extract
+            // must describe the exact physical secondary JPEG above.
+        }
+    }
+}
+
+#[test]
+fn nontight_mpf_gainmap_strip_and_demux_preserve_exact_gainmap() {
+    let movie = common::movie(1000, 1);
+    for delta in [1i64, 64, 551] {
+        let declared = (GAINMAP.len() as i64 + delta) as u64;
+        for primary_delta in [0i64, -406] {
+            let input = {
+                let base = synthetic_nontight_mpf_jpeg(
+                    &movie,
+                    2_000_000,
+                    declared,
+                    declared as u32,
+                    None,
+                    0,
+                );
+                if primary_delta == 0 {
+                    base
+                } else {
+                    // Locate MPF MPEntry primary size at tiff_base + 50 + 4 and overwrite with stale value.
+                    let mut v = base.clone();
+                    let mpf_seg = jpeg_metadata_segments(&v)
+                        .unwrap()
+                        .into_iter()
+                        .find(|s| s.marker == 0xe2 && v[s.payload.clone()].starts_with(b"MPF\0"))
+                        .unwrap();
+                    let tiff_start = mpf_seg.payload.start + 4;
+                    let size_off = tiff_start + 50 + 4;
+                    let stale = (liblivephoto_format::jpeg_image_end(&v, 0).unwrap() as i64
+                        + primary_delta) as u32;
+                    v[size_off..size_off + 4].copy_from_slice(&stale.to_be_bytes());
+                    v
+                }
+            };
+            let photo =
+                MotionPhoto::parse(Input::SingleFile(&input), ParseOptions::compatible()).unwrap();
+            let stripped = photo
+                .strip_to_still()
+                .expect("strip must succeed on non-tight MPF size");
+            assert_not_motion(&stripped, "nontight mpf strip");
+            let images = mpf_images(&stripped);
+            assert_eq!(images.len(), 2);
+            assert!(images.iter().any(|img| img.as_slice() == GAINMAP));
+            assert!(images
+                .iter()
+                .all(|img| liblivephoto_format::jpeg_image_end(img, 0).unwrap() == img.len()));
+            let demuxed = photo.demux().unwrap();
+            assert_eq!(demuxed.still, stripped);
+            assert_eq!(demuxed.video.as_deref(), Some(movie.as_slice()));
+            // Strip output itself remains valid non-motion still with preserved GainMap.
+            let mpf_after = parse_jpeg_mpf(&stripped, None).expect("stripped MPF");
+            assert_eq!(
+                mpf_after.integrity.complete_nonoverlapping_images,
+                Some(true)
+            );
+            assert_eq!(mpf_after.entries[1].size as usize, GAINMAP.len());
+            assert!(
+                mpf_after.integrity.entries_in_bounds
+                    && mpf_after.integrity.secondary_images_start_with_soi
+            );
+        }
+    }
+}
+
+#[test]
+fn nontight_mpf_gainmap_android_build_roundtrips_without_loss_or_transcode() {
+    let movie = common::movie(1000, 1);
+    let declared = (GAINMAP.len() + 551) as u64;
+    let input = synthetic_nontight_mpf_jpeg(&movie, 2_000_000, declared, declared as u32, None, 0);
+    let policy = WritePolicy {
+        unmapped: UnmappedPolicy::PreserveSidecars,
+        ..WritePolicy::default()
+    };
+    let mut current = input.clone();
+    let mut first_bytes = Vec::new();
+    for round in 0..3 {
+        let photo = MotionPhoto::parse(Input::SingleFile(&current), ParseOptions::compatible())
+            .unwrap_or_else(|e| panic!("round {round} parse failed: {e}"));
+        assert_eq!(
+            photo.motion_video_bytes().unwrap(),
+            movie.as_slice(),
+            "round {round}"
+        );
+        let out = photo
+            .plan(TargetProfile::AndroidJpeg, policy.clone())
+            .execute()
+            .unwrap_or_else(|e| panic!("round {round} build failed: {e}"));
+        let main_file = out
+            .files
+            .iter()
+            .find(|f| f.role == ResourceRole::PrimaryStill)
+            .expect("primary still output");
+        assert_eq!(main_file.mime, "image/jpeg");
+        let rebuilt = &main_file.bytes;
+        assert!(
+            rebuilt.windows(GAINMAP.len()).any(|w| w == GAINMAP),
+            "round {round}: exact GainMap bytes present"
+        );
+        assert!(mpf_images(rebuilt)
+            .iter()
+            .any(|img| img.as_slice() == GAINMAP));
+        if round == 0 {
+            first_bytes = rebuilt.clone();
+        }
+        if round == 2 {
+            // Repeated builds must not accumulate changes to the still/video.
+            assert_eq!(
+                rebuilt.as_slice(),
+                first_bytes.as_slice(),
+                "idempotent rebuild"
+            );
+        }
+        current = rebuilt.clone();
+    }
+}
+
+#[test]
+fn mpf_gainmap_nonsense_offset_and_truncated_secondary_fail_closed() {
+    let movie = common::movie(1000, 1);
+    // Shift MPF secondary offset into non-SOI bytes: must never be mistaken for a valid secondary image.
+    for shift in [4i64, 17, -3] {
+        let input = synthetic_nontight_mpf_jpeg(
+            &movie,
+            2_000_000,
+            (GAINMAP.len() + 551) as u64,
+            (GAINMAP.len() + 551) as u32,
+            None,
+            shift,
+        );
+        if let Ok(photo) = MotionPhoto::parse(Input::SingleFile(&input), ParseOptions::strict()) {
+            let strip_ok = photo.strip_to_still().is_ok();
+            assert!(
+                !strip_ok,
+                "shift={shift}: strip must not silently accept bogus secondary offset"
+            );
+        }
+    }
+    // Truncating undersize declarations must never be healed by strip or build.
+    for missing in [1i64, 4, 9] {
+        let too_small = (GAINMAP.len() as i64 - missing) as u64;
+        let input =
+            synthetic_nontight_mpf_jpeg(&movie, 2_000_000, too_small, too_small as u32, None, 0);
+        if let Ok(photo) = MotionPhoto::parse(Input::SingleFile(&input), ParseOptions::compatible())
+        {
+            assert!(
+                photo.strip_to_still().is_err(),
+                "missing={missing}: undersized Item:Length must fail strip"
+            );
+            assert!(
+                photo
+                    .plan(TargetProfile::AndroidJpeg, WritePolicy::default())
+                    .execute()
+                    .is_err(),
+                "missing={missing}: undersized Item:Length must fail build"
+            );
+        } else {
+            // Rejected already at parse time is also fail-closed.
+        }
+    }
+}
