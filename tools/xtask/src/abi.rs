@@ -1,6 +1,7 @@
 use crate::acceptance::{decode_llp, run_cases, Response, SUITES};
 use crate::support::{
-    checked, command, ensure, executable, json_array, list_files, timed_output, which, Result, Temp,
+    cargo_target_dir, checked, command, ensure, executable, json_array, list_files, timed_output,
+    which, Result, Temp,
 };
 use serde_json::{json, Value};
 use std::fs;
@@ -17,7 +18,7 @@ fn build_native(root: &Path) -> Result<PathBuf> {
         std::env::consts::DLL_PREFIX,
         std::env::consts::DLL_SUFFIX
     );
-    Ok(root.join("target/debug").join(name))
+    Ok(cargo_target_dir(root)?.join("debug").join(name))
 }
 
 struct CConsumer<'a> {

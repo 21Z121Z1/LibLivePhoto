@@ -6,7 +6,7 @@ are recorded rather than silently treating Google output as normative.
 """
 import argparse,hashlib,json,shlex,subprocess,tempfile
 from pathlib import Path
-from package_native import source_identity
+from package_native import cargo_target_dir, source_identity
 from google_differential import packets
 ROOT=Path(__file__).resolve().parents[1];SHA='12fb3cb8d1649a5621c55dcf99e416d32e4c4ab3'
 def run(args,**kw):
@@ -23,7 +23,7 @@ def main():
     out=Path(tempfile.mkdtemp(prefix='mp4-diff-',dir=ROOT/'evidence/local'));build=a.reference_build.resolve()/'lib/core'
     link=shlex.split((build/'CMakeFiles/motion_photo_tests.dir/link.txt').read_text());ref=out/'reference'
     run(['c++','-std=c++17','-I'+str(source/'lib/core/motion_photo/includes'),'-I'+str(source/'lib/core/third_party/image_io/includes'),'-I'+str(a.reference_build.resolve()/'_deps/mp4v2-src/include'),ROOT/'scripts/mp4_reference_probe.cc','-o',ref,*link[link.index('-o')+2:]],cwd=build)
-    run(['cargo','build','--locked','-p','liblivephoto','--example','remux_probe'],cwd=ROOT);probe=ROOT/'target/debug/examples/remux_probe'
+    run(['cargo','build','--locked','-p','liblivephoto','--example','remux_probe'],cwd=ROOT);probe=cargo_target_dir(ROOT)/'debug/examples/remux_probe'
     def google(args):return json.JSONDecoder().raw_decode(run([ref,*args]).split('MP4_REFERENCE_JSON\t')[1])[0]
     rows=[]
     for name,src in [('avc-bframes',ROOT/'web/public/demo/motion.mp4'),('avc-aac',ROOT/'web/public/acceptance/audio.mp4'),('apple-mebx',ROOT/'web/public/demo/apple-paired.mov'),('hvc1-real',ROOT/'web/public/acceptance/hevc.mp4')]:

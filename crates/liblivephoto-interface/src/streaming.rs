@@ -111,10 +111,14 @@ enum PlannedFile {
 }
 
 impl PlannedFile {
-    fn header(&self) -> (&str, &str, u32) {
+    fn header(&self) -> std::io::Result<(&str, &str, u32)> {
         match self {
-            Self::Bytes { mime, name, bytes } => (mime, name, bytes.len() as u32),
-            Self::Range { mime, name, range } => (mime, name, range.length() as u32),
+            Self::Bytes { mime, name, bytes } => {
+                Ok((mime.as_str(), name.as_str(), still_length(bytes)?))
+            }
+            Self::Range { mime, name, range } => {
+                Ok((mime.as_str(), name.as_str(), range_length(*range)?))
+            }
         }
     }
 }
@@ -306,7 +310,7 @@ pub fn process_streaming_reader<R: Read + Seek, W: Write>(
                 planned.len(),
             )?;
             for file in &planned {
-                let (mime, name, length) = file.header();
+                let (mime, name, length) = file.header()?;
                 write_file_header(writer, mime, name, -1, length)?;
                 match file {
                     PlannedFile::Bytes { bytes, .. } => writer.write_all(bytes)?,
@@ -330,7 +334,7 @@ pub fn process_streaming_reader<R: Read + Seek, W: Write>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::Cursor;
+    use std::io::{Cursor, SeekFrom};
 
     #[test]
     fn streaming_probe_writes_a_valid_llp1_envelope() {
@@ -348,6 +352,135 @@ mod tests {
         .unwrap();
         assert!(output.starts_with(b"LLP1"));
         assert!(output.len() > 16);
+    }
+
+    #[test]
+    fn planned_file_header_rejects_u32_overflow_ranges() {
+        let overflow = PlannedFile::Range {
+            mime: "video/mp4".into(),
+            name: "v.mp4".into(),
+            range: ByteRange::new(0, 4_294_967_296).unwrap(),
+        };
+        assert!(
+            overflow.header().is_err(),
+            "4 GiB range length must be rejected, not wrapped to zero"
+        );
+
+        let exact_max = PlannedFile::Range {
+            mime: "video/mp4".into(),
+            name: "v.mp4".into(),
+            range: ByteRange::new(0, u32::MAX as u64).unwrap(),
+        };
+        assert_eq!(exact_max.header().unwrap().2, u32::MAX);
+
+        let small = PlannedFile::Bytes {
+            mime: "image/jpeg".into(),
+            name: "s.jpg".into(),
+            bytes: vec![0xab; 37],
+        };
+        assert_eq!(small.header().unwrap().2, 37);
+    }
+
+    struct LogicalSizedReader {
+        real: Vec<u8>,
+        logical_size: u64,
+        pos: u64,
+        bytes_read: u64,
+    }
+
+    impl Read for LogicalSizedReader {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            if self.pos >= self.logical_size || buf.is_empty() {
+                return Ok(0);
+            }
+            let remaining = self.logical_size - self.pos;
+            let count = remaining.min(buf.len() as u64).min(64 * 1024) as usize;
+            for (index, slot) in buf[..count].iter_mut().enumerate() {
+                let absolute = self.pos + index as u64;
+                *slot = self
+                    .real
+                    .get(usize::try_from(absolute).unwrap_or(usize::MAX))
+                    .copied()
+                    .unwrap_or(0);
+            }
+            self.pos += count as u64;
+            self.bytes_read += count as u64;
+            Ok(count)
+        }
+    }
+
+    impl Seek for LogicalSizedReader {
+        fn seek(&mut self, target: SeekFrom) -> std::io::Result<u64> {
+            let next = match target {
+                SeekFrom::Start(offset) => i128::from(offset),
+                SeekFrom::Current(delta) => i128::from(self.pos) + i128::from(delta),
+                SeekFrom::End(delta) => i128::from(self.logical_size) + i128::from(delta),
+            };
+            if next < 0 || next > i128::from(u64::MAX) {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::InvalidInput,
+                    "invalid seek",
+                ));
+            }
+            self.pos = next as u64;
+            Ok(self.pos)
+        }
+    }
+
+    fn envelope_header(output: &[u8]) -> Value {
+        assert!(output.starts_with(b"LLP1"), "envelope magic missing");
+        let json_len = u32::from_be_bytes(output[4..8].try_into().unwrap()) as usize;
+        serde_json::from_slice(&output[8..8 + json_len]).unwrap()
+    }
+
+    #[test]
+    fn streaming_reader_enforces_exact_two_gib_budget_without_reading_whole_file() {
+        let demo = std::fs::read(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/data/web/public/demo/motion-photo.jpg"
+        ))
+        .unwrap();
+
+        let mut over_reader = LogicalSizedReader {
+            real: demo.clone(),
+            logical_size: MAX_STREAM_INPUT + 1,
+            pos: 0,
+            bytes_read: 0,
+        };
+        let mut over_out = Vec::new();
+        process_streaming_reader(r#"{"action":"probe"}"#, &mut over_reader, &mut over_out).unwrap();
+        let over_header = envelope_header(&over_out);
+        assert_eq!(over_header["success"], Value::Bool(false));
+        assert_eq!(
+            over_header["metadata"]["error"]["code"],
+            Value::String("inputLimit".into())
+        );
+        let over_code = over_header["metadata"]["error"]["code"]
+            .as_str()
+            .expect("size-limit failure must have a structured error code")
+            .to_owned();
+
+        let mut exact_reader = LogicalSizedReader {
+            real: demo,
+            logical_size: MAX_STREAM_INPUT,
+            pos: 0,
+            bytes_read: 0,
+        };
+        let mut exact_out = Vec::new();
+        process_streaming_reader(r#"{"action":"probe"}"#, &mut exact_reader, &mut exact_out)
+            .unwrap();
+        let exact_header = envelope_header(&exact_out);
+        let exact_code = exact_header["metadata"]["error"]["code"].as_str();
+        assert!(
+            exact_header["success"] == Value::Bool(true) || exact_code != Some(over_code.as_str()),
+            "exact 2 GiB boundary was rejected by the size budget: {exact_header} vs {over_code}"
+        );
+        assert!(
+            over_reader.bytes_read < 1024 * 1024 && exact_reader.bytes_read < 64 * 1024 * 1024,
+            "probe must not stream the whole 2 GiB file: exact_bytes_read={} over_bytes_read={}",
+            exact_reader.bytes_read,
+            over_reader.bytes_read
+        );
     }
 
     #[test]

@@ -6,7 +6,7 @@ changes are performed here. Missing toolchains fail with their exact path.
 """
 import argparse, hashlib, json, os, re, shutil, subprocess, zipfile
 from pathlib import Path
-from package_native import dependency_notices, source_identity
+from package_native import cargo_target_dir, dependency_notices, source_identity
 
 ROOT = Path(__file__).resolve().parents[1]
 ABIS = {
@@ -67,7 +67,7 @@ def main():
         run(['cargo', 'build', '--locked', '--release', '-p', 'liblivephoto-native', '--target', target], env=env)
         dest = build/'jni'/abi
         dest.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(ROOT/'target'/target/'release/liblivephoto_native.so', dest/'liblivephoto_native.so')
+        shutil.copyfile(cargo_target_dir(ROOT)/target/'release/liblivephoto_native.so', dest/'liblivephoto_native.so')
     aar = build/'liblivephoto-android.aar'
     with zipfile.ZipFile(aar, 'w', zipfile.ZIP_DEFLATED, strict_timestamps=False) as archive:
         archive.write(ROOT/'android/src/main/AndroidManifest.xml', 'AndroidManifest.xml')

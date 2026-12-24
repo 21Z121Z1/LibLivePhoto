@@ -3,8 +3,8 @@ use crate::acceptance::{run_cases, Response, SUITES};
 use crate::media::{self, boxes, decoded_media, make_box, packet_facts, stz2, Packet};
 use crate::sha256;
 use crate::support::{
-    argv, check_output, checked, command, ensure, executable, git, git_text, json_array, json_str,
-    list_files, output, timed_output, write_json, Result, Temp,
+    argv, cargo_target_dir, check_output, checked, command, ensure, executable, git, git_text,
+    json_array, json_str, list_files, output, timed_output, write_json, Result, Temp,
 };
 use serde_json::{json, Value};
 use std::fs;
@@ -396,7 +396,9 @@ pub fn run(root: &Path) -> Result<()> {
     ))?;
     let mut cli = Cli {
         root,
-        binary: root.join("target/debug").join(executable("llp")),
+        binary: cargo_target_dir(root)?
+            .join("debug")
+            .join(executable("llp")),
         calls: Vec::new(),
     };
     let local = root.join("evidence/local");

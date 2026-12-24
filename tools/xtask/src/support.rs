@@ -130,6 +130,20 @@ pub fn checked(command: &mut Command) -> Result<()> {
     )
 }
 
+/// Resolve Cargo's effective target directory (honors `CARGO_TARGET_DIR` and Cargo config).
+pub fn cargo_target_dir(root: &Path) -> Result<PathBuf> {
+    let output = output(&mut command(
+        root,
+        "cargo",
+        &["metadata", "--locked", "--no-deps", "--format-version", "1"],
+    ))?;
+    let metadata: serde_json::Value = serde_json::from_slice(&output.stdout)?;
+    let directory = metadata["target_directory"]
+        .as_str()
+        .ok_or("cargo metadata response is missing target_directory")?;
+    Ok(PathBuf::from(directory))
+}
+
 pub fn output(command: &mut Command) -> Result<Output> {
     let output = command.output()?;
     check_output(command, &output)?;

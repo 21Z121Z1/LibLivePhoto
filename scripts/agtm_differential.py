@@ -5,6 +5,7 @@ import hashlib
 import json
 import math
 from pathlib import Path
+from package_native import cargo_target_dir
 import subprocess
 import tempfile
 
@@ -47,7 +48,7 @@ def main():
     output=Path(tempfile.mkdtemp(prefix="agtm-diff-",dir=parent)); reference=output/"reference"
     run(["c++","-std=c++17","-include","limits","-I"+str(source/"lib/core/motion_photo/includes"),ROOT/"scripts/agtm_reference_probe.cc",source/"lib/core/motion_photo/src/motion_photo/agtm.cc","-o",reference])
     subprocess.run(["cargo","build","--locked","-p","liblivephoto","--example","agtm_decode"],cwd=ROOT,check=True)
-    rust=ROOT/"target/debug/examples/agtm_decode";rows=[]
+    rust=cargo_target_dir(ROOT)/"debug/examples/agtm_decode";rows=[]
     for name,payload in vectors():
         path=output/(name+".bin");path.write_bytes(payload)
         ref=json.loads(run([reference,path]));actual=json.loads(run([rust,path]))

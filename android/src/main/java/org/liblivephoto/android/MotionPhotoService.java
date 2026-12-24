@@ -162,7 +162,7 @@ public abstract class MotionPhotoService extends Service {
                         }
                     } catch (Exception | LinkageError e) {
                         try (OutputStream out = new ParcelFileDescriptor.AutoCloseOutputStream(output)) {
-                            NativeResult.failure(e.getClass().getSimpleName() + ": " + e.getMessage()).writeEnvelope(out);
+                            NativeResult.failure("nativeError", e.getClass().getSimpleName() + ": " + e.getMessage()).writeEnvelope(out);
                         } catch (IOException ignored) { }
                         success = false;
                     }
@@ -181,7 +181,7 @@ public abstract class MotionPhotoService extends Service {
                         trace("native.return", id);
                     } catch (Exception | LinkageError e) {
                         if (state.get() == WorkState.CANCELLED) return;
-                        result = NativeResult.failure(e.getClass().getSimpleName() + ": " + e.getMessage());
+                        result = NativeResult.failure("nativeError", e.getClass().getSimpleName() + ": " + e.getMessage());
                     }
                     if (state.get() == WorkState.CANCELLED) return;
                     // A pipe can contain a partial response when cancelled or

@@ -184,7 +184,7 @@ fn run() -> Result<i32, Box<dyn std::error::Error>> {
         }
     }
     let pvt_target = request.get("target").and_then(|value| value.as_str()) == Some("apple-pvt");
-    if action == "build" && request.get("inputKind").is_none() && !(pvt_target && movie.is_none()) {
+    if action == "build" && request.get("inputKind").is_none() && movie.is_some() {
         request["inputKind"] = json!(if pvt_target { "apple" } else { "parts" });
     }
     if pvt_target {

@@ -24,14 +24,14 @@ public struct CoreOperationResult {
         struct Reader {
             let data: Data; var offset = 0
             mutating func integer(_ count: Int) throws -> UInt64 {
-                guard count <= data.count - offset else { throw LivePhotoAdapterError.nativeFailure("truncated native integer") }
+                guard offset <= data.count, count <= data.count - offset else { throw LivePhotoAdapterError.nativeFailure("truncated native integer") }
                 var value: UInt64 = 0
                 for byte in data[offset..<offset+count] { value = value << 8 | UInt64(byte) }
                 offset += count; return value
             }
             mutating func field(max: Int) throws -> Data {
                 let length = try integer(4)
-                guard length <= UInt64(max), length <= UInt64(data.count - offset) else { throw LivePhotoAdapterError.inputLimit }
+                guard length <= UInt64(max), offset <= data.count, length <= UInt64(data.count - offset) else { throw LivePhotoAdapterError.inputLimit }
                 let end = offset + Int(length); defer { offset = end }
                 return data.subdata(in: offset..<end)
             }
@@ -119,12 +119,12 @@ public final class RustCoreBridge {
         if let time = photoTime { request["time"] = ["value": time.value, "timescale": time.timescale] }
         return try execute(requestJSON: JSONSerialization.data(withJSONObject: request), primary: primary, movie: movie ?? Data())
     }
-    @discardableResult public func inspectAsync(primary: Data, movie: Data? = nil, queue: DispatchQueue = .global(qos: .userInitiated), progress: @escaping (OperationProgress) -> Void = { _ in }, completion: @escaping (Result<CoreOperationResult, Error>) -> Void) -> NativeOperation<CoreOperationResult> {
+    @discardableResult public func inspectAsync(primary: Data, movie: Data? = nil, declaredParts: Bool = false, photoTime: ExactTime? = nil, queue: DispatchQueue = .global(qos: .userInitiated), progress: @escaping (OperationProgress) -> Void = { _ in }, completion: @escaping (Result<CoreOperationResult, Error>) -> Void) -> NativeOperation<CoreOperationResult> {
         let op = NativeOperation(progress: progress, completion: completion)
         queue.async { [self] in
             guard op.state == .running else { return }
             op.report(.init(.loading))
-            do { op.finish(.success(try inspect(primary: primary, movie: movie))) }
+            do { op.finish(.success(try inspect(primary: primary, movie: movie, declaredParts: declaredParts, photoTime: photoTime))) }
             catch { op.finish(.failure(error)) }
         }
         return op

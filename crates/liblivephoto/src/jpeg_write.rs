@@ -370,7 +370,8 @@ fn splice(jpeg: &[u8], change: Range<usize>, bytes: &[u8]) -> Result<Vec<u8>> {
                         .checked_add(offset)
                         .filter(|v| *v < jpeg.len())
                         .ok_or(Error::InvalidStill)?;
-                    let mapped = map_position(absolute, &change, bytes.len())?
+                    let mapped_absolute = map_position(absolute, &change, bytes.len())?;
+                    let mapped = mapped_absolute
                         .checked_sub(new_tiff)
                         .ok_or(Error::InvalidStill)?;
                     put_u32(
@@ -379,6 +380,19 @@ fn splice(jpeg: &[u8], change: Range<usize>, bytes: &[u8]) -> Result<Vec<u8>> {
                         u32::try_from(mapped).map_err(|_| Error::InvalidStill)?,
                         le,
                     )?;
+                    // Keep secondary directory size consistent with the physical
+                    // secondary JPEG at its remapped SOI. Non-SOI positions are left
+                    // untouched so validation rejects them instead of repairing data.
+                    if let Some(tail) = output.get(mapped_absolute..) {
+                        if let Ok(physical_len) = liblivephoto_format::jpeg_image_end(tail, 0) {
+                            put_u32(
+                                &mut output,
+                                new_tiff + mp + 4,
+                                u32::try_from(physical_len).map_err(|_| Error::InvalidStill)?,
+                                le,
+                            )?;
+                        }
+                    }
                 } else {
                     if mp != start {
                         return Err(Error::InvalidStill);
@@ -494,7 +508,8 @@ pub(crate) fn first_xmp(jpeg: &[u8]) -> Result<Option<&[u8]>> {
 }
 
 /// Read the still-side directory from the JPEG. A caller can supply a JPEG that
-/// still has an old motion movie attached. Strip it only at the declared still boundary.
+/// still has an old motion movie attached. Return bytes only through the declared
+/// still auxiliary items (before the padding gap and motion payload).
 pub(crate) fn prepare_motion_still(jpeg: &[u8]) -> Result<(&[u8], Vec<MotionPhotoItem>)> {
     let jpeg = crate::inspect_honor_metadata(jpeg)?
         .and_then(|metadata| metadata.video)
@@ -525,14 +540,26 @@ pub(crate) fn prepare_motion_still(jpeg: &[u8]) -> Result<(&[u8], Vec<MotionPhot
         }
         padding = usize::try_from(primary.padding).map_err(|_| Error::InvalidStill)?;
     }
-    let unpadded_end = items.iter().skip(1).try_fold(jpeg_end, |end, item| {
+    let mut unpadded_end = jpeg_end;
+    for item in items.iter_mut().skip(1) {
         if item.semantic.eq_ignore_ascii_case("MotionPhoto") || item.padding != 0 {
             return Err(Error::InvalidStill);
         }
-        end.checked_add(usize::try_from(item.length).map_err(|_| Error::InvalidStill)?)
-            .filter(|&end| end <= jpeg.len())
-            .ok_or(Error::InvalidStill)
-    })?;
+        let end = unpadded_end;
+        let declared = end
+            .checked_add(usize::try_from(item.length).map_err(|_| Error::InvalidStill)?)
+            .filter(|&e| e <= jpeg.len());
+        let next = match liblivephoto_format::jpeg_image_end(jpeg, end).ok() {
+            Some(physical) if physical > end && declared.is_none_or(|d| d >= physical) => {
+                // Oversize declared length includes non-JPEG slack after EOI; bound by
+                // the physical JPEG and write an exact tight Item:Length in outputs.
+                item.length = u64::try_from(physical - end).map_err(|_| Error::InvalidStill)?;
+                physical
+            }
+            _ => declared.ok_or(Error::InvalidStill)?,
+        };
+        unpadded_end = next;
+    }
     let padded_end = unpadded_end
         .checked_add(padding)
         .ok_or(Error::InvalidStill)?;
@@ -692,9 +719,19 @@ fn append_directory<'item>(
     for (mime, semantic, length) in items {
         let mime = quick_xml::escape::escape(mime);
         let semantic = quick_xml::escape::escape(semantic);
-        description.push_str(&format!(
-            r#"<rdf:li rdf:parseType="Resource"><Container:Item Item:Mime="{mime}" Item:Semantic="{semantic}" Item:Length="{length}"/></rdf:li>"#
-        ));
+        // Only a nonzero Primary Item:Padding collapses the RDF list into a single
+        // nonzero padding scalar when secondary items omit Item:Padding (ExifTool
+        // scalarizes a one-element list and aborts with exit 255). Zero-padding
+        // directories keep the exact golden byte serialization.
+        if padding != 0 {
+            description.push_str(&format!(
+                r#"<rdf:li rdf:parseType="Resource"><Container:Item Item:Mime="{mime}" Item:Semantic="{semantic}" Item:Length="{length}" Item:Padding="0"/></rdf:li>"#
+            ));
+        } else {
+            description.push_str(&format!(
+                r#"<rdf:li rdf:parseType="Resource"><Container:Item Item:Mime="{mime}" Item:Semantic="{semantic}" Item:Length="{length}"/></rdf:li>"#
+            ));
+        }
     }
     description.push_str("</rdf:Seq></Container:Directory>");
 }
@@ -908,4 +945,54 @@ pub(crate) fn write_still_xmp(
     }
     description.push_str("</rdf:Description>");
     write_xmp(jpeg, &description, replace_private)
+}
+
+#[cfg(test)]
+mod container_directory_tests {
+    use super::append_directory;
+
+    #[test]
+    fn secondary_items_carry_explicit_zero_padding_for_exiftool_array_parsing() {
+        let mut description = String::new();
+        append_directory(
+            &mut description,
+            "image/jpeg",
+            503_499,
+            [
+                ("image/jpeg", "GainMap", 79_632),
+                ("video/mp4", "MotionPhoto", 4_153_569),
+            ]
+            .into_iter(),
+        );
+        assert_eq!(description.matches("<Container:Item ").count(), 3);
+        assert_eq!(description.matches("Item:Padding=").count(), 3);
+        assert_eq!(description.matches("Item:Padding=\"0\"").count(), 2);
+        assert!(description.contains("Item:Padding=\"503499\""));
+
+        let packet = format!(
+            r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmlns:GCamera="http://ns.google.com/photos/1.0/camera/" xmlns:Container="http://ns.google.com/photos/1.0/container/" xmlns:Item="http://ns.google.com/photos/1.0/container/item/" GCamera:MotionPhoto="1">{description}</rdf:Description></rdf:RDF></x:xmpmeta>"#
+        );
+        let parsed = crate::android::parse_xmp_with_vendor(packet.as_bytes()).unwrap();
+        assert_eq!(parsed.items.len(), 3);
+        assert_eq!(parsed.items[0].padding, 503_499);
+        assert_eq!(parsed.items[1].padding, 0);
+        assert_eq!(parsed.items[2].padding, 0);
+        assert_eq!(parsed.items[1].length, 79_632);
+        assert_eq!(parsed.items[2].length, 4_153_569);
+    }
+
+    #[test]
+    fn zero_primary_padding_keeps_byte_locked_secondary_serialization() {
+        let mut description = String::new();
+        append_directory(
+            &mut description,
+            "image/jpeg",
+            0,
+            [("video/quicktime", "MotionPhoto", 14_043)].into_iter(),
+        );
+        assert_eq!(
+            description,
+            r#"<Container:Directory><rdf:Seq><rdf:li rdf:parseType="Resource"><Container:Item Item:Mime="image/jpeg" Item:Semantic="Primary" Item:Length="0" Item:Padding="0"/></rdf:li><rdf:li rdf:parseType="Resource"><Container:Item Item:Mime="video/quicktime" Item:Semantic="MotionPhoto" Item:Length="14043"/></rdf:li></rdf:Seq></Container:Directory>"#
+        );
+    }
 }

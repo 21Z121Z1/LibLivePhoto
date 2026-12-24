@@ -291,9 +291,10 @@ pub fn inspect_still_hdr_summary(
     let (jpeg_mpf, iso_21496_1, heif_gain_map) = if mime == "image/jpeg" {
         let mut mpf = parse_jpeg_mpf(still, directory_gainmap_length);
         if directory_gainmap_length.is_some() {
+            let dir_ranges = directory_gainmap_ranges(still, mpf.as_ref()).ok();
             if let Some(index) = &mut mpf {
                 index.integrity.gainmap_directory_length_matches =
-                    Some(directory_gainmap_ranges(still).is_ok_and(|ranges| {
+                    Some(dir_ranges.is_some_and(|ranges| {
                         !ranges.is_empty()
                             && ranges.iter().all(|range| {
                                 index.entries.iter().skip(1).any(|entry| {
@@ -1032,9 +1033,9 @@ pub(crate) fn validate_jpeg_hdr(still: &[u8]) -> Result<Option<JpegMpfInfo>, Err
     validate_jpeg_hdr_for_write(still, false)
 }
 
-// Some ColorOS 16 originals have a stale primary MPEntry size, although the
-// actual primary EOI and the complete secondary ranges are unambiguous.
-// Permit that single repair on input only; never relax a secondary range.
+// Some ColorOS 16 originals have a stale primary MPEntry size, and some libuhdr
+// files have non-tight secondary sizes; physical SOI..EOI ranges are resolved in
+// parse_mpf_index. Complete, non-overlapping JPEG ranges are still required here.
 fn validate_jpeg_hdr_for_write(
     still: &[u8],
     allow_primary_size_repair: bool,
@@ -1051,14 +1052,18 @@ fn validate_jpeg_hdr_for_write(
             return Err(Error::InvalidStill);
         }
         let info = parse_jpeg_mpf(still, None).ok_or(Error::InvalidStill)?;
-        if info.integrity.complete_nonoverlapping_images != Some(true)
-            && !(allow_primary_size_repair && repairable_primary_size(still, &info))
-        {
+        let info = if info.integrity.complete_nonoverlapping_images == Some(true) {
+            info
+        } else if allow_primary_size_repair {
+            // Input-only write/strip normalization: returns physical SOI..EOI ranges
+            // only for repairable non-tight directory sizes and rejects truncations.
+            repairable_mpf_ranges(still, &info).ok_or(Error::InvalidStill)?
+        } else {
             return Err(Error::InvalidStill);
-        }
+        };
         Some(info)
     };
-    for range in directory_gainmap_ranges(still)? {
+    for range in directory_gainmap_ranges(still, mpf.as_ref())? {
         let start = range.lower_bound as usize;
         let end = range.upper_bound as usize;
         let bytes = &still[start..end];
@@ -1078,42 +1083,59 @@ fn validate_jpeg_hdr_for_write(
     Ok(mpf)
 }
 
-fn repairable_primary_size(still: &[u8], index: &JpegMpfInfo) -> bool {
-    let Ok(eoi) = liblivephoto_format::jpeg_image_end(still, 0) else {
-        return false;
-    };
-    let Some(primary) = index.entries.first() else {
-        return false;
-    };
+/// Resolve input-only non-tight MPF directory sizes to exact physical JPEG ranges.
+///
+/// Never heals truncation: a secondary `size` smaller than its physical JPEG span
+/// (or missing SOI/EOI) returns `None`. Oversized secondary sizes (`size` includes
+/// trailing bytes beyond EOI, as produced by Google libuhdr Ultra HDR) and the
+/// historical undersized primary size are bounded by `jpeg_image_end` and must
+/// still produce complete, mutually non-overlapping JPEGs starting at exact offsets.
+fn repairable_mpf_ranges(still: &[u8], index: &JpegMpfInfo) -> Option<JpegMpfInfo> {
+    let eoi = liblivephoto_format::jpeg_image_end(still, 0).ok()?;
+    let primary = index.entries.first()?;
     if primary.relative_offset != 0
         || u64::from(primary.size) > eoi as u64
         || index.number_of_images != u32::try_from(index.entries.len()).ok()
     {
-        return false;
+        return None;
     }
-    let mut ranges = Vec::new();
+    let mut physical = Vec::with_capacity(index.entries.len());
+    physical.push(ByteRange::new(0, eoi as u64).ok()?);
     for entry in index.entries.iter().skip(1) {
-        let Some(range) = entry.absolute_range else {
-            return false;
-        };
-        if !entry.in_bounds
-            || entry.relative_offset == 0
-            || range.lower_bound < eoi as u64
-            || liblivephoto_format::jpeg_image_end(
-                &still[range.lower_bound as usize..range.upper_bound as usize],
-                0,
-            )
-            .ok()
-                != Some(entry.size as usize)
-        {
-            return false;
+        if entry.relative_offset == 0 {
+            return None;
         }
-        ranges.push(range);
+        let s_u64 = index
+            .tiff_base
+            .checked_add(u64::from(entry.relative_offset))?;
+        let s = usize::try_from(s_u64).ok()?;
+        if s < eoi || s >= still.len() {
+            return None;
+        }
+        let phys_len = liblivephoto_format::jpeg_image_end(still.get(s..)?, 0).ok()?;
+        // Oversize (`size >= phys_len`) only; an undersized `size` truncates the JPEG.
+        if phys_len == 0 || u64::from(entry.size) < phys_len as u64 {
+            return None;
+        }
+        physical.push(ByteRange::new(s as u64, (s + phys_len) as u64).ok()?);
     }
-    ranges.sort_by_key(|range| range.lower_bound);
-    ranges
+    if physical
         .windows(2)
-        .all(|w| w[0].upper_bound <= w[1].lower_bound)
+        .any(|w| w[0].upper_bound > w[1].lower_bound)
+    {
+        return None;
+    }
+    let mut normalized = index.clone();
+    for (entry, range) in normalized.entries.iter_mut().zip(physical) {
+        entry.absolute_range = Some(range);
+        entry.in_bounds = true;
+        entry.starts_with_soi = true;
+    }
+    normalized.integrity.entries_in_bounds = true;
+    normalized.integrity.secondary_images_start_with_soi =
+        normalized.entries.iter().skip(1).all(|e| e.starts_with_soi);
+    normalized.integrity.complete_nonoverlapping_images = Some(true);
+    Some(normalized)
 }
 
 fn mpf_secondary_bytes<'a>(still: &'a [u8], mpf: Option<&JpegMpfInfo>) -> Vec<&'a [u8]> {
@@ -1141,7 +1163,8 @@ pub(crate) fn verify_jpeg_hdr_preserved(before: &[u8], after: &[u8]) -> Result<(
         || mpf_secondary_bytes(before, source.as_ref())
             != mpf_secondary_bytes(after, target.as_ref())
         || iso_payloads(before, source.as_ref()) != iso_payloads(after, target.as_ref())
-        || directory_gainmap_payloads(before)? != directory_gainmap_payloads(after)?
+        || directory_gainmap_payloads(before, source.as_ref())?
+            != directory_gainmap_payloads(after, target.as_ref())?
     {
         return Err(Error::MetadataMismatch("JPEG MPF / ISO gain map payload"));
     }
@@ -1166,14 +1189,20 @@ pub(crate) fn verify_jpeg_hdr_preserved(before: &[u8], after: &[u8]) -> Result<(
     Ok(())
 }
 
-fn directory_gainmap_payloads(still: &[u8]) -> Result<Vec<&[u8]>, Error> {
-    Ok(directory_gainmap_ranges(still)?
+fn directory_gainmap_payloads<'a>(
+    still: &'a [u8],
+    mpf: Option<&JpegMpfInfo>,
+) -> Result<Vec<&'a [u8]>, Error> {
+    Ok(directory_gainmap_ranges(still, mpf)?
         .into_iter()
         .map(|range| &still[range.lower_bound as usize..range.upper_bound as usize])
         .collect())
 }
 
-fn directory_gainmap_ranges(still: &[u8]) -> Result<Vec<ByteRange>, Error> {
+fn directory_gainmap_ranges(
+    still: &[u8],
+    mpf: Option<&JpegMpfInfo>,
+) -> Result<Vec<ByteRange>, Error> {
     let exif = liblivephoto_format::jpeg_exif_tiff(still)
         .ok()
         .flatten()
@@ -1194,7 +1223,6 @@ fn directory_gainmap_ranges(still: &[u8]) -> Result<Vec<ByteRange>, Error> {
     let padded = eoi
         .checked_add(usize::try_from(padding).map_err(|_| Error::InvalidStill)?)
         .ok_or(Error::InvalidStill)?;
-    let mpf = parse_jpeg_mpf(still, None);
     // Vendor padding may follow the auxiliary JPEG rather than precede it.
     // Resolve the placement using complete JPEG boundaries and exact MPF
     // entry ranges, not merely the total length of the still.
@@ -1204,22 +1232,37 @@ fn directory_gainmap_ranges(still: &[u8]) -> Result<Vec<ByteRange>, Error> {
             if item.semantic.eq_ignore_ascii_case("MotionPhoto") {
                 return None;
             }
-            let end = start.checked_add(usize::try_from(item.length).ok()?)?;
-            let bytes = still.get(start..end)?;
-            if item.semantic.eq_ignore_ascii_case("GainMap") {
-                let range = ByteRange::new(start as u64, end as u64).ok()?;
-                if liblivephoto_format::jpeg_image_end(bytes, 0).ok() != Some(bytes.len())
-                    || mpf.as_ref().is_some_and(|index| {
-                        !index
-                            .entries
-                            .iter()
-                            .skip(1)
-                            .any(|entry| entry.absolute_range == Some(range))
-                    })
-                {
-                    return None;
+            let declared_end = start.checked_add(usize::try_from(item.length).ok()?)?;
+            let span_ok = |end: usize| -> bool {
+                let Some(bytes) = still.get(start..end) else {
+                    return false;
+                };
+                if item.semantic.eq_ignore_ascii_case("GainMap") {
+                    let range = ByteRange::new(start as u64, end as u64).ok();
+                    !bytes.is_empty()
+                        && liblivephoto_format::jpeg_image_end(bytes, 0).ok() == Some(bytes.len())
+                        && range.is_some()
+                        && mpf.as_ref().is_none_or(|index| {
+                            index
+                                .entries
+                                .iter()
+                                .skip(1)
+                                .any(|entry| entry.absolute_range == range)
+                        })
+                } else {
+                    true
                 }
-                ranges.push(range);
+            };
+            let end = if span_ok(declared_end) {
+                declared_end
+            } else {
+                let physical_end = liblivephoto_format::jpeg_image_end(still, start)
+                    .ok()
+                    .filter(|&pe| pe > start && declared_end >= pe && span_ok(pe));
+                physical_end?
+            };
+            if item.semantic.eq_ignore_ascii_case("GainMap") {
+                ranges.push(ByteRange::new(start as u64, end as u64).ok()?);
             }
             start = end;
         }
