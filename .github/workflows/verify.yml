@@ -6,6 +6,10 @@ on:
     paths-ignore:
       - '**/*.md'
       - 'docs/**'
+      - '.agents/**'
+      - '.github/workflows/docs.yml'
+      - 'scripts/check_markdown_links.py'
+      - 'scripts/check_translations.py'
   workflow_dispatch:
     inputs:
       suite:
@@ -33,6 +37,7 @@ jobs:
     name: Rust 1.88 minimum
     if: github.event_name != 'workflow_dispatch' || inputs.suite == 'all' || inputs.suite == 'msrv'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
@@ -56,6 +61,7 @@ jobs:
     name: Published crate contents
     if: github.event_name != 'workflow_dispatch' || inputs.suite == 'all' || inputs.suite == 'crates'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
@@ -75,20 +81,23 @@ jobs:
             tools/xtask -> target
       - run: python3 scripts/test_release.py
       - run: python3 scripts/test_cargo_paths.py
+      # A non-default target directory proves CARGO_TARGET_DIR is honored and
+      # stays under target/ so the rust-cache entry covers its compiled deps.
       - run: cargo run --locked --manifest-path tools/xtask/Cargo.toml -- verify-crates
         env:
-          CARGO_TARGET_DIR: ${{ runner.temp }}/llp-custom-target
+          CARGO_TARGET_DIR: ${{ github.workspace }}/target/llp-custom-target
       - uses: actions/upload-artifact@v4
         with:
           name: crate-packages
           compression-level: 0
           path: |
-            ${{ runner.temp }}/llp-custom-target/package/*.crate
+            target/llp-custom-target/package/*.crate
             evidence/local/crate-packages/receipt.json
   extraction:
     name: Bounded extraction and historical replay
     if: github.event_name != 'workflow_dispatch' || inputs.suite == 'all' || inputs.suite == 'extraction'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -125,6 +134,7 @@ jobs:
           || inputs.suite == 'portable-windows' && '["windows-latest"]'
           || '["ubuntu-latest","macos-latest","windows-latest"]') }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
@@ -168,12 +178,14 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+      # Non-default target dir proves CARGO_TARGET_DIR is honored while the
+      # rust-cache entry (workspace target/) still caches compiled dependencies.
       - run: cargo run --locked --manifest-path tools/xtask/Cargo.toml -- test-java
         env:
-          CARGO_TARGET_DIR: ${{ runner.temp }}/llp-custom-target
+          CARGO_TARGET_DIR: ${{ github.workspace }}/target/llp-custom-target
       - run: cargo run --locked --manifest-path tools/xtask/Cargo.toml -- test-c-abi
         env:
-          CARGO_TARGET_DIR: ${{ runner.temp }}/llp-custom-target
+          CARGO_TARGET_DIR: ${{ github.workspace }}/target/llp-custom-target
       # Keep Python ZIP metadata and compression for the host SDK artifacts.
       - run: python scripts/package_native.py
       - name: Verify packaged release SDK and external Java consumer
@@ -194,7 +206,7 @@ jobs:
       - name: Reproducible CLI syntax, independent packet contracts and decode comparison
         if: matrix.os == 'ubuntu-latest'
         env:
-          CARGO_TARGET_DIR: ${{ runner.temp }}/llp-custom-target
+          CARGO_TARGET_DIR: ${{ github.workspace }}/target/llp-custom-target
         run: cargo run --locked --manifest-path tools/xtask/Cargo.toml -- test-syntax-contracts
       - uses: actions/upload-artifact@v4
         with:
@@ -209,6 +221,7 @@ jobs:
     name: Exact original fixture round trips
     if: github.event_name != 'workflow_dispatch' || inputs.suite == 'all' || inputs.suite == 'fixtures'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -243,6 +256,7 @@ jobs:
     name: Sanitizer and coverage campaign
     if: github.event_name != 'workflow_dispatch' || inputs.suite == 'all' || inputs.suite == 'fuzz'
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
