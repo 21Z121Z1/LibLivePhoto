@@ -57,7 +57,10 @@ fn short_reads_do_not_change_streaming_probe_results() {
         "synthetic-sef".into(),
         common::sef(&[(1, "MotionPhoto", vec![0x42; 512])]),
     ));
-    corpus.push(("synthetic-multi-track".into(), common::many_frame_movie(8, 2)));
+    corpus.push((
+        "synthetic-multi-track".into(),
+        common::many_frame_movie(8, 2),
+    ));
     corpus.push((
         "synthetic-jpeg-xmp".into(),
         common::jpeg(&common::xmp(512, 37, "")),
