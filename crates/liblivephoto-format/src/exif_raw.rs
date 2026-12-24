@@ -352,11 +352,176 @@ pub fn heif_exif_tiff(heif: &[u8]) -> Result<Option<Vec<u8>>> {
     normalize_heif_exif_item(&payload).map(Some)
 }
 
+fn ifd_table_range(ifd: &Ifd, offset: usize) -> Option<(usize, usize)> {
+    let len = 2_usize
+        .checked_add(ifd.entries.len().checked_mul(12)?)?
+        .checked_add(4)?;
+    Some((offset, offset.checked_add(len)?))
+}
+
+/// Extract an entry's out-of-line byte range for overlap checks. `Some(None)` means the value is
+/// stored inline in the entry. Returns `None` when overlap safety cannot be proven.
+fn entry_out_of_line_range(
+    entry: &[u8; 12],
+    order: ByteOrder,
+    tiff_len: usize,
+) -> Option<Option<(usize, usize)>> {
+    let width = match order.read_u16(&entry[2..4]) {
+        1 | 2 | 6 | 7 => 1_usize,
+        3 | 8 => 2,
+        4 | 9 | 11 | 13 => 4,
+        5 | 10 | 12 => 8,
+        _ => return None,
+    };
+    let count = usize::try_from(order.read_u32(&entry[4..8])).ok()?;
+    let byte_len = width.checked_mul(count)?;
+    if byte_len <= 4 {
+        return Some(None);
+    }
+    let offset = usize::try_from(order.read_u32(&entry[8..12])).ok()?;
+    let end = offset.checked_add(byte_len)?;
+    if end > tiff_len {
+        return None;
+    }
+    Some(Some((offset, end)))
+}
+
+fn ranges_overlap(a_start: usize, a_end: usize, b_start: usize, b_end: usize) -> bool {
+    a_start < b_end && b_start < a_end
+}
+
+const GPS_IFD_POINTER_TAG: u16 = 0x8825;
+const INTEROP_IFD_POINTER_TAG: u16 = 0xa005;
+const SUB_IFD_POINTER_TAG: u16 = 0x014a;
+
+fn entry_is_subifd_pointer(entry: &[u8; 12], order: ByteOrder) -> bool {
+    matches!(
+        entry_tag(entry, order),
+        GPS_IFD_POINTER_TAG | INTEROP_IFD_POINTER_TAG | SUB_IFD_POINTER_TAG
+    )
+}
+
+/// Reuse an existing out-of-line ExifIFD MakerNote value slot in place only when it is provably
+/// disjoint from all IFD tables (and no unparsed sub-IFD or next-IFD chain exists) and from every
+/// other entry's value range, and large enough to hold `maker_note`. Returns `Ok(None)` to request
+/// the append-only fallback whenever any of those conditions is uncertain.
+fn rewrite_existing_makernote_slot(
+    tiff: &[u8],
+    maker_note: &[u8],
+    order: ByteOrder,
+    ifd0_offset: usize,
+    ifd0: &Ifd,
+) -> Result<Option<Vec<u8>>> {
+    if ifd0.next_ifd != 0
+        || ifd0
+            .entries
+            .iter()
+            .any(|e| entry_is_subifd_pointer(e, order))
+    {
+        return Ok(None);
+    }
+    let Some((_, old_exif_offset_raw)) = exif_ifd_pointer(ifd0, order)? else {
+        return Ok(None);
+    };
+    let old_exif_offset = usize::try_from(old_exif_offset_raw)
+        .map_err(|_| FormatError::overflow("ExifIFD offset"))?;
+    let old_exif = parse_ifd(tiff, old_exif_offset, order, "TIFF ExifIFD")?;
+    if old_exif.next_ifd != 0
+        || old_exif
+            .entries
+            .iter()
+            .any(|e| entry_is_subifd_pointer(e, order))
+    {
+        return Ok(None);
+    }
+    let note_indices: Vec<usize> = old_exif
+        .entries
+        .iter()
+        .enumerate()
+        .filter(|(_, e)| entry_tag(e, order) == MAKER_NOTE_TAG)
+        .map(|(index, _)| index)
+        .collect();
+    if note_indices.len() != 1 {
+        return Ok(None);
+    }
+    let mn_index = note_indices[0];
+    let entry = &old_exif.entries[mn_index];
+    let field_type = order.read_u16(&entry[2..4]);
+    if !matches!(field_type, 1 | 2 | 6 | 7) {
+        return Ok(None);
+    }
+    let old_count = usize::try_from(order.read_u32(&entry[4..8]))
+        .map_err(|_| FormatError::overflow("MakerNote length"))?;
+    if old_count <= 4 || maker_note.len() > old_count {
+        return Ok(None);
+    }
+    let slot_start = usize::try_from(order.read_u32(&entry[8..12]))
+        .map_err(|_| FormatError::overflow("MakerNote offset"))?;
+    let slot_end = checked_add(slot_start, old_count, "TIFF MakerNote slot")?;
+    if slot_start < 8 || slot_end > tiff.len() {
+        return Ok(None);
+    }
+
+    let mut protected_ranges = Vec::with_capacity(2);
+    if let Some(range) = ifd_table_range(ifd0, ifd0_offset) {
+        protected_ranges.push(range);
+    } else {
+        return Ok(None);
+    }
+    if let Some(range) = ifd_table_range(&old_exif, old_exif_offset) {
+        protected_ranges.push(range);
+    } else {
+        return Ok(None);
+    }
+    for (p_start, p_end) in protected_ranges {
+        if ranges_overlap(slot_start, slot_end, p_start, p_end) {
+            return Ok(None);
+        }
+    }
+
+    for other in ifd0.entries.iter().chain(old_exif.entries.iter()) {
+        if std::ptr::eq(other, entry) {
+            continue;
+        }
+        match entry_out_of_line_range(other, order, tiff.len()) {
+            Some(None) => {}
+            Some(Some((other_start, other_end))) => {
+                if ranges_overlap(slot_start, slot_end, other_start, other_end) {
+                    return Ok(None);
+                }
+            }
+            None => return Ok(None),
+        }
+    }
+
+    let mut output = tiff.to_vec();
+    output[slot_start..slot_start + maker_note.len()].copy_from_slice(maker_note);
+    output[slot_start + maker_note.len()..slot_end].fill(0);
+
+    let entry_base = old_exif_offset
+        .checked_add(2)
+        .and_then(|value| {
+            mn_index
+                .checked_mul(12)
+                .and_then(|off| value.checked_add(off))
+        })
+        .ok_or_else(|| FormatError::overflow("MakerNote entry patch offset"))?;
+    let count_offset = checked_add(entry_base, 4, "MakerNote count patch offset")?;
+    let count_u32 = u32::try_from(maker_note.len())
+        .map_err(|_| FormatError::overflow("replacement MakerNote length"))?;
+    order.write_u32_at(&mut output, count_offset, count_u32)?;
+    Ok(Some(output))
+}
+
 /// Replace only the TIFF ExifIFD MakerNote while preserving every other entry byte-for-byte.
 ///
-/// Unknown vendor tags are never decoded. Existing TIFF-relative value offsets remain valid because
-/// the original TIFF prefix is left untouched; a replacement ExifIFD (and, only when necessary, a
-/// replacement IFD0) is appended and the single structural pointer is redirected to it.
+/// Unknown vendor tags are never decoded. When the active MakerNote already equals `maker_note`,
+/// the input TIFF is returned unchanged. When an existing out-of-line ExifIFD MakerNote slot is
+/// provably disjoint from every IFD table and other entry value and is large enough to hold
+/// `maker_note`, that slot is updated in place without moving or appending any bytes. Otherwise the
+/// original TIFF prefix is left untouched, a replacement ExifIFD (and, only when necessary, a
+/// replacement IFD0) is appended, and the single structural pointer is redirected so existing
+/// TIFF-relative value offsets remain valid.
 pub fn replace_exif_makernote(tiff: Option<&[u8]>, maker_note: &[u8]) -> Result<Vec<u8>> {
     if maker_note.is_empty() {
         return Err(invalid(TIFF_CONTEXT, "replacement MakerNote is empty"));
@@ -364,8 +529,16 @@ pub fn replace_exif_makernote(tiff: Option<&[u8]>, maker_note: &[u8]) -> Result<
     let Some(tiff) = tiff else {
         return minimal_tiff_with_makernote(maker_note);
     };
+    if exif_makernote(tiff).is_ok_and(|existing| existing.as_deref() == Some(maker_note)) {
+        return Ok(tiff.to_vec());
+    }
     let (order, ifd0_offset) = tiff_header(tiff)?;
     let ifd0 = parse_ifd(tiff, ifd0_offset, order, "TIFF IFD0")?;
+    if let Some(output) =
+        rewrite_existing_makernote_slot(tiff, maker_note, order, ifd0_offset, &ifd0)?
+    {
+        return Ok(output);
+    }
     let mut output = tiff.to_vec();
     append_even_padding(&mut output);
     let maker_note_offset = u32_offset(output.len(), "replacement MakerNote offset")?;
@@ -914,6 +1087,152 @@ mod tests {
         assert_eq!(
             jpeg_exif_tiff(&jpeg).unwrap().as_deref(),
             Some(tiff.as_slice())
+        );
+    }
+
+    #[test]
+    fn replaces_makernote_reuses_disjoint_slot_and_is_idempotent() {
+        let note_a = b"Apple iOS note-0001";
+        let note_b = b"Apple iOS note-9999";
+        assert_eq!(note_a.len(), note_b.len());
+        let t0 = minimal_tiff_with_makernote(note_a).unwrap();
+
+        let noop = replace_exif_makernote(Some(&t0), note_a).unwrap();
+        assert_eq!(noop, t0, "no-op MakerNote replacement must not grow TIFF");
+
+        let t1 = replace_exif_makernote(Some(&t0), note_b).unwrap();
+        assert_eq!(
+            t1.len(),
+            t0.len(),
+            "same-length MakerNote rekey must reuse existing disjoint slot"
+        );
+        assert_eq!(
+            exif_makernote(&t1).unwrap().as_deref(),
+            Some(note_b.as_slice())
+        );
+
+        let mut stable = t1.clone();
+        for _ in 0..4 {
+            let next = replace_exif_makernote(Some(&stable), note_b).unwrap();
+            assert_eq!(next, stable);
+            stable = next;
+        }
+
+        let short = b"Apple iOS short";
+        let t2 = replace_exif_makernote(Some(&t1), short).unwrap();
+        assert_eq!(
+            t2.len(),
+            t1.len(),
+            "shrinking into old slot must not append"
+        );
+        assert_eq!(
+            exif_makernote(&t2).unwrap().as_deref(),
+            Some(short.as_slice())
+        );
+        assert_eq!(replace_exif_makernote(Some(&t2), short).unwrap(), t2);
+
+        let grown = b"Apple iOS replacement payload that exceeds the original slot capacity";
+        let t3 = replace_exif_makernote(Some(&t2), grown).unwrap();
+        assert!(
+            t3.len() > t2.len(),
+            "larger MakerNote that exceeds slot must fall back to append"
+        );
+        assert_eq!(
+            exif_makernote(&t3).unwrap().as_deref(),
+            Some(grown.as_slice())
+        );
+        assert_eq!(replace_exif_makernote(Some(&t3), grown).unwrap(), t3);
+    }
+
+    #[test]
+    fn replace_makernote_slot_reuse_never_overwrites_overlapping_or_inline_values() {
+        // Out-of-line MakerNote overlaps a UserComment entry's value range.
+        let order = ByteOrder::Little;
+        let mut tiff = b"II".to_vec();
+        order.write_u16(42, &mut tiff);
+        order.write_u32(8, &mut tiff);
+        let ifd0 = Ifd {
+            entries: vec![make_entry(order, EXIF_IFD_POINTER_TAG, TYPE_LONG, 1, 26)],
+            next_ifd: 0,
+        };
+        append_ifd(&mut tiff, order, &ifd0).unwrap();
+
+        let exif_offset = 26_usize;
+        let exif_ifd_len = 2 + 2 * 12 + 4;
+        let note_offset = exif_offset + exif_ifd_len;
+        let note = b"0123456789ABCDEF01234567";
+        let comment_bytes = &note[4..20];
+        let exif = Ifd {
+            entries: vec![
+                make_entry(
+                    order,
+                    USER_COMMENT_TAG,
+                    TYPE_UNDEFINED,
+                    16,
+                    u32::try_from(note_offset + 4).unwrap(),
+                ),
+                make_entry(
+                    order,
+                    MAKER_NOTE_TAG,
+                    TYPE_UNDEFINED,
+                    u32::try_from(note.len()).unwrap(),
+                    u32::try_from(note_offset).unwrap(),
+                ),
+            ],
+            next_ifd: 0,
+        };
+        append_ifd(&mut tiff, order, &exif).unwrap();
+        tiff.extend_from_slice(note);
+
+        let replacement = b"short-note";
+        let out = replace_exif_makernote(Some(&tiff), replacement).unwrap();
+        assert!(
+            out.len() > tiff.len(),
+            "overlapping MakerNote slot must fall back to append"
+        );
+        assert_eq!(
+            &out[note_offset..note_offset + note.len()],
+            note,
+            "original overlapping bytes must remain untouched"
+        );
+        assert_eq!(
+            exif_user_comment(&out).unwrap().as_deref(),
+            Some(comment_bytes)
+        );
+        assert_eq!(
+            exif_makernote(&out).unwrap().as_deref(),
+            Some(replacement.as_slice())
+        );
+
+        // Inline old MakerNote (count <= 4) must never be written through as an offset.
+        let mut inline_tiff = b"II".to_vec();
+        order.write_u16(42, &mut inline_tiff);
+        order.write_u32(8, &mut inline_tiff);
+        append_ifd(&mut inline_tiff, order, &ifd0).unwrap();
+        let vendor = make_entry(order, 0x9286, 2, 4, u32::from_le_bytes(*b"keep"));
+        let inline_exif = Ifd {
+            entries: vec![
+                vendor,
+                make_entry(
+                    order,
+                    MAKER_NOTE_TAG,
+                    TYPE_UNDEFINED,
+                    4,
+                    u32::from_le_bytes(*b"abcd"),
+                ),
+            ],
+            next_ifd: 0,
+        };
+        append_ifd(&mut inline_tiff, order, &inline_exif).unwrap();
+        let long_note = b"replacement out-of-line note";
+        let out2 = replace_exif_makernote(Some(&inline_tiff), long_note).unwrap();
+        assert_eq!(
+            exif_makernote(&out2).unwrap().as_deref(),
+            Some(long_note.as_slice())
+        );
+        assert!(
+            out2.windows(12).any(|w| w == vendor.as_slice()),
+            "sibling vendor entry must stay byte-identical"
         );
     }
 }

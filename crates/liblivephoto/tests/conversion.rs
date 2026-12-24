@@ -493,3 +493,62 @@ fn near_capacity_vendor_exif_survives_in_explicit_sidecar_with_raw_orientation()
         .unwrap()
         .equivalent(photo.presentation_time().unwrap()));
 }
+
+#[test]
+fn repeated_android_apple_pairing_roundtrips_preserve_bytes_and_avoid_exif_bloat() {
+    let mut current_input = common::input(123, 2);
+    let mut expected_apple_still: Option<Vec<u8>> = None;
+    let mut expected_apple_movie: Option<Vec<u8>> = None;
+
+    for cycle in 1..=4 {
+        let source =
+            MotionPhoto::parse(Input::SingleFile(&current_input), ParseOptions::strict()).unwrap();
+        let apple = source
+            .plan(
+                TargetProfile::ApplePair,
+                WritePolicy {
+                    pairing: PairingPolicy::Set("11111111-2222-4333-8444-555555555555".into()),
+                    unmapped: UnmappedPolicy::PreserveSidecars,
+                },
+            )
+            .execute()
+            .unwrap();
+        match (&expected_apple_still, &expected_apple_movie) {
+            (Some(still), Some(movie)) => {
+                assert_eq!(
+                    &apple.files[1].bytes, movie,
+                    "cycle {cycle}: Apple MOV bytes changed across roundtrips"
+                );
+                assert_eq!(
+                    &apple.files[0].bytes, still,
+                    "cycle {cycle}: Apple still bytes changed across repeated pairing (EXIF growth)"
+                );
+            }
+            (None, None) => {
+                expected_apple_still = Some(apple.files[0].bytes.clone());
+                expected_apple_movie = Some(apple.files[1].bytes.clone());
+            }
+            _ => unreachable!(),
+        }
+
+        let pair = MotionPhoto::parse(
+            Input::ApplePair {
+                still: &apple.files[0].bytes,
+                movie: &apple.files[1].bytes,
+            },
+            ParseOptions::strict(),
+        )
+        .unwrap();
+        let android = pair
+            .plan(
+                TargetProfile::AndroidJpeg,
+                WritePolicy {
+                    unmapped: UnmappedPolicy::PreserveSidecars,
+                    ..WritePolicy::default()
+                },
+            )
+            .execute()
+            .unwrap();
+        current_input = android.files[0].bytes.clone();
+    }
+}

@@ -82,6 +82,144 @@ pub fn build_apple_makernote(content_identifier: &str) -> LivePhotoStillResult<V
     Ok(output)
 }
 
+fn tiff_type_byte_width(field_type: u16) -> Option<usize> {
+    match field_type {
+        1 | 2 | 6 | 7 => Some(1),
+        3 | 8 => Some(2),
+        4 | 9 | 11 | 13 => Some(4),
+        5 | 10 | 12 => Some(8),
+        _ => None,
+    }
+}
+
+fn byte_ranges_overlap(a_start: usize, a_end: usize, b_start: usize, b_end: usize) -> bool {
+    a_start < b_end && b_start < a_end
+}
+
+/// Returns `Some(None)` for inline values (which live inside the IFD entry bytes) and
+/// `Some(Some((start, end)))` for in-bounds out-of-line value ranges. Returns `None` whenever
+/// overlap safety cannot be proven so callers conservatively fall back to append-only updates.
+fn maker_note_external_range(maker_note: &[u8], entry: &[u8]) -> Option<Option<(usize, usize)>> {
+    let field_type = u16::from_be_bytes([*entry.get(2)?, *entry.get(3)?]);
+    let width = tiff_type_byte_width(field_type)?;
+    let count = usize::try_from(u32::from_be_bytes([
+        *entry.get(4)?,
+        *entry.get(5)?,
+        *entry.get(6)?,
+        *entry.get(7)?,
+    ]))
+    .ok()?;
+    let byte_len = width.checked_mul(count)?;
+    if byte_len <= 4 {
+        return Some(None);
+    }
+    let offset = usize::try_from(u32::from_be_bytes([
+        *entry.get(8)?,
+        *entry.get(9)?,
+        *entry.get(10)?,
+        *entry.get(11)?,
+    ]))
+    .ok()?;
+    let end = offset.checked_add(byte_len)?;
+    if end > maker_note.len() {
+        return None;
+    }
+    Some(Some((offset, end)))
+}
+
+/// Write `value` into the existing tag 17 slot when it is provably exclusive to tag 17, or append
+/// a new out-of-line value at the end of `output` otherwise. Returns `(true, old_off)`-style patch
+/// data via direct mutation of `output` so every non-tag-17 byte and offset stays valid.
+fn write_makernote_identifier_slot(
+    output: &mut Vec<u8>,
+    old: &[u8],
+    entry_count: usize,
+    target_entry_start: usize,
+    ifd_end: usize,
+    value: &[u8],
+) {
+    let target = &old[target_entry_start..target_entry_start + 12];
+    let old_field_type = u16::from_be_bytes([target[2], target[3]]);
+    let old_count = usize::try_from(u32::from_be_bytes([
+        target[4], target[5], target[6], target[7],
+    ]))
+    .unwrap_or(usize::MAX);
+    let old_offset = usize::try_from(u32::from_be_bytes([
+        target[8], target[9], target[10], target[11],
+    ]))
+    .unwrap_or(usize::MAX);
+    let old_end = old_offset.checked_add(old_count);
+
+    let mut safe_slot = old_field_type == ASCII_TIFF_TYPE
+        && old_count > 4
+        && old_offset >= ifd_end
+        && old_end.is_some_and(|end| end <= old.len());
+
+    if safe_slot {
+        let slot_start = old_offset;
+        let slot_end = old_end.unwrap_or(usize::MAX);
+        for index in 0..entry_count {
+            let start = 16 + index * 12;
+            if start == target_entry_start {
+                continue;
+            }
+            let entry = &old[start..start + 12];
+            match maker_note_external_range(old, entry) {
+                Some(None) => {}
+                Some(Some((other_start, other_end))) => {
+                    if byte_ranges_overlap(slot_start, slot_end, other_start, other_end) {
+                        safe_slot = false;
+                        break;
+                    }
+                }
+                None => {
+                    safe_slot = false;
+                    break;
+                }
+            }
+        }
+    }
+
+    let len = match u32::try_from(value.len()) {
+        Ok(len) => len,
+        Err(_) => return,
+    };
+    output[target_entry_start + 2..target_entry_start + 4]
+        .copy_from_slice(&ASCII_TIFF_TYPE.to_be_bytes());
+    output[target_entry_start + 4..target_entry_start + 8].copy_from_slice(&len.to_be_bytes());
+
+    if safe_slot {
+        let slot_end = old_end.unwrap_or(usize::MAX);
+        if slot_end == old.len() {
+            // Exclusive tail slot: truncate old tail and write compact new tail.
+            output.truncate(old_offset);
+            output.extend_from_slice(value);
+            if let Ok(offset) = u32::try_from(old_offset) {
+                output[target_entry_start + 8..target_entry_start + 12]
+                    .copy_from_slice(&offset.to_be_bytes());
+            }
+            return;
+        }
+        if value.len() <= old_count {
+            // Non-tail exclusive slot: overwrite in place without moving any other offset.
+            output[old_offset..old_offset + value.len()].copy_from_slice(value);
+            output[old_offset + value.len()..slot_end].fill(0);
+            if let Ok(offset) = u32::try_from(old_offset) {
+                output[target_entry_start + 8..target_entry_start + 12]
+                    .copy_from_slice(&offset.to_be_bytes());
+            }
+            return;
+        }
+    }
+
+    // Conservative fallback: preserve every existing byte and offset by appending at EOF.
+    if let Ok(offset) = u32::try_from(output.len()) {
+        output[target_entry_start + 8..target_entry_start + 12]
+            .copy_from_slice(&offset.to_be_bytes());
+    }
+    output.extend_from_slice(value);
+}
+
 pub(crate) fn pairing_makernote(
     tiff: Option<&[u8]>,
     identifier: &str,
@@ -103,6 +241,21 @@ pub(crate) fn pairing_makernote(
             .and_then(|b| b.try_into().ok())
             .ok_or_else(|| LivePhotoStillError::new("truncated Apple MakerNote"))?,
     ) as usize;
+    let entries_bytes = count
+        .checked_mul(APPLE_MAKERNOTE_ENTRY_SIZE)
+        .ok_or_else(|| LivePhotoStillError::new("Apple MakerNote entry-count overflow"))?;
+    let ifd_end = 16_usize
+        .checked_add(entries_bytes)
+        .and_then(|end| end.checked_add(APPLE_MAKERNOTE_NEXT_IFD_SIZE))
+        .ok_or_else(|| LivePhotoStillError::new("Apple MakerNote IFD size overflow"))?;
+    old.get(16..16 + entries_bytes)
+        .ok_or_else(|| LivePhotoStillError::new("truncated Apple MakerNote entry"))?;
+    old.get(ifd_end - APPLE_MAKERNOTE_NEXT_IFD_SIZE..ifd_end)
+        .ok_or_else(|| LivePhotoStillError::new("truncated Apple MakerNote next-IFD pointer"))?;
+
+    let value = [identifier.to_ascii_uppercase().as_bytes(), &[0]].concat();
+    u32::try_from(value.len()).map_err(|_| LivePhotoStillError::new("identifier too large"))?;
+
     let mut output = old.clone();
     let mut found = false;
     for n in 0..count {
@@ -119,15 +272,7 @@ pub(crate) fn pairing_makernote(
             ));
         }
         found = true;
-        let value = [identifier.to_ascii_uppercase().as_bytes(), &[0]].concat();
-        let len = u32::try_from(value.len())
-            .map_err(|_| LivePhotoStillError::new("identifier too large"))?;
-        output[start + 2..start + 4].copy_from_slice(&ASCII_TIFF_TYPE.to_be_bytes());
-        output[start + 4..start + 8].copy_from_slice(&len.to_be_bytes());
-        let offset = u32::try_from(output.len())
-            .map_err(|_| LivePhotoStillError::new("MakerNote too large"))?;
-        output[start + 8..start + 12].copy_from_slice(&offset.to_be_bytes());
-        output.extend_from_slice(&value);
+        write_makernote_identifier_slot(&mut output, &old, count, start, ifd_end, &value);
     }
     if !found {
         return Err(LivePhotoStillError::new(
@@ -393,5 +538,134 @@ mod tests {
         assert!(xmp
             .windows(b"Camera:MotionPhoto=\"0\"".len())
             .any(|window| { window == b"Camera:MotionPhoto=\"0\"" }));
+    }
+
+    #[test]
+    fn pairing_makernote_repeated_uuid_rekey_is_byte_idempotent_and_compact() {
+        let u1 = "11111111-2222-4333-8444-555555555555";
+        let u2 = "AAAAAAAA-BBBB-4CCC-8DDD-EEEEEEEEEEEE";
+        let m0 = build_apple_makernote(u1).unwrap();
+        let expected_len = m0.len();
+        let mut current = m0.clone();
+
+        for cycle in 0..10 {
+            let target = if cycle % 2 == 0 { u2 } else { u1 };
+            let tiff = replace_exif_makernote(None, &current).unwrap();
+            let rekeyed = pairing_makernote(Some(&tiff), target).unwrap();
+            assert_eq!(
+                rekeyed.len(),
+                expected_len,
+                "cycle {cycle}: MakerNote must not accumulate orphan strings"
+            );
+            assert_eq!(
+                apple_makernote_identifier(&rekeyed).unwrap().as_deref(),
+                Some(target)
+            );
+
+            // Re-applying the identical pairing identifier must be byte-identical.
+            let tiff2 = replace_exif_makernote(None, &rekeyed).unwrap();
+            let again = pairing_makernote(Some(&tiff2), target).unwrap();
+            assert_eq!(
+                again, rekeyed,
+                "cycle {cycle}: repeated rekey must be idempotent"
+            );
+            current = rekeyed;
+        }
+    }
+
+    #[test]
+    fn pairing_makernote_tail_slot_grow_and_shrink_replace_orphans() {
+        let m0 = build_apple_makernote("AAAAAAAA").unwrap(); // 32-byte IFD area + 9-byte value
+        let t0 = replace_exif_makernote(None, &m0).unwrap();
+        let grown = pairing_makernote(Some(&t0), "BBBBBBBBBBBB").unwrap();
+        assert_eq!(
+            grown.len(),
+            32 + 13,
+            "tail slot must be replaced, not appended after"
+        );
+        assert!(
+            !grown.windows(8).any(|w| w == b"AAAAAAAA"),
+            "old identifier bytes must not remain orphaned in MakerNote"
+        );
+        assert_eq!(
+            apple_makernote_identifier(&grown).unwrap().as_deref(),
+            Some("BBBBBBBBBBBB")
+        );
+
+        let t1 = replace_exif_makernote(None, &grown).unwrap();
+        let shrunk = pairing_makernote(Some(&t1), "CCCC").unwrap();
+        assert_eq!(
+            shrunk.len(),
+            32 + 5,
+            "shrinking tail slot must compact cleanly"
+        );
+        assert_eq!(
+            apple_makernote_identifier(&shrunk).unwrap().as_deref(),
+            Some("CCCC")
+        );
+        assert_eq!(&shrunk[32..37], b"CCCC\0");
+    }
+
+    #[test]
+    fn pairing_makernote_overlap_and_inline_safety_fallbacks() {
+        // Tag 17 occupies [44, 56), but sibling entry points at [46, 50) inside that slot.
+        let mut note = APPLE_MAKERNOTE_PREFIX.to_vec();
+        note.extend_from_slice(&2_u16.to_be_bytes());
+        note.extend_from_slice(&APPLE_ASSET_IDENTIFIER_TAG.to_be_bytes());
+        note.extend_from_slice(&ASCII_TIFF_TYPE.to_be_bytes());
+        note.extend_from_slice(&12_u32.to_be_bytes());
+        note.extend_from_slice(&44_u32.to_be_bytes());
+        note.extend_from_slice(&2_u16.to_be_bytes()); // tag 0x0002
+        note.extend_from_slice(&7_u16.to_be_bytes()); // type UNDEFINED (out-of-line since count > 4)
+        note.extend_from_slice(&6_u32.to_be_bytes());
+        note.extend_from_slice(&46_u32.to_be_bytes());
+        note.extend_from_slice(&0_u32.to_be_bytes()); // next IFD
+        note.extend_from_slice(b"OLD-PAIR-ID\0");
+        assert_eq!(note.len(), 56);
+        let sibling_range = note[46..52].to_vec();
+
+        let tiff = replace_exif_makernote(None, &note).unwrap();
+        let rewritten = pairing_makernote(Some(&tiff), "ABCD").unwrap();
+        assert!(
+            rewritten.len() > note.len(),
+            "overlapping slot must conservatively fall back to append"
+        );
+        assert_eq!(
+            &rewritten[46..52],
+            sibling_range.as_slice(),
+            "overlapping sibling payload bytes must not be overwritten in place"
+        );
+        assert_eq!(
+            apple_makernote_identifier(&rewritten).unwrap().as_deref(),
+            Some("ABCD")
+        );
+
+        // Inline tag 17 (count <= 4) must never write into an in-band offset.
+        let mut inline_note = APPLE_MAKERNOTE_PREFIX.to_vec();
+        inline_note.extend_from_slice(&2_u16.to_be_bytes());
+        inline_note.extend_from_slice(&APPLE_ASSET_IDENTIFIER_TAG.to_be_bytes());
+        inline_note.extend_from_slice(&ASCII_TIFF_TYPE.to_be_bytes());
+        inline_note.extend_from_slice(&4_u32.to_be_bytes());
+        inline_note.extend_from_slice(b"OLD\0");
+        inline_note.extend_from_slice(&3_u16.to_be_bytes()); // tag 0x0003
+        inline_note.extend_from_slice(&7_u16.to_be_bytes());
+        inline_note.extend_from_slice(&4_u32.to_be_bytes());
+        inline_note.extend_from_slice(&44_u32.to_be_bytes());
+        inline_note.extend_from_slice(&0_u32.to_be_bytes());
+        inline_note.extend_from_slice(&[0xDE, 0xAD, 0xBE, 0xEF]);
+
+        let tiff2 = replace_exif_makernote(None, &inline_note).unwrap();
+        let rekeyed_inline = pairing_makernote(Some(&tiff2), "NEWTAG").unwrap();
+        assert_eq!(
+            &rekeyed_inline[44..48],
+            &[0xDE, 0xAD, 0xBE, 0xEF],
+            "bytes after inline IFD entries must stay at their original offsets"
+        );
+        assert_eq!(
+            apple_makernote_identifier(&rekeyed_inline)
+                .unwrap()
+                .as_deref(),
+            Some("NEWTAG")
+        );
     }
 }
