@@ -97,8 +97,53 @@ def tag_commit_sha(repo, tag):
     return api_json(f'repos/{repo}/commits/{tag}')['sha']
 
 
+def releases_matching_tag(repo, tag):
+    """Return releases whose tag_name is tag, including open drafts.
+
+    GitHub exposes drafts only through the release list endpoint;
+    GET /releases/tags/{tag} returns 404 until the draft is published.
+    """
+    releases, page = [], 1
+    while True:
+        payload = api_json(f'repos/{repo}/releases?per_page=100&page={page}')
+        if not isinstance(payload, list):
+            raise RuntimeError('unexpected GitHub release list payload')
+        releases.extend(item for item in payload
+                        if item.get('tag_name') == tag
+                        or (item.get('draft') is True and item.get('name') == tag))
+        if len(payload) < 100 or page >= 10:
+            return releases
+        page += 1
+
+
 def release_by_tag(repo, tag):
-    return try_get(f'repos/{repo}/releases/tags/{tag}')
+    release = try_get(f'repos/{repo}/releases/tags/{tag}')
+    if release is not None and release.get('draft') is not True:
+        return release
+    matches = releases_matching_tag(repo, tag)
+    if len(matches) > 1:
+        raise RuntimeError(f'multiple releases share tag {tag}; refusing ambiguous selection')
+    if matches:
+        return matches[0]
+    return release
+
+
+def draft_targets_commit(repo, release, sha):
+    """True when a draft resolves to sha, with or without an existing git tag ref.
+
+    A draft created for a new tag has no git tag ref until it is published;
+    GitHub records the candidate in target_commitish (used by `gh release
+    create --target <sha>`). Once a tag ref exists, its commit must match.
+    """
+    tag = release['tag_name']
+    tag_ref = try_get(f'repos/{repo}/git/ref/tags/{tag}')
+    if tag_ref is not None:
+        try:
+            resolved = tag_commit_sha(repo, tag)
+        except RuntimeError as error:
+            raise RuntimeError('release tag does not exist or cannot be resolved') from error
+        return resolved == sha
+    return release.get('target_commitish') == sha
 
 
 def require_draft_release(repo, version, sha, release=None):
@@ -110,11 +155,7 @@ def require_draft_release(repo, version, sha, release=None):
     fresh = api_json(f'repos/{repo}/releases/{release_id}')
     if fresh.get('draft') is not True or fresh.get('tag_name') != tag:
         raise RuntimeError('release is not an open draft')
-    try:
-        resolved = tag_commit_sha(repo, tag)
-    except RuntimeError as error:
-        raise RuntimeError('release tag does not exist or cannot be resolved') from error
-    if resolved != sha:
+    if not draft_targets_commit(repo, fresh, sha):
         raise RuntimeError('release tag does not resolve to the candidate commit')
     return fresh
 
@@ -150,7 +191,11 @@ def sync_draft_release(repo, version, sha, directory, allow_create=False):
             raise RuntimeError('tag already exists at a different commit; refusing to move or adopt it')
         gh('release', 'create', tag, '--repo', repo, '--target', sha, '--title', tag,
            '--draft', '--notes-file', str(notes_path), check=True, timeout=180)
-        release = release_by_tag(repo, tag)
+        for attempt in range(10):
+            release = release_by_tag(repo, tag)
+            if release is not None:
+                break
+            time.sleep(0.5)
         if release is None:
             raise RuntimeError('gh release create returned success but draft is not visible via API')
 
@@ -176,7 +221,10 @@ def sync_draft_release(repo, version, sha, directory, allow_create=False):
             gh('api', '-X', 'DELETE', f"repos/{repo}/releases/assets/{asset['id']}", check=True, timeout=90)
 
     require_draft_release(repo, version, sha, api_json(f'repos/{repo}/releases/{release_id}'))
-    gh('release', 'edit', tag, '--repo', repo, '--notes-file', str(notes_path), check=True, timeout=120)
+    # Always resend tag_name explicitly: a PATCH that omits tag_name makes
+    # GitHub normalize a draft release's tag_name to its untagged-<hash> slug.
+    gh('api', '-X', 'PATCH', f'repos/{repo}/releases/{release_id}',
+       '-f', f'tag_name={tag}', '-F', f'body=@{notes_path}', check=True, timeout=120)
 
     with tempfile.TemporaryDirectory(prefix='llp-draft-verify-') as tmp:
         gh('release', 'download', tag, '--repo', repo, '--dir', tmp, check=True, timeout=900)

@@ -33,7 +33,7 @@ The [verification workflow](../.github/workflows/verify.yml) uploads the receipt
 
 ## Run Verify on demand
 
-Pull requests and pushes to `main` run the complete Verify workflow for changes outside documentation. Use GitHub Actions **Run workflow** or the GitHub CLI to select a branch and a suite.
+Pull requests and pushes to `main` run the complete Verify workflow for changes outside documentation and docs-tooling paths. Use GitHub Actions **Run workflow** or the GitHub CLI to select a branch and a suite.
 
 ```sh
 gh workflow run verify.yml --ref BRANCH -f suite=extraction
@@ -42,7 +42,7 @@ gh workflow run verify.yml --ref BRANCH -f suite=portable-windows
 
 Choose `all` for the full workflow. Choose `portable` for all three portable hosts, or select `portable-linux`, `portable-macos`, or `portable-windows` for one host. The other suite choices run one job each. A manual run has its own concurrency group for the selected suite.
 
-Linux Portable saves dependency builds and the `xtask` target for later stable Linux runs. The extraction and fixture jobs can restore this shared cache. The fixture job checks the SHA-256 of each public file on every run, including after a cache restore.
+Linux Portable saves dependency builds and the `xtask` target for later stable Linux runs. The extraction and fixture jobs can restore this shared cache. Jobs that override `CARGO_TARGET_DIR` keep it at `<workspace>/target/llp-custom-target`, so the same cache entry also restores their compiled dependencies while still proving a non-default target directory is honored. The fixture job checks the SHA-256 of each public file on every run, including after a cache restore.
 
 ## Run the core CI checks
 

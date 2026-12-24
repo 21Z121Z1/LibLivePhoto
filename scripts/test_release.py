@@ -111,6 +111,36 @@ class ReleaseChecks(unittest.TestCase):
                 self.assertGreater(checked_jobs, 0, name)
                 gate_bodies.append(name)
 
+    def test_every_workflow_job_bounds_its_runtime(self):
+        root = Path(__file__).resolve().parents[1]
+        for path in sorted((root / '.github/workflows').glob('*.yml')):
+            jobs_text = path.read_text().split('\njobs:\n', 1)[1]
+            matches = list(re.finditer(r'^  ([A-Za-z0-9_-]+):\n', jobs_text, re.M))
+            self.assertTrue(matches, path.name)
+            for index, match in enumerate(matches):
+                end = matches[index + 1].start() if index + 1 < len(matches) else len(jobs_text)
+                body = jobs_text[match.start():end]
+                timeout = re.search(r'^    timeout-minutes: (\d+)$', body, re.M)
+                self.assertIsNotNone(timeout, (path.name, match.group(1)))
+                self.assertTrue(0 < int(timeout.group(1)) <= 120, (path.name, match.group(1)))
+
+    def test_code_workflows_skip_docs_only_pull_requests(self):
+        root = Path(__file__).resolve().parents[1]
+        patterns = ("'**/*.md'", "'docs/**'", "'.agents/**'", "'scripts/check_markdown_links.py'",
+                    "'scripts/check_translations.py'")
+        for name in ('verify.yml', 'apple-web.yml', 'android.yml'):
+            text = (root / '.github/workflows' / name).read_text()
+            pull_request = text.split('  pull_request:\n', 1)[1].split('permissions:', 1)[0]
+            for pattern in patterns:
+                self.assertIn(pattern, pull_request, (name, pattern))
+
+    def test_custom_target_dir_stays_inside_cached_workspace_target(self):
+        root = Path(__file__).resolve().parents[1]
+        workflow = (root / '.github/workflows/verify.yml').read_text()
+        self.assertNotIn('runner.temp }}/llp-custom-target', workflow)
+        self.assertEqual(workflow.count('CARGO_TARGET_DIR: ${{ github.workspace }}/target/llp-custom-target'), 4)
+        self.assertIn('target/llp-custom-target/package/*.crate', workflow)
+
     def test_no_push_triggered_workflow_has_write_token_and_no_draft_false_anywhere(self):
         root = Path(__file__).resolve().parents[1]
         for path in (root / '.github/workflows').glob('*.yml'):
@@ -210,48 +240,86 @@ class ReleaseChecks(unittest.TestCase):
                 verify_identity({**receipt, **change}, SHA, '0.1.0')
 
     def test_existing_tags_and_uncertain_remote_errors_block_preparation(self):
-        missing = subprocess.CompletedProcess([], 1, '', 'gh: Not Found (HTTP 404)')
-        with patch('prepare_release.subprocess.run', return_value=missing):
+        fake = FakeGitHub()
+        run = lambda cmd, **kwargs: fake.gh(*cmd[1:])
+        with patch('prepare_release.subprocess.run', side_effect=run):
             require_new_release('owner/repo', '0.1.0')
-        for result in (subprocess.CompletedProcess([], 0, '{}', ''),
-                       subprocess.CompletedProcess([], 1, '', 'HTTP 500')):
-            with patch('prepare_release.subprocess.run', return_value=result):
+        for setup in (lambda: fake.tags.__setitem__('v0.1.0', SHA),
+                      lambda: fake.releases.__setitem__(1, {'id': 1, 'tag_name': 'v0.1.0', 'draft': False})):
+            fake.tags.clear()
+            fake.releases.clear()
+            setup()
+            with patch('prepare_release.subprocess.run', side_effect=run):
                 with self.assertRaises(RuntimeError):
                     require_new_release('owner/repo', '0.1.0')
+        error = subprocess.CompletedProcess([], 1, '', 'HTTP 500')
+        with patch('prepare_release.subprocess.run', return_value=error):
+            with self.assertRaises(RuntimeError):
+                require_new_release('owner/repo', '0.1.0')
 
     def test_recover_existing_draft_only_when_matching_sha_and_open_draft(self):
-        not_found = subprocess.CompletedProcess([], 1, '', 'gh: Not Found (HTTP 404)')
-        draft = {'draft': True, 'tag_name': 'v0.2.0'}
-        both_tag = subprocess.CompletedProcess([], 0, '{"ref":"refs/tags/v0.2.0"}', '')
-        draft_json = subprocess.CompletedProcess([], 0, json.dumps(draft), '')
+        def api_runner(fake):
+            def run(cmd, **kwargs):
+                return fake.gh(*cmd[1:])
+            return run
+
+        def fake_json(fake, *args):
+            result = fake.gh(*args)
+            if result.returncode != 0:
+                raise RuntimeError(result.stderr)
+            return json.loads(result.stdout)
+
+        def check(fake, allow, sha=SHA):
+            with patch('prepare_release.subprocess.run', side_effect=api_runner(fake)), \
+                    patch('prepare_release.gh_json', side_effect=lambda *a: fake_json(fake, *a)):
+                prepare_release.require_new_or_matching_draft('owner/repo', '0.2.0', sha, allow)
 
         # Brand-new version works whether or not recovery mode is enabled.
-        with patch('prepare_release.subprocess.run', return_value=not_found):
-            prepare_release.require_new_or_matching_draft('owner/repo', '0.2.0', SHA, False)
-            prepare_release.require_new_or_matching_draft('owner/repo', '0.2.0', SHA, True)
+        check(FakeGitHub(), False)
+        check(FakeGitHub(), True)
 
-        # Existing draft at the same commit is recoverable only when explicitly enabled.
-        with patch('prepare_release.subprocess.run', side_effect=[both_tag, draft_json]), \
-                patch('prepare_release.gh_json', return_value={'sha': SHA}):
-            prepare_release.require_new_or_matching_draft('owner/repo', '0.2.0', SHA, True)
-        with patch('prepare_release.subprocess.run', side_effect=[both_tag, draft_json]):
+        # A real open draft has no git tag ref until published; target_commitish
+        # records the candidate commit and is accepted only in recovery mode.
+        draft = FakeGitHub()
+        with tempfile.TemporaryDirectory() as tmp:
+            draft_notes = write_prepared_fixture(Path(tmp) / 'recover', SHA, '0.2.0') / 'notes.md'
+            draft.gh('release', 'create', 'v0.2.0', '--repo', '21Z121Z1/LibLivePhoto',
+                     '--target', SHA, '--title', 'v0.2.0', '--draft', '--notes-file', str(draft_notes), check=True)
+        self.assertNotIn('v0.2.0', draft.tags)
+        check(draft, True, SHA)
+        with self.assertRaises(RuntimeError):
+            check(draft, False, SHA)
+        with self.assertRaises(RuntimeError):
+            check(draft, True, 'b' * 40)
+
+        # Legacy draft that already has a matching tag ref is still recoverable.
+        tagged = FakeGitHub()
+        tagged.tags['v0.2.0'] = SHA
+        tagged.releases[1] = {'id': 1, 'tag_name': 'v0.2.0', 'draft': True, 'target_commitish': SHA}
+        check(tagged, True, SHA)
+        tagged.tags['v0.2.0'] = 'b' * 40
+        with self.assertRaises(RuntimeError):
+            check(tagged, True, SHA)
+
+        # Wrong SHA, non-draft, orphan tag, unpublished draft whose tag_name was
+        # normalized to untagged-*, and an HTTP 500 all refuse.
+        wrong_sha = FakeGitHub()
+        wrong_sha.releases[1] = {'id': 1, 'tag_name': 'v0.2.0', 'draft': True, 'target_commitish': 'b' * 40}
+        published = FakeGitHub()
+        published.tags['v0.2.0'] = SHA
+        published.releases[1] = {'id': 1, 'tag_name': 'v0.2.0', 'draft': False, 'target_commitish': SHA}
+        orphan = FakeGitHub()
+        orphan.tags['v0.2.0'] = SHA
+        renamed = FakeGitHub()
+        renamed.releases[1] = {'id': 1, 'name': 'v0.2.0', 'tag_name': 'untagged-abc',
+                               'draft': True, 'target_commitish': SHA}
+        for fake in (wrong_sha, published, orphan, renamed):
             with self.assertRaises(RuntimeError):
-                prepare_release.require_new_or_matching_draft('owner/repo', '0.2.0', SHA, False)
-
-        # Wrong SHA, non-draft, orphan tag and HTTP 500 all refuse.
-        cases = [
-            ([both_tag, draft_json], {'sha': 'b' * 40}),
-            ([both_tag, subprocess.CompletedProcess([], 0, json.dumps({'draft': False, 'tag_name': 'v0.2.0'}), '')],
-             {'sha': SHA}),
-            ([both_tag, not_found], {'sha': SHA}),
-            ([not_found, draft_json], {'sha': SHA}),
-            ([subprocess.CompletedProcess([], 1, '', 'HTTP 500'), not_found], {'sha': SHA}),
-        ]
-        for responses, commit in cases:
-            with patch('prepare_release.subprocess.run', side_effect=responses), \
-                    patch('prepare_release.gh_json', return_value=commit):
-                with self.assertRaises(RuntimeError):
-                    prepare_release.require_new_or_matching_draft('owner/repo', '0.2.0', SHA, True)
+                check(fake, True)
+        with patch('prepare_release.subprocess.run',
+                   return_value=subprocess.CompletedProcess([], 1, '', 'HTTP 500')):
+            with self.assertRaises(RuntimeError):
+                prepare_release.require_new_or_matching_draft('owner/repo', '0.2.0', SHA, True)
 
     def test_tampered_sdk_bytes_are_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -391,11 +459,25 @@ class FakeGitHub:
     def _dispatch(self, args):
         if args[0] == 'api':
             method = 'GET'
+            fields = {}
             rest = list(args[1:])
-            if rest[0] == '-X':
-                method = rest[1]
-                rest = rest[2:]
-            endpoint = rest[0]
+            endpoint = None
+            index = 0
+            while index < len(rest):
+                token = rest[index]
+                if token == '-X':
+                    method = rest[index + 1]
+                    index += 2
+                elif token in ('-f', '-F'):
+                    kind, assignment = token, rest[index + 1]
+                    key, _, value = assignment.partition('=')
+                    if kind == '-F' and value.startswith('@'):
+                        value = Path(value[1:]).read_text()
+                    fields[key] = value
+                    index += 2
+                else:
+                    endpoint = token
+                    index += 1
             path = endpoint.split('?', 1)[0]
             m = re.fullmatch(r'repos/([^/]+/[^/]+)/releases/(\d+)/assets', path)
             if m:
@@ -411,9 +493,25 @@ class FakeGitHub:
                             self.mutations.append(('delete_asset', name))
                             del assets[name]
                 return 0, '{}', ''
+            m = re.fullmatch(r'repos/([^/]+/[^/]+)/releases', path)
+            if m and method == 'GET':
+                # Drafts are visible only through the release list endpoint.
+                return 0, json.dumps(list(self.releases.values())), ''
             m = re.fullmatch(r'repos/([^/]+/[^/]+)/releases/(\d+)', path)
             if m:
-                rel = self.releases.get(int(m.group(2)))
+                rel_id = int(m.group(2))
+                rel = self.releases.get(rel_id)
+                if rel and method == 'PATCH':
+                    if 'tag_name' not in fields:
+                        # Real GitHub rewrites a draft's tag_name to its untagged
+                        # slug when PATCH omits tag_name; tag-based lookups break.
+                        rel['tag_name'] = 'untagged-' + hashlib.sha256(str(rel_id).encode()).hexdigest()[:20]
+                    else:
+                        rel['tag_name'] = fields['tag_name']
+                    if 'body' in fields:
+                        self.notes[rel_id] = fields['body']
+                    self.mutations.append(('edit', tuple(sorted(fields))))
+                    return 0, json.dumps(rel), ''
                 return (0, json.dumps(rel), '') if rel else (1, '', 'HTTP 404')
             if path.endswith('/commits/main'):
                 return 0, json.dumps({'sha': self.main_sha}), ''
@@ -425,8 +523,6 @@ class FakeGitHub:
                 return self._not_found().returncode, '', 'HTTP 404'
             m = re.fullmatch(r'repos/([^/]+/[^/]+)/git/ref/tags/([^/]+)', path)
             if m:
-                tag = 'v' + m.group(2) if not m.group(2).startswith('v') else m.group(2)
-                # Try exact suffix too
                 tag_full = path.split('/tags/', 1)[1]
                 if tag_full in self.tags:
                     return 0, json.dumps({'ref': 'refs/tags/' + tag_full, 'object': {'sha': self.tags[tag_full]}}), ''
@@ -435,6 +531,9 @@ class FakeGitHub:
             if m:
                 tag_full = path.split('/tags/', 1)[1]
                 rel = self._find_release(tag_full)
+                if rel and rel.get('draft') is True:
+                    # Draft releases are not addressable by tag through the API.
+                    return self._not_found().returncode, '', 'HTTP 404'
                 if rel:
                     return 0, json.dumps(rel), ''
                 return self._not_found().returncode, '', 'HTTP 404'
@@ -448,9 +547,11 @@ class FakeGitHub:
                 notes_file = Path(args[args.index('--notes-file') + 1])
                 self.mutations.append(('create', tag, sha))
                 rel_id = self._rid()
-                self.tags.setdefault(tag, sha)
-                self.releases[rel_id] = {'id': rel_id, 'tag_name': tag, 'draft': True,
-                                         'html_url': f'https://example.invalid/releases/{rel_id}'}
+                # Creating a draft does not create a git tag ref; the tag is
+                # only created when the draft is published.
+                self.releases[rel_id] = {'id': rel_id, 'tag_name': tag, 'name': tag, 'draft': True,
+                                         'target_commitish': sha,
+                                         'html_url': f'https://example.invalid/releases/tag/untagged-{rel_id}'}
                 self.assets[rel_id] = {}
                 self.notes[rel_id] = notes_file.read_text()
                 return 0, '', ''
@@ -471,11 +572,9 @@ class FakeGitHub:
                     self.assets[rel_id][path.name] = (self._rid(), data)
                 return 0, '', ''
             if sub == 'edit':
-                self.mutations.append(('edit', tuple(args)))
-                if any(a in ('--draft=false', '--draft=true') for a in args):
-                    return 1, '', 'attempted to change draft status'
-                self.notes[rel_id] = Path(args[args.index('--notes-file') + 1]).read_text()
-                return 0, '', ''
+                # Ubuntu's gh 2.4.0 has no `gh release edit`; notes must be
+                # updated through PATCH /releases/{id} (with explicit tag_name).
+                return 1, '', 'unknown command "edit" for "gh release"'
             if sub == 'download':
                 self.mutations.append(('download', tag))
                 dest = Path(args[args.index('--dir') + 1])
@@ -533,6 +632,16 @@ class DraftSyncTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             self.run_sync(allow_create=True)
         self.assertEqual(self.fake.mutations, [])
+
+    def test_refuses_draft_whose_tag_name_was_normalized_to_untagged(self):
+        self.run_sync(allow_create=True)
+        rel = next(iter(self.fake.releases.values()))
+        self.fake.gh('api', '-X', 'PATCH', f'repos/21Z121Z1/LibLivePhoto/releases/{rel["id"]}',
+                     '-f', 'body=stale')
+        self.assertTrue(rel['tag_name'].startswith('untagged-'))
+        with self.assertRaises(RuntimeError):
+            self.run_sync(allow_create=True)
+        self.assertEqual(len(self.fake.releases), 1)
 
     def test_refuses_orphan_tag_at_other_commit_and_wrong_manifest_identity(self):
         self.fake.tags['v0.2.0'] = 'b' * 40
@@ -593,6 +702,25 @@ class PreparedAssetsTests(unittest.TestCase):
             sample.write_bytes(b'tampered')
             with self.assertRaises(RuntimeError):
                 verify_prepared_assets_local(assets, '0.2.0')
+
+    def test_ios_zip_packaging_is_reproducible_across_mtimes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            framework = Path(tmp) / 'LibLivePhotoCore.xcframework'
+            (framework / 'ios-arm64').mkdir(parents=True)
+            (framework / 'Info.plist').write_text('plist')
+            (framework / 'ios-arm64' / 'binary').write_bytes(b'\x00' * 64)
+            first = Path(tmp) / 'first.zip'
+            prepare_release.deterministic_zip(framework, framework.name, first)
+            for path in sorted(framework.rglob('*')):
+                os.utime(path, (1_900_000_000, 1_900_000_000))
+            second = Path(tmp) / 'second.zip'
+            prepare_release.deterministic_zip(framework, framework.name, second)
+            self.assertEqual(hashlib.sha256(first.read_bytes()).hexdigest(),
+                             hashlib.sha256(second.read_bytes()).hexdigest())
+            with zipfile.ZipFile(first) as archive:
+                self.assertEqual(archive.namelist(), ['LibLivePhotoCore.xcframework/Info.plist',
+                                                      'LibLivePhotoCore.xcframework/ios-arm64/binary'])
+                self.assertTrue(all(info.date_time == (1980, 1, 1, 0, 0, 0) for info in archive.infolist()))
 
 
 class CratePublishTests(unittest.TestCase):
