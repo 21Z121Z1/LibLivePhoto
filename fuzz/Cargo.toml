@@ -11,6 +11,7 @@ cargo-fuzz = true
 libfuzzer-sys = "0.4"
 liblivephoto = { path = "../crates/liblivephoto" }
 liblivephoto-format = { path = "../crates/liblivephoto-format" }
+liblivephoto-interface = { path = "../crates/liblivephoto-interface" }
 
 [workspace]
 members = ["."]
@@ -32,6 +33,13 @@ bench = false
 [[bin]]
 name = "remux"
 path = "fuzz_targets/remux.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "stream_reader"
+path = "fuzz_targets/stream_reader.rs"
 test = false
 doc = false
 bench = false

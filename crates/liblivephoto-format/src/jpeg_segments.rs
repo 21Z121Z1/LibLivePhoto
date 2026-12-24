@@ -274,6 +274,29 @@ mod tests {
     }
 
     #[test]
+    fn maximum_255_app2_icc_chunks_stay_below_sixteen_mib() {
+        // APP2 length is u16 (<= 65,535 including its 2-byte length field), leaving at most
+        // 65,533 payload bytes after marker+length; ICC_PROFILE\0 (12) + sequence (1) + count (1)
+        // leaves 65,519 data bytes per chunk. 255 * 65,519 = 16,707,345 bytes = 15.936 MiB,
+        // strictly below 16 MiB (16,777,216). This pins the arithmetic bound of jpeg_icc_profile.
+        let mut jpeg = vec![0xff, 0xd8];
+        for sequence in 1u8..=255 {
+            let mut payload = ICC_PROFILE_SIGNATURE.to_vec();
+            payload.extend_from_slice(&[sequence, 255]);
+            payload.resize(ICC_PROFILE_SIGNATURE.len() + 2 + 65_519, b'A');
+            assert_eq!(payload.len() + 2, 65_535);
+            jpeg.extend_from_slice(&segment(0xe2, &payload));
+        }
+        jpeg.extend_from_slice(&[0xff, 0xd9]);
+        let profile = jpeg_icc_profile(&jpeg)
+            .unwrap()
+            .expect("255 valid chunks reassemble");
+        assert_eq!(profile.len(), 16_707_345);
+        assert!(profile.len() < 16 * 1024 * 1024);
+        assert!(profile.iter().all(|&byte| byte == b'A'));
+    }
+
+    #[test]
     fn reassembles_icc_chunks_in_sequence_order() {
         let mut jpeg = vec![0xff, 0xd8];
         let mut second = ICC_PROFILE_SIGNATURE.to_vec();

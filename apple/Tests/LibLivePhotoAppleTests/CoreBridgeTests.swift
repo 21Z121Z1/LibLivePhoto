@@ -35,6 +35,31 @@ final class CoreBridgeTests: XCTestCase {
         let bad = try bridge.inspect(primary: Data("invalid".utf8)); XCTAssertFalse(bad.success)
         XCTAssertThrowsError(try RustCoreBridge(libraryURL: URL(string: "https://example.com/native.dylib")!))
     }
+    func testAsyncInspectMatchesSyncDeclaredPartsAndPhotoTime() throws {
+        guard let path = ProcessInfo.processInfo.environment["LIBLIVEPHOTO_NATIVE_LIBRARY"] else { throw XCTSkip("requires the built native Rust library") }
+        let bridge = try RustCoreBridge(libraryURL: URL(fileURLWithPath: path))
+        let still = try Data(contentsOf: Bundle.module.url(forResource: "apple-still", withExtension: "jpg", subdirectory: "Fixtures")!)
+        let movie = try Data(contentsOf: Bundle.module.url(forResource: "apple-paired", withExtension: "mov", subdirectory: "Fixtures")!)
+        let baseline = try bridge.inspect(primary: still, movie: movie, declaredParts: true)
+        let manifest = try baseline.inspectionManifest()
+        let time = try XCTUnwrap(manifest.photoTime)
+        let sync = try bridge.inspect(primary: still, movie: movie, declaredParts: true, photoTime: time)
+        XCTAssertTrue(sync.success)
+        let done = expectation(description: "async inspect with declared parts and exact photo time")
+        var asyncResult: Result<CoreOperationResult, Error>?
+        let operation = bridge.inspectAsync(primary: still, movie: movie, declaredParts: true, photoTime: time, queue: DispatchQueue(label: "core-bridge-async-parts")) { result in
+            asyncResult = result; done.fulfill()
+        }
+        wait(for: [done], timeout: 20)
+        XCTAssertNotEqual(operation.state, .running)
+        let decoded = try XCTUnwrap(asyncResult).get()
+        XCTAssertEqual(decoded.success, sync.success)
+        XCTAssertEqual(decoded.headerJSON, sync.headerJSON)
+        XCTAssertEqual(decoded.files.count, sync.files.count)
+        for (lhs, rhs) in zip(decoded.files, sync.files) {
+            XCTAssertEqual(lhs.bytes, rhs.bytes); XCTAssertEqual(lhs.mime, rhs.mime); XCTAssertEqual(lhs.resourceID, rhs.resourceID)
+        }
+    }
     func testCancellationSuppressesNativeWorkBeforeScheduledPhase() throws {
         guard let path = ProcessInfo.processInfo.environment["LIBLIVEPHOTO_NATIVE_LIBRARY"] else { throw XCTSkip("requires built native Rust library") }
         let bridge = try RustCoreBridge(libraryURL: URL(fileURLWithPath: path)); let queue = DispatchQueue(label: "core-bridge-cancel")
