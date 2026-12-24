@@ -27,13 +27,49 @@ def gh_api_raw(endpoint):
     return subprocess.run(['gh', 'api', endpoint], capture_output=True, text=True, timeout=90)
 
 
+def releases_matching_tag(repo, tag):
+    """Return releases whose tag_name is tag, including open drafts.
+
+    GitHub exposes drafts only through the release list endpoint;
+    GET /releases/tags/{tag} returns 404 until the draft is published.
+    """
+    releases, page = [], 1
+    while True:
+        result = gh_api_raw(f'repos/{repo}/releases?per_page=100&page={page}')
+        if result.returncode != 0:
+            raise RuntimeError('cannot list releases: ' + result.stderr)
+        payload = json.loads(result.stdout)
+        if not isinstance(payload, list):
+            raise RuntimeError('unexpected GitHub release list payload')
+        releases.extend(item for item in payload
+                        if item.get('tag_name') == tag
+                        or (item.get('draft') is True and item.get('name') == tag))
+        if len(payload) < 100 or page >= 10:
+            return releases
+        page += 1
+
+
+def tag_state(repo, tag):
+    """Return (tag_exists, release_or_None), including open draft releases.
+
+    A draft created for a new tag has no git tag ref until it is published and
+    is absent from GET /releases/tags/{tag}; the release list endpoint is
+    authoritative for drafts.
+    """
+    tag_result = gh_api_raw(f'repos/{repo}/git/ref/tags/{tag}')
+    if tag_result.returncode != 0 and 'HTTP 404' not in tag_result.stderr:
+        raise RuntimeError('cannot establish tag state: ' + tag_result.stderr)
+    releases = releases_matching_tag(repo, tag)
+    if len(releases) > 1:
+        raise RuntimeError('multiple releases share tag ' + tag)
+    return tag_result.returncode == 0, (releases[0] if releases else None)
+
+
 def require_new_release(repo, version):
-    for endpoint in (f'git/ref/tags/v{version}', f'releases/tags/v{version}'):
-        result = gh_api_raw(f'repos/{repo}/{endpoint}')
-        if result.returncode == 0:
-            raise RuntimeError('release or tag already exists: v' + version)
-        if 'HTTP 404' not in result.stderr:
-            raise RuntimeError('cannot establish absence of release/tag: ' + result.stderr)
+    tag = f'v{version}'
+    tag_exists, release = tag_state(repo, tag)
+    if tag_exists or release is not None:
+        raise RuntimeError('release or tag already exists: ' + tag)
 
 
 def require_new_or_matching_draft(repo, version, sha, allow_existing_draft=False):
@@ -41,19 +77,24 @@ def require_new_or_matching_draft(repo, version, sha, allow_existing_draft=False
     if not allow_existing_draft:
         require_new_release(repo, version)
         return
-    tag_result = gh_api_raw(f'repos/{repo}/git/ref/tags/v{version}')
-    rel_result = gh_api_raw(f'repos/{repo}/releases/tags/v{version}')
-    for result in (tag_result, rel_result):
-        if result.returncode != 0 and 'HTTP 404' not in result.stderr:
-            raise RuntimeError('cannot establish release/tag state: ' + result.stderr)
-    if tag_result.returncode != 0 and rel_result.returncode != 0:
+    tag = f'v{version}'
+    tag_exists, release = tag_state(repo, tag)
+    if release is None:
+        if tag_exists:
+            raise RuntimeError('orphan tag without release; refusing to adopt: ' + tag)
         return
-    if tag_result.returncode != 0 or rel_result.returncode != 0:
-        raise RuntimeError('tag and release must both exist to recover an existing draft: v' + version)
-    release = json.loads(rel_result.stdout)
-    if release.get('draft') is not True or release.get('tag_name') != f'v{version}':
-        raise RuntimeError('existing release is not an open draft for v' + version)
-    if gh_json('api', f'repos/{repo}/commits/v{version}')['sha'] != sha:
+    if release.get('draft') is not True or release.get('tag_name') != tag:
+        raise RuntimeError('existing release is not an open draft for ' + tag)
+    if tag_exists:
+        try:
+            resolved = gh_json('api', f'repos/{repo}/commits/{tag}')['sha']
+        except Exception as error:
+            raise RuntimeError('existing draft tag does not resolve to the candidate commit') from error
+    else:
+        # A draft created for a new tag has no git ref until published; its
+        # target_commitish records the candidate it will tag on publish.
+        resolved = release.get('target_commitish')
+    if resolved != sha:
         raise RuntimeError('existing draft tag does not resolve to the candidate commit')
 
 
@@ -135,6 +176,21 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def deterministic_zip(source_dir, root_name, destination):
+    """Write a reproducible ZIP: sorted paths, fixed timestamps and permissions."""
+    source_dir = Path(source_dir)
+    files = sorted((path for path in source_dir.rglob('*') if path.is_file()),
+                   key=lambda path: path.relative_to(source_dir).as_posix())
+    with zipfile.ZipFile(destination, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
+        for path in files:
+            relative = path.relative_to(source_dir).as_posix()
+            info = zipfile.ZipInfo(f'{root_name}/{relative}', date_time=(1980, 1, 1, 0, 0, 0))
+            info.create_system = 3
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.external_attr = 0o100644 << 16
+            archive.writestr(info, path.read_bytes(), compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
+
+
 def verify_sdk(path, sha, version):
     with zipfile.ZipFile(path) as archive:
         names = archive.namelist()
@@ -149,10 +205,16 @@ def verify_sdk(path, sha, version):
                 raise RuntimeError('SDK member hash mismatch: ' + name)
 
 
-def verify_prepared_assets_local(assets_dir, version):
-    """Validate exact prepared files, checksum sidecars and manifest consistency."""
+def verify_prepared_assets_local(assets_dir, version, transient=()):
+    """Validate exact prepared files, checksum sidecars and manifest consistency.
+
+    Names in ``transient`` (for example the receipt written by
+    verify_registry.py before the manifest is updated) are ignored entirely.
+    Callers must re-verify without ``transient`` once final digests are listed.
+    """
+    transient = set(transient)
     assets_dir = Path(assets_dir)
-    entries = list(assets_dir.iterdir())
+    entries = [p for p in assets_dir.iterdir() if p.name not in transient]
     if any(not p.is_file() for p in entries):
         raise RuntimeError('release assets directory contains a non-file entry')
     files = {p.name: p for p in entries}
@@ -162,7 +224,7 @@ def verify_prepared_assets_local(assets_dir, version):
     manifest = json.loads(manifest_path.read_text())
     if manifest.get('version') != version or not isinstance(manifest.get('assets'), dict):
         raise RuntimeError('release manifest version/assets mismatch')
-    listed = manifest['assets']
+    listed = {name: expected for name, expected in manifest['assets'].items() if name not in transient}
     for name in listed:
         if (Path(name).name != name or name in ('', '.', '..') or name == 'release-manifest.json'
                 or name.endswith('.sha256')):
@@ -257,8 +319,8 @@ def main():
     for name, expected in receipt['files'].items():
         if digest(framework / name) != expected:
             raise RuntimeError('XCFramework member hash mismatch: ' + name)
-    shutil.make_archive(str(assets / f'liblivephoto-{args.version}-ios-experimental'), 'zip',
-                        framework.parent, framework.name)
+    deterministic_zip(framework, framework.name,
+                      assets / f'liblivephoto-{args.version}-ios-experimental.zip')
     android = download('android.yml', 'android-service-evidence')
     receipt = json.loads(unique(android, 'build-receipt.json').read_text())
     verify_identity(receipt, args.sha, args.version)
