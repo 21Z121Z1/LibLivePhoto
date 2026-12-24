@@ -107,31 +107,16 @@ fn strip_jpeg(photo: &MotionPhoto<'_>) -> ReadResult<Vec<u8>> {
 /// image is kept verbatim; only the still's own metadata and the auxiliary
 /// images that directly follow EOI survive, exactly as
 /// [`MotionPhoto::strip_to_still`] does for a parsed asset.
-pub(crate) fn strip_jpeg_bytes(still: &[u8], items: &[MotionPhotoItem]) -> ReadResult<Vec<u8>> {
+/// Slice the contiguous non-motion still extent: primary image plus declared
+/// non-motion XMP auxiliary items and MPF-referenced secondary images, excluding
+/// XMP `Item:Padding` filler before the motion video (which real vendor files can
+/// fill with SEF records or a second video).
+pub(crate) fn non_motion_still_bytes<'a>(
+    still: &'a [u8],
+    items: &[MotionPhotoItem],
+) -> ReadResult<&'a [u8]> {
     let eoi = jpeg_image_end(still, 0).map_err(|_| MotionPhotoReadError::InvalidStill)?;
     let mut keep_end = eoi;
-    let declared_padding = items.first().map_or(0, |item| item.padding);
-    let auxiliary_length = items
-        .iter()
-        .skip(1)
-        .filter(|item| !item.semantic.eq_ignore_ascii_case("MotionPhoto"))
-        .try_fold(0u64, |sum, item| sum.checked_add(item.length))
-        .ok_or(MotionPhotoReadError::InvalidStill)?;
-    let retained_padding = if (eoi as u64)
-        .checked_add(auxiliary_length)
-        .and_then(|end| end.checked_add(declared_padding))
-        == Some(still.len() as u64)
-        && auxiliary_length > 0
-    {
-        declared_padding
-    } else {
-        0
-    };
-    keep_end = keep_end
-        .checked_add(
-            usize::try_from(retained_padding).map_err(|_| MotionPhotoReadError::InvalidStill)?,
-        )
-        .ok_or(MotionPhotoReadError::InvalidStill)?;
     for item in items.iter().skip(1) {
         if item.semantic.eq_ignore_ascii_case("MotionPhoto") {
             continue;
@@ -146,9 +131,41 @@ pub(crate) fn strip_jpeg_bytes(still: &[u8], items: &[MotionPhotoItem]) -> ReadR
     if let Some(referenced_end) = mpf_referenced_end(still)? {
         keep_end = keep_end.max(referenced_end.min(still.len()));
     }
-    let still = still
+    still
         .get(..keep_end)
-        .ok_or(MotionPhotoReadError::InvalidStill)?;
+        .ok_or(MotionPhotoReadError::InvalidStill)
+}
+
+/// Retain the still and its declared/MPF auxiliary items, plus `Item:Padding` only when the
+/// trailing padding bytes are genuine all-zero fill that fits exactly after `base_end`.
+///
+/// Non-zero bytes inside an XMP `Item:Padding` gap (such as Samsung's 503,499-byte gap containing
+/// SEF records and an undeclared second HEVC video) must never be smuggled into a still.
+pub(crate) fn still_with_clean_padding<'a>(
+    still: &'a [u8],
+    items: &[MotionPhotoItem],
+) -> ReadResult<(&'a [u8], u64)> {
+    let base = non_motion_still_bytes(still, items)?;
+    let base_end = base.len();
+    let padding = items
+        .first()
+        .map(|item| usize::try_from(item.padding).map_err(|_| MotionPhotoReadError::InvalidStill))
+        .transpose()?
+        .unwrap_or(0);
+    if padding > 0 {
+        if let Some(tail) = still.get(base_end..) {
+            if tail.len() == padding && tail.iter().all(|byte| *byte == 0) {
+                let retained =
+                    u64::try_from(padding).map_err(|_| MotionPhotoReadError::InvalidStill)?;
+                return Ok((&still[..base_end + padding], retained));
+            }
+        }
+    }
+    Ok((base, 0))
+}
+
+pub(crate) fn strip_jpeg_bytes(still: &[u8], items: &[MotionPhotoItem]) -> ReadResult<Vec<u8>> {
+    let (still, retained_padding) = still_with_clean_padding(still, items)?;
     let description = still_description(items, retained_padding);
     let output = jpeg_write::write_xmp(still, &description, true)?;
     // An OPPO OLive source marks itself as motion in EXIF UserComment bit 23,

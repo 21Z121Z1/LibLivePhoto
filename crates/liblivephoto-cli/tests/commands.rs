@@ -385,3 +385,85 @@ fn probe_cli_streams_local_files_and_reports_bounded_reads() {
         "{value}"
     );
 }
+
+#[test]
+fn build_single_motion_photo_without_movie_defaults_to_single_input_kind() {
+    let scratch = Scratch::new();
+    let source = demo("motion-photo.jpg");
+
+    let google_out = scratch.0.join("google-single");
+    let google = run(&[
+        "build",
+        s(&source),
+        "--target",
+        "google-jpeg",
+        "--out",
+        s(&google_out),
+    ]);
+    assert!(
+        google.status.success(),
+        "stdout={} stderr={}",
+        String::from_utf8_lossy(&google.stdout),
+        String::from_utf8_lossy(&google.stderr)
+    );
+    assert!(google_out.join("assetMP.jpg").exists());
+    let report: serde_json::Value = serde_json::from_slice(&google.stdout).unwrap();
+    let disk_report: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(google_out.join("report.json")).unwrap()).unwrap();
+    assert_eq!(
+        report["metadata"]["resourceReport"],
+        disk_report["metadata"]["resourceReport"]
+    );
+    assert!(run(&["check", s(&google_out.join("assetMP.jpg"))])
+        .status
+        .success());
+
+    let apple_out = scratch.0.join("apple-single");
+    let apple = run(&[
+        "build",
+        s(&source),
+        "--target",
+        "apple",
+        "--pair-id",
+        "TESTPAIR1234",
+        "--out",
+        s(&apple_out),
+    ]);
+    assert!(
+        apple.status.success(),
+        "stdout={} stderr={}",
+        String::from_utf8_lossy(&apple.stdout),
+        String::from_utf8_lossy(&apple.stderr)
+    );
+    assert!(apple_out.join("asset-0.jpg").exists());
+    assert!(apple_out.join("asset-1.mov").exists());
+
+    // Explicit --parts without a movie is still invalid and must not be relaxed.
+    let parts_out = scratch.0.join("explicit-parts-no-movie");
+    let parts = run(&[
+        "build",
+        s(&source),
+        "--target",
+        "google-jpeg",
+        "--parts",
+        "--out",
+        s(&parts_out),
+    ]);
+    assert_eq!(parts.status.code(), Some(1));
+    assert!(!parts_out.exists());
+    let parts_json: serde_json::Value = serde_json::from_slice(&parts.stdout).unwrap();
+    assert_eq!(
+        parts_json["metadata"]["error"]["code"], "invalidRequest",
+        "{parts_json}"
+    );
+
+    // dry-run of a single file also resolves the same default inputKind.
+    let dry = run(&["build", s(&source), "--target", "google-jpeg", "--dry-run"]);
+    assert!(
+        dry.status.success(),
+        "{}",
+        String::from_utf8_lossy(&dry.stdout)
+    );
+    let dry_json: serde_json::Value = serde_json::from_slice(&dry.stdout).unwrap();
+    assert_eq!(dry_json["metadata"]["canExecute"], true, "{dry_json}");
+}

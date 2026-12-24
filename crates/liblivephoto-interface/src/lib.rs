@@ -905,6 +905,14 @@ fn execute(
                 return Ok(ok(metadata, Vec::new()));
             }
             let output = plan.execute().map_err(|e| e.to_string())?;
+            // Non-dry-run results must report post-execution dispositions (e.g.
+            // Dropped / sidecar Preserved) rather than the pre-execution snapshot.
+            metadata["resourceReport"] = json!(output
+                .report
+                .resources
+                .iter()
+                .map(|r| json!({"resourceId":r.resource.map(|id|id.0),"disposition":format!("{:?}",r.disposition),"reason":r.reason}))
+                .collect::<Vec<_>>());
             if pvt {
                 if v["unmapped"].as_str() == Some("sidecars") {
                     return Err(

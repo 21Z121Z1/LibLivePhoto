@@ -48,6 +48,7 @@ llp build still.heic --movie video.mp4 --time 13/16 --target google-heif --relab
 llp build IMG_0010.HEIC --movie IMG_0010.MOV --target apple-pvt --out IMG_0010.pvt
 llp parse IMG_0010.pvt
 llp build motion.jpg --pair-id 11111111-2222-4333-8444-555555555555 --target apple-pvt --out motion.pvt
+llp build motion.jpg --target google-jpeg --out new-built-single
 ```
 
 - `google-jpeg`, `google-heif`, and `google-avif` write `assetMP.jpg`, `assetMP.heic`, and `assetMP.avif`, respectively. The suffix follows the Motion Photo 1.0 naming recommendation. `--relabel-video-brand mp42` edits the embedded video's `ftyp` major brand on these targets. The edit preserves `qt  `, the compatible-brand list, and all tracks.
@@ -55,6 +56,9 @@ llp build motion.jpg --pair-id 11111111-2222-4333-8444-555555555555 --target app
 - An existing Apple pair keeps its bytes, including the MakerNote identifier, `com.apple.quicktime.content.identifier`, and still-image-time. For a Motion Photo or `--parts` input, supply `--pair-id ID` to write the same identifier into the still and movie. Pick a target matching the original still encoding.
 - `preserve` copies the source. `samsung-jpeg-sef` writes direct SEF JPEG. See [Format support](FORMAT_SUPPORT.md).
 - The default plan rejects unmapped resources. Choose `--sidecars` to write them separately or `--allow-drop` to record and omit them. For `.pvt`, use `--allow-drop` when omission is intentional, or `apple` to retain sidecars. A `.pvt` report goes to stdout outside the package.
+- Without `--movie`, a single Motion Photo or `.pvt` input builds with the default `inputKind` (`"single"`); pass `--parts` with an explicit association or `--movie` to build from separate still and movie parts.
+- For non-dry-run builds, `metadata.resourceReport` and `report.json` record one final disposition per resource (`Dropped`, sidecar `Preserved`, `Rewritten`, or `Preserved`) after execution. `strip` and `build` keep a JPEG still's declared and MPF-referenced auxiliary items and only retain an XMP `Item:Padding` gap when its trailing bytes are all-zero fill of the declared length; non-zero bytes inside `Item:Padding` (such as embedded SEF records or a second video) are excluded and `Item:Padding` is set to `0`.
+
 - `--dry-run` returns the conversion plan, including blockers and resource dispositions, before writing any media.
 
 ## Extract media and metadata

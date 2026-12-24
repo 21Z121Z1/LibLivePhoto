@@ -388,23 +388,58 @@ fn missing_pair_identity_or_time_and_transcode_targets_are_reported() {
 #[test]
 fn near_capacity_vendor_exif_survives_in_explicit_sidecar_with_raw_orientation() {
     let movie = common::movie(1000, 1);
-    let mut jpeg = common::jpeg(&common::xmp(movie.len(), 123_000, ""));
-    let mut tiff = b"II*\0\x08\0\0\0".to_vec();
-    tiff.extend_from_slice(&1u16.to_le_bytes());
-    tiff.extend_from_slice(&[0x12, 1, 3, 0, 1, 0, 0, 0, 0, 0, 0, 0]);
-    tiff.extend_from_slice(&[0; 4]);
-    tiff.resize(65_400, 0x5a);
-    let exif = [b"Exif\0\0".as_slice(), tiff.as_slice()].concat();
-    let segment = [
-        vec![255, 225],
-        ((exif.len() + 2) as u16).to_be_bytes().to_vec(),
-        exif.clone(),
-    ]
-    .concat();
-    jpeg.splice(2..2, segment);
-    let input = [jpeg, movie].concat();
+    let jpeg = common::jpeg(&common::xmp(movie.len(), 123_000, ""));
+    let build_jpeg_with_tiff = |size: usize| {
+        let mut tiff = b"II*\0\x08\0\0\0".to_vec();
+        tiff.extend_from_slice(&1u16.to_le_bytes());
+        tiff.extend_from_slice(&[0x12, 1, 3, 0, 1, 0, 0, 0, 0, 0, 0, 0]);
+        tiff.extend_from_slice(&[0; 4]);
+        tiff.resize(size, 0x5a);
+        let exif = [b"Exif\0\0".as_slice(), tiff.as_slice()].concat();
+        let segment = [
+            vec![255, 225],
+            ((exif.len() + 2) as u16).to_be_bytes().to_vec(),
+            exif.clone(),
+        ]
+        .concat();
+        let mut with_exif = jpeg.clone();
+        with_exif.splice(2..2, segment);
+        (with_exif, exif)
+    };
+    // Replacing the MakerNote and rebuilding ExifIFD adds IFD structure: at 65436 raw
+    // TIFF bytes the rebuilt APP1 still fits (tiff.len() + 6 == 65532), while at
+    // 65437 raw bytes it exceeds 65,533 (tiff.len() + 6 == 65534) and must be externalized.
+    let (jpeg, exif) = build_jpeg_with_tiff(65437);
+    let input = [jpeg, movie.clone()].concat();
     let photo = MotionPhoto::parse(Input::SingleFile(&input), ParseOptions::strict()).unwrap();
     let pairing = PairingPolicy::Set("CAPACITY".into());
+    let (fits_jpeg, _fits_exif) = build_jpeg_with_tiff(65436);
+    let fits_input = [fits_jpeg, movie.clone()].concat();
+    let fits_photo =
+        MotionPhoto::parse(Input::SingleFile(&fits_input), ParseOptions::strict()).unwrap();
+    let fits_plan = fits_photo.plan(
+        TargetProfile::ApplePair,
+        WritePolicy {
+            pairing: pairing.clone(),
+            ..WritePolicy::default()
+        },
+    );
+    assert!(
+        fits_plan.can_execute(),
+        "boundary-1 rebuilt EXIF fits inline",
+    );
+    let fits_exif_id = fits_photo
+        .resources()
+        .find(|r| r.vendor_role.as_deref() == Some("JPEG EXIF"))
+        .unwrap()
+        .id;
+    assert!(fits_plan
+        .report()
+        .resources
+        .iter()
+        .any(|r| r.resource == Some(fits_exif_id)
+            && r.disposition == liblivephoto::Disposition::Rewritten));
+
     assert!(!photo
         .plan(
             TargetProfile::ApplePair,

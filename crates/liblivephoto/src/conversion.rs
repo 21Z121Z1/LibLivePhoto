@@ -447,6 +447,25 @@ impl<'a> MotionPhoto<'a> {
                 blockers.push("vivo pair target requires a pairing identifier (--pair-id)".into());
             }
         }
+        // apple_still rewrites JPEG EXIF inline (MakerNote replaced) whenever the
+        // rebuilt TIFF plus APP1 header fits in 65,533 bytes, and only externalizes
+        // oversized EXIF when the policy allows sidecars. Predict inline fit with
+        // the exact writer builder so plan and execute never disagree.
+        let apple_exif_fits_app1 = if target == TargetProfile::ApplePair
+            && self.format() != AssetFormat::AppleLivePhoto
+            && self.still().mime == "image/jpeg"
+        {
+            match (self.still_bytes(), report.pairing.identifier.as_deref()) {
+                (Ok(jpeg), Some(identifier)) => {
+                    crate::live_photo_still::build_live_photo_jpeg_exif(jpeg, identifier)
+                        .map(|tiff| tiff.len() + 6 <= 65_533)
+                        .unwrap_or(false)
+                }
+                _ => false,
+            }
+        } else {
+            false
+        };
         for r in self.resources() {
             let copy = target == TargetProfile::PreserveSource
                 || (target == TargetProfile::ApplePair
@@ -459,6 +478,7 @@ impl<'a> MotionPhoto<'a> {
                 && r.vendor_role
                     .as_deref()
                     .is_some_and(|n| n == "JPEG EXIF" || n.ends_with("(Exif)"));
+            let apple_rewritten_exif = rewritten_exif && apple_exif_fits_app1;
             // Vendor writers preserve independent auxiliary resources only as
             // explicit sidecars. Keep their plan mapping aligned with the
             // low-level writers' independent-resource predicate.
@@ -481,9 +501,10 @@ impl<'a> MotionPhoto<'a> {
                     ))
                 || (target == TargetProfile::SamsungJpegSef
                     && r.provenance.evidence.starts_with("Samsung SEF"))
-                || (r.parent == Some(self.still().id) && !r.mime.starts_with("video/")))
+                || (r.parent == Some(self.still().id) && !r.mime.starts_with("video/"))
+                || apple_rewritten_exif)
                 && !vendor_extra
-                && !rewritten_exif
+                && (!rewritten_exif || apple_exif_fits_app1)
                 && !(target == TargetProfile::ApplePair
                     && !copy
                     && xmp
@@ -505,13 +526,13 @@ impl<'a> MotionPhoto<'a> {
                 } else if !copy
                     && (r.id == self.still().id
                         || target == TargetProfile::ApplePair && r.id == self.motion_video().id || xmp
-                        || matches!(r.vendor_role.as_deref(),Some("JPEG MPF" | "mpvd header")) || (target==TargetProfile::ApplePair && r.mime=="application/x-exif"))
+                        || matches!(r.vendor_role.as_deref(),Some("JPEG MPF" | "mpvd header")) || (target==TargetProfile::ApplePair && r.mime=="application/x-exif") || apple_rewritten_exif)
                 {
                     Disposition::Rewritten
                 } else {
                     Disposition::Preserved
                 },
-                reason: if !copy && native && (r.id==self.still().id || xmp || matches!(r.vendor_role.as_deref(),Some("JPEG MPF" | "mpvd header")) || target==TargetProfile::ApplePair && r.id==self.motion_video().id || target==TargetProfile::ApplePair && r.mime=="application/x-exif") {
+                reason: if !copy && native && (r.id==self.still().id || xmp || matches!(r.vendor_role.as_deref(),Some("JPEG MPF" | "mpvd header")) || target==TargetProfile::ApplePair && r.id==self.motion_video().id || target==TargetProfile::ApplePair && r.mime=="application/x-exif" || apple_rewritten_exif) {
                     "container metadata or references are rewritten; media preservation is checked separately".into()
                 } else if native {
                     "resource bytes remain in the native output".into()
@@ -675,8 +696,13 @@ impl ConversionPlan<'_, '_> {
                 sidecar_for: None,
             });
         } else if self.target == TargetProfile::AndroidJpeg {
-            let (source_still, items) =
+            let (raw_still, mut items) =
                 crate::jpeg_write::prepare_motion_still(self.photo.still_bytes()?)?;
+            let (source_still, retained_padding) =
+                crate::demux::still_with_clean_padding(raw_still, &items)?;
+            if let Some(primary) = items.first_mut() {
+                primary.padding = retained_padding;
+            }
             let video = self.photo.motion_video_bytes()?;
             let (video, relabeled) = prepared_video(video, self.video_major_brand)?;
             let video_mime = crate::motion_video::container_mime(&video)?.to_string();
@@ -1037,20 +1063,42 @@ impl ConversionPlan<'_, '_> {
                     bytes,
                     sidecar_for: Some(*id),
                 });
-                report.resources.push(ResourceConversion {
-                    resource: Some(*id),
-                    disposition: Disposition::Preserved,
-                    reason: "exact resource bytes retained in an explicit sidecar".into(),
-                });
+                // Update the plan-time Unmapped row in place so each resource has
+                // one final disposition in the post-execution report.
+                if let Some(entry) = report
+                    .resources
+                    .iter_mut()
+                    .find(|entry| entry.resource == Some(*id))
+                {
+                    entry.disposition = Disposition::Preserved;
+                    entry.reason = "exact resource bytes retained in an explicit sidecar".into();
+                } else {
+                    report.resources.push(ResourceConversion {
+                        resource: Some(*id),
+                        disposition: Disposition::Preserved,
+                        reason: "exact resource bytes retained in an explicit sidecar".into(),
+                    });
+                }
                 report
                     .evidence
                     .push(PreservationEvidence::ExtractedResourceBytesEqual);
             } else if self.policy.unmapped == UnmappedPolicy::DropExplicitly {
-                report.resources.push(ResourceConversion {
-                    resource: Some(*id),
-                    disposition: Disposition::Dropped,
-                    reason: "caller explicitly allowed the unmapped resource to be dropped".into(),
-                });
+                if let Some(entry) = report
+                    .resources
+                    .iter_mut()
+                    .find(|entry| entry.resource == Some(*id))
+                {
+                    entry.disposition = Disposition::Dropped;
+                    entry.reason =
+                        "caller explicitly allowed the unmapped resource to be dropped".into();
+                } else {
+                    report.resources.push(ResourceConversion {
+                        resource: Some(*id),
+                        disposition: Disposition::Dropped,
+                        reason: "caller explicitly allowed the unmapped resource to be dropped"
+                            .into(),
+                    });
+                }
             }
         }
         if self.target != TargetProfile::PreserveSource && !copy_pair {
