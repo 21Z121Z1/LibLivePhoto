@@ -892,6 +892,7 @@ class CratePublishTests(unittest.TestCase):
         manifest = {'version': '0.2.0', 'implementation_sha': SHA,
                     'assets': {f"{c['name']}-0.2.0.crate": '0' * 64 for c in self.crates}}
         with patch.object(sys, 'argv', argv), \
+                patch.dict(os.environ, {'GITHUB_REF': 'refs/heads/main'}), \
                 patch('publish_release.workspace_crates', return_value=[{**c, 'version': '0.2.0'} for c in self.crates]), \
                 patch('publish_release.verify_prepared_assets_local', return_value=manifest), \
                 patch('publish_release.source_identity', return_value=identity), \
