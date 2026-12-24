@@ -111,7 +111,7 @@ Vendor JPEG targets are available in the default build; `vivo-pair` requires a c
 - Track remuxing requires a nonfragmented MP4 or MOV without a top-level
   `sidx` box.
 - Legacy snapshot input is capped at 128 MiB, or 32 MiB for Android services. Supported single-file streaming paths allow up to 2 GiB; metadata and client response budgets remain separate.
-- The Rust core and `llp` are the supported interfaces in the 0.1 series.
+- The Rust core and `llp` are the supported interfaces in the 0.2 series.
   C/JNI, Android AAR, Swift, WASM, and `xdremux-compat` are experimental.
 
 ## Documentation and license
