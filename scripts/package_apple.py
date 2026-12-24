@@ -2,7 +2,7 @@
 """Create a local static XCFramework; no signing, release or publishing."""
 import hashlib,json,os,shutil,subprocess
 from pathlib import Path
-from package_native import dependency_notices, source_identity
+from package_native import cargo_target_dir, dependency_notices, source_identity
 ROOT=Path(__file__).resolve().parents[1]
 TARGETS=['aarch64-apple-ios','aarch64-apple-ios-sim','x86_64-apple-ios']
 def build_env():return {key:value for key,value in os.environ.items() if key!='SDKROOT'}
@@ -15,12 +15,13 @@ def target_sdk(target):
 def main():
     out=ROOT/'dist/apple';out.mkdir(parents=True,exist_ok=True)
     sdks={target:target_sdk(target) for target in TARGETS}
+    cargo_target=cargo_target_dir(ROOT)
     for target in TARGETS:run(['cargo','build','--locked','--release','-p','liblivephoto-native','--target',target],env={**build_env(),'SDKROOT':sdks[target],'IPHONEOS_DEPLOYMENT_TARGET':'16.0'})
     simulator=out/'liblivephoto_simulator.a'
-    run(['xcrun','lipo','-create',ROOT/'target/aarch64-apple-ios-sim/release/liblivephoto_native.a',ROOT/'target/x86_64-apple-ios/release/liblivephoto_native.a','-output',simulator])
+    run(['xcrun','lipo','-create',cargo_target/'aarch64-apple-ios-sim/release/liblivephoto_native.a',cargo_target/'x86_64-apple-ios/release/liblivephoto_native.a','-output',simulator])
     framework=out/'LibLivePhotoCore.xcframework'
     if framework.exists():raise RuntimeError('refusing to overwrite an existing XCFramework: '+str(framework))
-    run(['xcodebuild','-create-xcframework','-library',ROOT/'target/aarch64-apple-ios/release/liblivephoto_native.a','-headers',ROOT/'native/include','-library',simulator,'-headers',ROOT/'native/include','-output',framework])
+    run(['xcodebuild','-create-xcframework','-library',cargo_target/'aarch64-apple-ios/release/liblivephoto_native.a','-headers',ROOT/'native/include','-library',simulator,'-headers',ROOT/'native/include','-output',framework])
     license_files,licenses=dependency_notices()
     for name,path in license_files.items():
         dest=framework/name;dest.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(path,dest)

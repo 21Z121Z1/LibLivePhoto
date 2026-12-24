@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+from package_native import cargo_target_dir
 import subprocess
 import tempfile
 
@@ -24,7 +25,7 @@ def main():
          ROOT / "scripts/timed_metadata_reference_probe.cc",
          source / "lib/core/motion_photo/src/motion_photo_mp4/mp4_box_reader.cc", "-o", reference])
     subprocess.run(["cargo", "build", "--locked", "-p", "liblivephoto", "--example", "timed_metadata_probe"], cwd=ROOT, check=True)
-    rust = ROOT / "target/debug/examples/timed_metadata_probe"
+    rust = cargo_target_dir(ROOT) / "debug/examples/timed_metadata_probe"
     fixtures = output / "fixtures"
     run([rust, "fixtures", fixtures])
     # Independently enumerated half-open intervals: (source index, start, duration).

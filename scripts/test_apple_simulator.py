@@ -2,6 +2,7 @@
 """Run Swift->static Rust in a newly created, owned iOS simulator."""
 import argparse,json,os,platform,re,shutil,subprocess,uuid
 from pathlib import Path
+from package_native import cargo_target_dir
 ROOT=Path(__file__).resolve().parents[1]
 def run(args,**kwargs):
     kwargs.setdefault('timeout',180)
@@ -59,7 +60,7 @@ def main(argv=None):
     source=out/'main.swift';shutil.copyfile(ROOT/'apple/Acceptance/BridgeSimulator.swift',source)
     binary=out/'native-bridge'
     run(['xcrun','swiftc','-sdk',sdk,'-target',arch+'-apple-ios16.0-simulator',ROOT/'apple/Sources/LibLivePhotoApple/Contracts.swift',ROOT/'apple/Sources/LibLivePhotoApple/RustCoreBridge.swift',ROOT/'apple/Tests/LibLivePhotoAppleTests/SyntaxContracts.swift',source,
-         '-Xlinker','-force_load','-Xlinker',ROOT/'target'/rust/'release/liblivephoto_native.a','-Xlinker','-export_dynamic','-o',binary],env={**os.environ,'SDKROOT':sdk})
+         '-Xlinker','-force_load','-Xlinker',cargo_target_dir(ROOT)/rust/'release/liblivephoto_native.a','-Xlinker','-export_dynamic','-o',binary],env={**os.environ,'SDKROOT':sdk})
     runtimes=json.loads(run(['xcrun','simctl','list','runtimes','--json']))['runtimes']
     available=[r for r in runtimes if r.get('isAvailable') and 'SimRuntime.iOS-' in r['identifier'] and tuple(map(int,r['version'].split('.')))>=(16,0)]
     if not available:raise RuntimeError('installed Xcode has no available iOS Simulator runtime; SDK compile alone is not runtime acceptance')

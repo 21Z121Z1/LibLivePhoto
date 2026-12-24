@@ -9,6 +9,7 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+from package_native import cargo_target_dir
 import shlex
 import subprocess
 import tempfile
@@ -82,7 +83,7 @@ def main():
     reference = output / "reference-probe"
     run(["c++", "-std=c++17", "-I" + str(source), ROOT / "scripts/google_reference_probe.cc", "-o", reference, *libraries], cwd=build)
     run(["cargo", "build", "--locked", "-p", "liblivephoto", "--example", "core_probe"], cwd=ROOT)
-    rust = ROOT / "target/debug/examples/core_probe"
+    rust = cargo_target_dir(ROOT) / "debug/examples/core_probe"
     fixtures = source / "lib/core/motion_photo/testdata"
     cases = [fixtures / name for name in [
         "motion_photo.MP.jpg", "motion_photo_single_video_track.MP.jpg",

@@ -7,6 +7,13 @@ import argparse,hashlib,json,os,platform,subprocess,sys,zipfile
 from pathlib import Path
 import tomllib
 ROOT=Path(__file__).resolve().parents[1]
+
+def cargo_target_dir(root=ROOT):
+    """Resolve Cargo's effective target directory (honors CARGO_TARGET_DIR and Cargo config)."""
+    metadata = json.loads(subprocess.check_output(
+        ['cargo', 'metadata', '--locked', '--no-deps', '--format-version', '1'],
+        cwd=root, text=True))
+    return Path(metadata['target_directory'])
 def run(args):subprocess.run(list(map(str,args)),cwd=ROOT,check=True)
 def source_identity():
     return {'implementation_sha':subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip(),
@@ -51,7 +58,7 @@ def main():
     p=argparse.ArgumentParser();p.add_argument('--compiler-java-home');a=p.parse_args()
     run(['cargo','build','--locked','--release','-p','liblivephoto-native','-p','liblivephoto-cli'])
     run([sys.executable,ROOT/'scripts/package_java.py',*(['--compiler-java-home',a.compiler_java_home] if a.compiler_java_home else [])])
-    target=ROOT/'target/release'
+    target=cargo_target_dir(ROOT)/'release'
     os_name=platform.system().lower();arch=platform.machine().lower()
     lib={'windows':'livephoto_native.dll','darwin':'liblivephoto_native.dylib'}.get(os_name,'liblivephoto_native.so')
     static='livephoto_native.lib' if os_name=='windows' else 'liblivephoto_native.a'

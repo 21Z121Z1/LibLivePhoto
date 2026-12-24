@@ -48,7 +48,7 @@ class AcceptanceGates(unittest.TestCase):
                 if args[:2]==['xcrun','--sdk']:return '/unit/iPhoneSimulator26.5.sdk\n'
                 if args[:2]==['xcrun','swiftc']:return ''
                 return '{"runtimes":[]}'
-            with patch.object(harness,'ROOT',root),patch.object(harness,'run',side_effect=command):
+            with patch.object(harness,'ROOT',root),patch.object(harness,'cargo_target_dir',return_value=root/'target'),patch.object(harness,'run',side_effect=command):
                 with self.assertRaisesRegex(RuntimeError,'no available iOS Simulator runtime'):harness.main([])
             self.assertEqual(json.loads(receipt.read_text())['result'],'not_executed')
 
@@ -101,7 +101,7 @@ class AcceptanceGates(unittest.TestCase):
                 cleanup.append(args)
                 return subprocess.CompletedProcess(args,1 if delete_failure and args[2]=='delete' else 0)
             error=None
-            with patch.object(harness,'ROOT',root),patch.object(harness,'run',side_effect=command),patch.object(harness,'logged',side_effect=logged),patch.object(harness,'diagnostics'),patch.object(harness.subprocess,'run',side_effect=clean_command):
+            with patch.object(harness,'ROOT',root),patch.object(harness,'cargo_target_dir',return_value=root/'target'),patch.object(harness,'run',side_effect=command),patch.object(harness,'logged',side_effect=logged),patch.object(harness,'diagnostics'),patch.object(harness.subprocess,'run',side_effect=clean_command):
                 try:harness.main([])
                 except (RuntimeError,subprocess.CalledProcessError) as caught:error=caught
             receipt=json.loads((root/'dist/apple/simulator-acceptance/runtime-receipt.json').read_text())

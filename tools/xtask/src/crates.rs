@@ -1,8 +1,8 @@
 use crate::consumer;
 use crate::sha256;
 use crate::support::{
-    argv, checked, command, copy_self, ensure, executable, git, git_text, json_array, json_str,
-    list_files, output, read_json, write_json, Result, Temp,
+    argv, cargo_target_dir, checked, command, copy_self, ensure, executable, git, git_text,
+    json_array, json_str, list_files, output, read_json, write_json, Result, Temp,
 };
 use serde_json::{json, Map, Value};
 use std::collections::BTreeSet;
@@ -167,7 +167,7 @@ pub fn verify(root: &Path, allow_dirty: bool, archives: Option<PathBuf>) -> Resu
     }
     let archives = match archives {
         Some(path) => std::env::current_dir()?.join(path),
-        None => root.join("target/package"),
+        None => cargo_target_dir(root)?.join("package"),
     };
     let scratch = Temp::new("liblivephoto-crates-")?;
     let directory = scratch.path();
