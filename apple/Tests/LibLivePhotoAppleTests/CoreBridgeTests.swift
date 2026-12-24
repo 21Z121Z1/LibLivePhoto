@@ -40,11 +40,10 @@ final class CoreBridgeTests: XCTestCase {
         let bridge = try RustCoreBridge(libraryURL: URL(fileURLWithPath: path))
         let still = try Data(contentsOf: Bundle.module.url(forResource: "apple-still", withExtension: "jpg", subdirectory: "Fixtures")!)
         let movie = try Data(contentsOf: Bundle.module.url(forResource: "apple-paired", withExtension: "mov", subdirectory: "Fixtures")!)
-        let baseline = try bridge.inspect(primary: still, movie: movie, declaredParts: true)
-        let manifest = try baseline.inspectionManifest()
-        let time = try XCTUnwrap(manifest.photoTime)
+        let time = try ExactTime(value: 1, timescale: 7)
         let sync = try bridge.inspect(primary: still, movie: movie, declaredParts: true, photoTime: time)
         XCTAssertTrue(sync.success)
+        XCTAssertEqual(try sync.inspectionManifest().photoTime, time)
         let done = expectation(description: "async inspect with declared parts and exact photo time")
         var asyncResult: Result<CoreOperationResult, Error>?
         let operation = bridge.inspectAsync(primary: still, movie: movie, declaredParts: true, photoTime: time, queue: DispatchQueue(label: "core-bridge-async-parts")) { result in
@@ -53,6 +52,7 @@ final class CoreBridgeTests: XCTestCase {
         wait(for: [done], timeout: 20)
         XCTAssertNotEqual(operation.state, .running)
         let decoded = try XCTUnwrap(asyncResult).get()
+        XCTAssertEqual(try decoded.inspectionManifest().photoTime, time)
         XCTAssertEqual(decoded.success, sync.success)
         XCTAssertEqual(decoded.headerJSON, sync.headerJSON)
         XCTAssertEqual(decoded.files.count, sync.files.count)
