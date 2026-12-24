@@ -27,7 +27,8 @@ public final class NativeResult {
     if(budget<16||budget>320*1024*1024)throw new IOException("invalid response budget");ByteArrayOutputStream bytes=new ByteArrayOutputStream();byte[] chunk=new byte[65536];int total=0,n;
     while((n=input.read(chunk))!=-1){if(n==0)throw new IOException("response read made no progress");if(n>budget-total)throw new IOException("response budget exceeded");bytes.write(chunk,0,n);total+=n;}return decode(bytes.toByteArray());
   }
-  public static NativeResult failure(String message){Map<String,Object> metadata=new LinkedHashMap<>();metadata.put("error",message);Map<String,Object> root=new LinkedHashMap<>();root.put("success",false);root.put("metadata",metadata);return new NativeResult(false,Json.write(root),metadata,new ArrayList<OutputFile>());}
+  public static NativeResult failure(String message){return failure("nativeError",message);}
+  public static NativeResult failure(String code,String message){Map<String,Object> error=new LinkedHashMap<>();error.put("code",code);error.put("message",message);Map<String,Object> metadata=new LinkedHashMap<>();metadata.put("success",false);metadata.put("error",error);Map<String,Object> root=new LinkedHashMap<>();root.put("success",false);root.put("metadata",metadata);return new NativeResult(false,Json.write(root),metadata,new ArrayList<OutputFile>());}
   private static byte[] field(DataInputStream in,int max)throws IOException {int length=in.readInt();if(length<0||length>max||length>in.available())throw new IOException("invalid native response field");byte[] bytes=new byte[length];in.readFully(bytes);return bytes;}
   private static String text(byte[] bytes)throws IOException{return StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString();}
   @SuppressWarnings("unchecked")

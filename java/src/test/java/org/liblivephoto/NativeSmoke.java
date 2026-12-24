@@ -1,5 +1,5 @@
 package org.liblivephoto;
-import java.io.*;import java.nio.channels.FileChannel;import java.nio.file.*;import java.util.*;import java.util.concurrent.atomic.*;
+import java.io.*;import java.lang.reflect.*;import java.nio.channels.FileChannel;import java.nio.file.*;import java.util.*;import java.util.concurrent.atomic.*;
 /** Actual JVM/JNI acceptance; deliberately no test framework dependency. */
 public final class NativeSmoke {
   private static void check(boolean v,String message){if(!v)throw new AssertionError(message);}
@@ -52,8 +52,119 @@ public final class NativeSmoke {
     }
   }
 
+
+  private static void nativeResultFailureAndBudgetContracts(NativeEngine engine) throws Exception {
+    NativeResult structured = NativeResult.failure("ioError", "disk full");
+    ByteArrayOutputStream wire = new ByteArrayOutputStream();
+    structured.writeEnvelope(wire);
+    NativeResult decoded = NativeResult.readEnvelope(new ByteArrayInputStream(wire.toByteArray()), 1 << 20);
+    check(!decoded.success && Boolean.FALSE.equals(decoded.metadata.get("success")), "failure envelope success flag mismatch");
+    check(decoded.metadata.get("error") instanceof Map<?, ?>, "failure error must be structured map");
+    Map<?, ?> error = (Map<?, ?>) decoded.metadata.get("error");
+    check(error.size() == 2 && error.containsKey("code") && error.containsKey("message"), "failure error keys mismatch: " + error.keySet());
+    check("ioError".equals(error.get("code")) && "disk full".equals(error.get("message")), "failure code/message mismatch");
+
+    NativeResult realFailure = engine.parse(Input.bytes(new byte[]{1, 2, 3}));
+    check(!realFailure.success && realFailure.metadata.get("error") instanceof Map<?, ?>, "core failure also uses structured error");
+    Map<?, ?> realError = (Map<?, ?>) realFailure.metadata.get("error");
+    check(realError.containsKey("code") && realError.containsKey("message"), "core error missing code/message");
+
+    for (int budget : new int[]{15, 320 * 1024 * 1024 + 1}) {
+      try {
+        NativeResult.readEnvelope(new ByteArrayInputStream(new byte[32]), budget);
+        throw new AssertionError("invalid budget accepted: " + budget);
+      } catch (IOException expected) {
+        check("invalid response budget".equals(expected.getMessage()), "unexpected budget error: " + expected.getMessage());
+      }
+    }
+    try {
+      NativeResult.readEnvelope(new ByteArrayInputStream(new byte[65_536]), 65_536);
+      throw new AssertionError("exact-budget envelope without LLP1 magic succeeded");
+    } catch (IOException expected) {
+      check("native protocol mismatch".equals(expected.getMessage()), "exact budget was rejected by stream reader: " + expected.getMessage());
+    }
+    try {
+      NativeResult.readEnvelope(new ByteArrayInputStream(new byte[65_537]), 65_536);
+      throw new AssertionError("budget+1 envelope succeeded");
+    } catch (IOException expected) {
+      check("response budget exceeded".equals(expected.getMessage()), "unexpected over-budget error: " + expected.getMessage());
+    }
+    try {
+      // 160 MiB is the Android client's documented budget: the parameter must be accepted and
+      // readEnvelope must stream in bounded 64 KiB chunks rather than allocating 160 MiB upfront.
+      NativeResult.readEnvelope(new ByteArrayInputStream(new byte[0]), 160 * 1024 * 1024);
+      throw new AssertionError("empty stream must fail EOF");
+    } catch (EOFException expected) {
+      check(true, "160 MiB budget accepted");
+    }
+  }
+
+  private static void jniPendingExceptionAndStreamRangeContracts(NativeEngine engine) throws Exception {
+    Method nativeProcess = NativeEngine.class.getDeclaredMethod("nativeProcess", String.class, byte[].class, byte[].class);
+    nativeProcess.setAccessible(true);
+
+    // Empirically verify how jni 0.21.1 handles null JString / JByteArray: jni crate rejects null
+    // handles before calling JNI methods, so no JVM pending exception remains and Rust returns a
+    // non-null structured failure envelope instead of null. In both acceptable modes (structured
+    // envelope or JVM NullPointerException), nativeProcess must never return unexplained null.
+    boolean sawStructured = false;
+    try {
+      Object raw = nativeProcess.invoke(null, null, new byte[4], new byte[4]);
+      check(raw != null, "nativeProcess must never return null without a JVM exception");
+      NativeResult envelope = NativeResult.decode((byte[]) raw);
+      System.out.println("JNI-NULL-REQUEST-ENVELOPE=" + envelope.headerJson);
+      check(!envelope.success && envelope.metadata.get("error") instanceof Map<?, ?>,
+          "null request must produce structured failure metadata");
+      Map<?, ?> err = (Map<?, ?>) envelope.metadata.get("error");
+      check(err.get("code") instanceof String && !((String) err.get("code")).isEmpty(), "failure code must be non-empty");
+      check(err.get("message") instanceof String, "failure message must be string");
+      sawStructured = true;
+    } catch (InvocationTargetException target) {
+      check(target.getCause() instanceof NullPointerException, "unexpected cause for null request: " + target.getCause());
+    }
+    check(sawStructured, "expected structured failure envelope for null JString on this jni runtime");
+    check(engine.version().success, "JNI thread state must remain clean after null request handling");
+
+    try {
+      Object raw = nativeProcess.invoke(null, "{\"action\":\"probe\"}", null, new byte[1]);
+      check(raw != null, "nativeProcess(null primary) returned null without JVM exception");
+      NativeResult env2 = NativeResult.decode((byte[]) raw);
+      System.out.println("JNI-NULL-PRIMARY-ENVELOPE=" + env2.headerJson);
+      check(!env2.success && env2.metadata.get("error") instanceof Map<?, ?>, "null primary must fail cleanly");
+    } catch (InvocationTargetException target) {
+      check(target.getCause() instanceof NullPointerException, "unexpected cause for null primary: " + target.getCause());
+    }
+    check(engine.version().success, "JNI call after null primary handling failed");
+
+    // Direct nativeProcess bypasses Java wrapper's request.length() check: 1 MiB+1 chars must hit JNI inputLimit.
+    char[] bigChars = new char[1024 * 1024 + 1];
+    Arrays.fill(bigChars, ' ');
+    Object bigRaw = nativeProcess.invoke(null, new String(bigChars), new byte[0], new byte[0]);
+    check(bigRaw != null, "oversized direct JNI request returned null");
+    NativeResult bigEnv = NativeResult.decode((byte[]) bigRaw);
+    check(!bigEnv.success && bigEnv.metadata.get("error") instanceof Map<?, ?>, "oversized direct JNI request must fail");
+    Map<?, ?> bigErr = (Map<?, ?>) bigEnv.metadata.get("error");
+    check("inputLimit".equals(bigErr.get("code")), "expected inputLimit code for oversized JNI request, got: " + bigErr.get("code"));
+
+    Method validate = NativeEngine.class.getDeclaredMethod("validateStreamRange", int.class, long.class, long.class);
+    validate.setAccessible(true);
+    long twoGiB = 2L * 1024 * 1024 * 1024;
+    validate.invoke(null, 10, 0L, twoGiB);
+    validate.invoke(null, 10, 1_048_576L, twoGiB - 1_048_576L);
+    for (long[] bad : new long[][]{{0L, twoGiB + 1}, {Long.MAX_VALUE - 5L, 10L}}) {
+      try {
+        validate.invoke(null, 10, bad[0], bad[1]);
+        throw new AssertionError("invalid 2 GiB streaming range accepted: " + Arrays.toString(bad));
+      } catch (InvocationTargetException target) {
+        check(target.getCause() instanceof IOException
+            && "invalid streaming input range".equals(target.getCause().getMessage()),
+            "unexpected validateStreamRange rejection: " + target.getCause());
+      }
+    }
+  }
+
   public static void main(String[] args)throws Exception{
-    Path demo=Paths.get(args[0]);NativeEngine engine=new NativeEngine();check(engine.version().success,"native version");byte[] still=Files.readAllBytes(demo.resolve("cover.jpg")),movie=Files.readAllBytes(demo.resolve("motion.mp4"));
+    Path demo=Paths.get(args[0]);NativeEngine engine=new NativeEngine();check(engine.version().success,"native version");nativeResultFailureAndBudgetContracts(engine);jniPendingExceptionAndStreamRangeContracts(engine);byte[] still=Files.readAllBytes(demo.resolve("cover.jpg")),movie=Files.readAllBytes(demo.resolve("motion.mp4"));
     NativeResult built=engine.build(Input.bytes(still),Input.bytes(movie),new ExactTime(13,16),"google-jpeg");check(built.success,"native build: "+built.headerJson);byte[] motion=built.files.get(0).copyBytes();NativeResult parsed=engine.parse(Input.bytes(motion));check(parsed.success,"native parse");check(parsed.headerJson.contains("812500"),"exact parsed photo time");NativeResult extracted=engine.extract(Input.bytes(motion),false,true,false);check(extracted.success&&Arrays.equals(movie,extracted.files.get(0).copyBytes()),"byte-exact JNI extraction");check(engine.metadata(Input.path(demo.resolve("motion-photo.jpg"))).success,"metadata path");
     Path wrapped=Files.createTempFile("liblivephoto-jni-",".bin");try{try(OutputStream out=Files.newOutputStream(wrapped)){out.write(new byte[13]);out.write(motion);out.write(new byte[4]);}try(FileChannel channel=FileChannel.open(wrapped,StandardOpenOption.READ)){channel.position(7);NativeResult range=engine.metadata(Input.range(channel,13,motion.length));check(range.success,"descriptor/range metadata");check(channel.position()==7&&channel.isOpen(),"borrowed descriptor ownership/cursor");}}
     finally{Files.delete(wrapped);}
@@ -75,7 +186,9 @@ public final class NativeSmoke {
     for(int i=0;i<32;i++){NativeResult loop=engine.parse(Input.bytes(motion));check(loop.success,"repeated JNI response lifetime");}
     ByteArrayOutputStream wire=new ByteArrayOutputStream();extracted.writeEnvelope(wire);NativeResult transported=NativeResult.readEnvelope(new ByteArrayInputStream(wire.toByteArray()),wire.size());check(transported.success&&Arrays.equals(movie,transported.files.get(0).copyBytes()),"streamed response preserves original payload");
     try{NativeResult.readEnvelope(new ByteArrayInputStream(wire.toByteArray()),16);throw new AssertionError("stream budget ignored");}catch(IOException expected){}
-    wire.reset();NativeResult.failure("service error \"quoted\" ").writeEnvelope(wire);check(!NativeResult.decode(wire.toByteArray()).success,"structured transport failure");
+    wire.reset();NativeResult.failure("service error \"quoted\" ").writeEnvelope(wire);NativeResult decodedFailure=NativeResult.decode(wire.toByteArray());check(!decodedFailure.success&&Boolean.FALSE.equals(decodedFailure.metadata.get("success")),"structured transport failure");
+    Object failureError=decodedFailure.metadata.get("error");check(failureError instanceof Map,"transport failure error object");Map<?,?> failureFields=(Map<?,?>)failureError;check("nativeError".equals(failureFields.get("code"))&&"service error \"quoted\" ".equals(failureFields.get("message")),"transport failure code/message");
+    NativeResult coded=NativeResult.failure("ioError","disk full");check(!coded.success&&coded.metadata.get("error") instanceof Map&&"ioError".equals(((Map<?,?>)coded.metadata.get("error")).get("code"))&&"disk full".equals(((Map<?,?>)coded.metadata.get("error")).get("message"))&&coded.files.isEmpty(),"explicit failure code");
     Path bindings=demo.getParent().getParent().getParent().resolve("fixtures/bindings");byte[] rawAgtm=Files.readAllBytes(bindings.resolve("agtm-raw.bin"));
     NativeResult album=engine.metadata(Input.path(bindings.resolve("camera-album.jpg")));check(album.success&&Boolean.FALSE.equals(album.metadata.get("verifiedMotion")),"camera footer alone is not verified motion");boolean foundAlbum=false;
     for(Object decoded:(List<?>)album.metadata.get("decoded")){Map<?,?> item=(Map<?,?>)decoded;if("camera_album".equals(item.get("provider"))){Map<?,?> value=(Map<?,?>)item.get("value");check("31".equals(value.get("imageTime"))&&Boolean.FALSE.equals(value.get("pairingVerified"))&&String.valueOf(value.get("rawJson")).contains("1.234567890123456789e100"),"raw footer/time/identity projection across JNI");foundAlbum=true;}}
