@@ -6,6 +6,10 @@ on:
     paths-ignore:
       - '**/*.md'
       - 'docs/**'
+      - '.agents/**'
+      - '.github/workflows/docs.yml'
+      - 'scripts/check_markdown_links.py'
+      - 'scripts/check_translations.py'
 permissions:
   contents: read
 concurrency:
@@ -14,6 +18,7 @@ concurrency:
 jobs:
   apple:
     runs-on: macos-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -54,6 +59,7 @@ jobs:
             dist/apple/simulator-acceptance/*receipt.json
   web:
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
