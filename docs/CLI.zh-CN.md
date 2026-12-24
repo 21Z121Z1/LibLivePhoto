@@ -48,6 +48,7 @@ llp build still.heic --movie video.mp4 --time 13/16 --target google-heif --relab
 llp build IMG_0010.HEIC --movie IMG_0010.MOV --target apple-pvt --out IMG_0010.pvt
 llp parse IMG_0010.pvt
 llp build motion.jpg --pair-id 11111111-2222-4333-8444-555555555555 --target apple-pvt --out motion.pvt
+llp build motion.jpg --target google-jpeg --out new-built-single
 ```
 
 - `google-jpeg`、`google-heif`、`google-avif` 分别生成 `assetMP.jpg`、`assetMP.heic`、`assetMP.avif`，后缀遵循 Motion Photo 1.0 命名建议。`--relabel-video-brand mp42` 可在这三个目标中就地修改内嵌视频的 `ftyp` 主品牌，保留 `qt  `、兼容品牌列表及全部轨道。
@@ -55,6 +56,9 @@ llp build motion.jpg --pair-id 11111111-2222-4333-8444-555555555555 --target app
 - 已配对的 Apple 文件按原字节复制，保留 MakerNote 标识符、`com.apple.quicktime.content.identifier` 和 still-image-time。输入是动态照片或用 `--parts` 关联的素材时，传入 `--pair-id ID`，将同一标识符写入静图和视频。选择与静图原编码相符的目标。
 - `preserve` 复制源文件，`samsung-jpeg-sef` 写入直接记录式 SEF JPEG。详见[格式支持](FORMAT_SUPPORT.zh-CN.md)。
 - 默认计划会拒绝无法映射的资源。用 `--sidecars` 单独保存，或用 `--allow-drop` 记录后省略。生成 `.pvt` 时可用 `--allow-drop` 明确省略，需保留侧车文件时改用 `apple`。`.pvt` 的报告写到标准输出。
+- 不带 `--movie` 的单个动态照片或 `.pvt` 输入使用默认 `inputKind`（`"single"`）直接构建；普通静图与视频分开传入时请用 `--parts` 显式关联或传入 `--movie`。
+- 非 dry-run 构建完成后，`metadata.resourceReport` 和 `report.json` 按每个资源一条记录给出最终处置状态（`Dropped`、侧车 `Preserved`、`Rewritten` 或 `Preserved`）。`strip` 与 `build` 保留 JPEG 静图的已声明及 MPF 引用的辅助项，仅当 `Item:Padding` 间隙的末尾字节恰好是对应长度的全零填充时才保留该间隙；间隙中的非零字节（如嵌入的 SEF 记录或第二路视频）会被剔除并将 `Item:Padding` 置为 `0`。
+
 - `--dry-run` 返回转换计划，包括阻断原因和资源处理结果，生成媒体文件之前即可查看。
 
 ## 提取媒体和元数据
