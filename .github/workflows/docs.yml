@@ -1,19 +1,16 @@
 name: Docs
-# Repo-relative link check for changes under **/*.md and docs/**.
-# main has no required status checks. A required check on a path-filtered
-# workflow stays pending for a docs-only pull request unless a job here uses
-# that workflow name and job name. One workflow file can supply only one name.
+# Repo-relative link and translation checks.
+# Every main push runs Docs together with Verify, Apple/Web and Android so any
+# exact-main SHA has all four release-gate workflows. Pull requests keep path
+# filters to save runner minutes on docs-only changes.
 on:
   push:
-    paths:
-      - '**/*.md'
-      - 'docs/**'
-      - 'scripts/check_translations.py'
-      - 'scripts/check_markdown_links.py'
+    branches: [main]
   pull_request:
     paths:
       - '**/*.md'
       - 'docs/**'
+      - '.github/workflows/docs.yml'
       - 'scripts/check_translations.py'
       - 'scripts/check_markdown_links.py'
 permissions:

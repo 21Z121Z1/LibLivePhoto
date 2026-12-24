@@ -7,9 +7,8 @@ on:
         required: true
         type: string
       version:
-        description: Ordinary release version without v
+        description: Ordinary release version without v (must match workspace Cargo.toml)
         required: true
-        default: '0.1.0'
         type: string
 permissions:
   contents: read
@@ -20,6 +19,7 @@ concurrency:
 jobs:
   draft:
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     permissions:
       contents: write
       actions: read
@@ -39,12 +39,21 @@ jobs:
         with:
           ref: ${{ inputs.commit }}
           persist-credentials: false
+      - name: Verify exact checked-out head
+        env:
+          EXPECTED_HEAD: ${{ inputs.commit }}
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
       - name: Verify exact-main CI and prepare existing tested artifacts
-        run: python3 scripts/prepare_release.py --sha "$RELEASE_SHA" --version "$RELEASE_VERSION" --repo "$GH_REPO"
-      - name: Create draft only
-        shell: bash
-        run: |
-          gh release create "v$RELEASE_VERSION" \
-            --target "$RELEASE_SHA" --title "v$RELEASE_VERSION" --draft \
-            --notes-file "dist/release/$RELEASE_VERSION/notes.md" \
-            "dist/release/$RELEASE_VERSION/assets/"*
+        run: python3 scripts/prepare_release.py --sha "$RELEASE_SHA" --version "$RELEASE_VERSION" --repo "$GH_REPO" --allow-existing-draft --wait-seconds 2400
+      - name: Create or update draft only and verify uploaded bytes
+        run: python3 scripts/publish_release.py --mode draft --sha "$RELEASE_SHA" --version "$RELEASE_VERSION" --repo "$GH_REPO"
+      - name: Upload draft preparation receipts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-draft-evidence-${{ inputs.version }}
+          if-no-files-found: ignore
+          path: |
+            dist/release/${{ inputs.version }}/notes.md
+            dist/release/${{ inputs.version }}/draft-verification.json
+            dist/release/${{ inputs.version }}/assets/release-manifest.json

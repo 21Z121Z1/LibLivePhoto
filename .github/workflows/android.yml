@@ -1,9 +1,7 @@
 name: Android native services
 on:
   push:
-    paths-ignore:
-      - '**/*.md'
-      - 'docs/**'
+    branches: [main]
   pull_request:
     paths-ignore:
       - '**/*.md'
@@ -22,6 +20,10 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
+      - name: Verify exact checked-out head
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

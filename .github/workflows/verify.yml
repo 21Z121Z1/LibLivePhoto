@@ -2,9 +2,6 @@ name: Verify independent format library
 on:
   push:
     branches: [main]
-    paths-ignore:
-      - '**/*.md'
-      - 'docs/**'
   pull_request:
     paths-ignore:
       - '**/*.md'
@@ -41,6 +38,10 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
+      - name: Verify exact checked-out head
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
       - uses: dtolnay/rust-toolchain@1.88.0
       - uses: Swatinem/rust-cache@v2
         with:
@@ -60,6 +61,10 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
+      - name: Verify exact checked-out head
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
       - uses: dtolnay/rust-toolchain@1.90.0
       - uses: Swatinem/rust-cache@v2
         with:
@@ -265,3 +270,26 @@ jobs:
         with:
           name: sanitizer-coverage-logs
           path: evidence/local/ci-fuzz/*.log
+
+  sparse-publish-e2e:
+    name: Idempotent sparse registry publish and registry-only install
+    if: github.event_name != 'workflow_dispatch' || inputs.suite == 'all' || inputs.suite == 'crates'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Verify exact checked-out head
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+      - uses: dtolnay/rust-toolchain@1.90.0
+      - run: python3 scripts/test_local_sparse_publish.py --receipt dist/sparse-registry-e2e-receipt.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sparse-registry-e2e-receipt
+          path: dist/sparse-registry-e2e-receipt.json
+          if-no-files-found: ignore
