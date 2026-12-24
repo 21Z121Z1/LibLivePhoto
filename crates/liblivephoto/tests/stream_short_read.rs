@@ -24,9 +24,11 @@ impl Seek for ShortReader<'_> {
 #[test]
 fn short_reads_do_not_change_streaming_probe_results() {
     let mut corpus = Vec::new();
-    let syntax_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/syntax");
+    // Use the crate-packaged byte-identical fixture mirror so this test also runs
+    // inside extracted .crate archives under `xtask verify-crates`.
+    let syntax_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/data/fixtures/syntax");
     let mut paths: Vec<PathBuf> = std::fs::read_dir(&syntax_dir)
-        .expect("tracked syntax fixture directory exists")
+        .expect("packaged syntax fixture mirror directory exists")
         .filter_map(|entry| entry.ok().map(|e| e.path()))
         .filter(|p| {
             p.is_file()
@@ -38,23 +40,27 @@ fn short_reads_do_not_change_streaming_probe_results() {
         .collect();
     paths.sort();
     assert!(
-        paths.len() >= 20,
-        "expected tracked syntax fixtures, got {}",
+        paths.len() >= 4,
+        "expected packaged syntax mirror fixtures, got {}",
         paths.len()
     );
     for path in paths {
-        if let Ok(bytes) = std::fs::read(&path) {
-            corpus.push((
-                path.file_name().unwrap().to_string_lossy().into_owned(),
-                bytes,
-            ));
-        }
+        let bytes = std::fs::read(&path).expect("packaged syntax fixture readable");
+        corpus.push((
+            path.file_name().unwrap().to_string_lossy().into_owned(),
+            bytes,
+        ));
     }
     corpus.push(("synthetic-motion".into(), common::input(1_234_567, 2)));
     corpus.push(("synthetic-heif".into(), common::heif(b"heic")));
     corpus.push((
         "synthetic-sef".into(),
         common::sef(&[(1, "MotionPhoto", vec![0x42; 512])]),
+    ));
+    corpus.push(("synthetic-multi-track".into(), common::many_frame_movie(8, 2)));
+    corpus.push((
+        "synthetic-jpeg-xmp".into(),
+        common::jpeg(&common::xmp(512, 37, "")),
     ));
 
     for mode in [ParseMode::Strict, ParseMode::Compatible] {
