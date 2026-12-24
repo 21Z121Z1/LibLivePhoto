@@ -23,20 +23,55 @@ class CiPending(RuntimeError):
     """Exact-main jobs have not all finished yet; a bounded wait is allowed."""
 
 
+def gh_api_raw(endpoint):
+    return subprocess.run(['gh', 'api', endpoint], capture_output=True, text=True, timeout=90)
+
+
 def require_new_release(repo, version):
     for endpoint in (f'git/ref/tags/v{version}', f'releases/tags/v{version}'):
-        result = subprocess.run(['gh', 'api', f'repos/{repo}/{endpoint}'], capture_output=True, text=True, timeout=90)
+        result = gh_api_raw(f'repos/{repo}/{endpoint}')
         if result.returncode == 0:
             raise RuntimeError('release or tag already exists: v' + version)
         if 'HTTP 404' not in result.stderr:
             raise RuntimeError('cannot establish absence of release/tag: ' + result.stderr)
 
 
+def require_new_or_matching_draft(repo, version, sha, allow_existing_draft=False):
+    """Require an unused version, or (only when explicitly enabled) the matching open draft."""
+    if not allow_existing_draft:
+        require_new_release(repo, version)
+        return
+    tag_result = gh_api_raw(f'repos/{repo}/git/ref/tags/v{version}')
+    rel_result = gh_api_raw(f'repos/{repo}/releases/tags/v{version}')
+    for result in (tag_result, rel_result):
+        if result.returncode != 0 and 'HTTP 404' not in result.stderr:
+            raise RuntimeError('cannot establish release/tag state: ' + result.stderr)
+    if tag_result.returncode != 0 and rel_result.returncode != 0:
+        return
+    if tag_result.returncode != 0 or rel_result.returncode != 0:
+        raise RuntimeError('tag and release must both exist to recover an existing draft: v' + version)
+    release = json.loads(rel_result.stdout)
+    if release.get('draft') is not True or release.get('tag_name') != f'v{version}':
+        raise RuntimeError('existing release is not an open draft for v' + version)
+    if gh_json('api', f'repos/{repo}/commits/v{version}')['sha'] != sha:
+        raise RuntimeError('existing draft tag does not resolve to the candidate commit')
+
+
+def workspace_manifests(root=ROOT):
+    workspace = tomllib.loads((root / 'Cargo.toml').read_text())['workspace']
+    return [root / member / 'Cargo.toml' for member in workspace['members']]
+
+
+def verify_jobs_success(jobs):
+    if jobs['total_count'] > 100 or not jobs['jobs'] or any(j['conclusion'] != 'success' for j in jobs['jobs']):
+        raise RuntimeError('CI job failed, was skipped, or was not inspected')
+
+
 def select_runs(runs, sha):
     selected = {}
     # A later failed/running attempt must not be masked by an earlier success.
     for run in sorted(runs, key=lambda r: (r['run_number'], r.get('run_attempt', 1)), reverse=True):
-        workflow = Path(run['path']).name
+        workflow = Path(run['path'].split('@', 1)[0]).name
         if (workflow in WORKFLOWS and workflow not in selected and
                 run['head_sha'] == sha and run['head_branch'] == 'main' and run['event'] == 'push'):
             selected[workflow] = run
@@ -114,12 +149,47 @@ def verify_sdk(path, sha, version):
                 raise RuntimeError('SDK member hash mismatch: ' + name)
 
 
+def verify_prepared_assets_local(assets_dir, version):
+    """Validate exact prepared files, checksum sidecars and manifest consistency."""
+    assets_dir = Path(assets_dir)
+    entries = list(assets_dir.iterdir())
+    if any(not p.is_file() for p in entries):
+        raise RuntimeError('release assets directory contains a non-file entry')
+    files = {p.name: p for p in entries}
+    manifest_path = files.get('release-manifest.json')
+    if manifest_path is None:
+        raise RuntimeError('release-manifest.json is missing')
+    manifest = json.loads(manifest_path.read_text())
+    if manifest.get('version') != version or not isinstance(manifest.get('assets'), dict):
+        raise RuntimeError('release manifest version/assets mismatch')
+    listed = manifest['assets']
+    for name in listed:
+        if (Path(name).name != name or name in ('', '.', '..') or name == 'release-manifest.json'
+                or name.endswith('.sha256')):
+            raise RuntimeError('unsafe or reserved asset name: ' + repr(name))
+    expected_names = set(listed) | {'release-manifest.json'}
+    expected_files = expected_names | {name + '.sha256' for name in expected_names}
+    if set(files) != expected_files:
+        raise RuntimeError(
+            'asset inventory mismatch: missing='
+            + str(sorted(expected_files - set(files))) + ' extra=' + str(sorted(set(files) - expected_files)))
+    all_hashes = {**listed, 'release-manifest.json': digest(manifest_path)}
+    for name, expected in all_hashes.items():
+        if not re.fullmatch(r'[0-9a-f]{64}', expected) or digest(files[name]) != expected:
+            raise RuntimeError('asset hash mismatch: ' + name)
+        if files[name + '.sha256'].read_text() != f'{expected}  {name}\n':
+            raise RuntimeError('asset checksum sidecar mismatch: ' + name)
+    return manifest
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--sha', required=True)
     parser.add_argument('--version', required=True)
     parser.add_argument('--repo', default='21Z121Z1/LibLivePhoto')
     parser.add_argument('--wait-seconds', type=int, default=0, help='bounded wait for the exact-main workflows')
+    parser.add_argument('--allow-existing-draft', action='store_true',
+                        help='allow recovering an existing draft only when its tag resolves to --sha')
     args = parser.parse_args()
     if not re.fullmatch(r'[0-9a-f]{40}', args.sha) or not re.fullmatch(r'\d+\.\d+\.\d+', args.version):
         raise RuntimeError('full lowercase commit SHA and ordinary semantic version required')
@@ -128,19 +198,25 @@ def main():
     if not 0 <= args.wait_seconds <= 3600:
         raise RuntimeError('CI wait must be between 0 and 3600 seconds')
     actual = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
-    if actual != args.sha or gh_json('api', f'repos/{args.repo}/commits/main')['sha'] != args.sha:
-        raise RuntimeError('release candidate must be the current main head')
-    require_new_release(args.repo, args.version)
-    for path in (ROOT / 'crates').glob('*/Cargo.toml'):
-        if tomllib.loads(path.read_text())['package']['version'] != args.version:
+    status = subprocess.check_output(['git', 'status', '--porcelain', '--untracked-files=normal'],
+                                     cwd=ROOT, text=True).strip()
+    if actual != args.sha or status or gh_json('api', f'repos/{args.repo}/commits/main')['sha'] != args.sha:
+        raise RuntimeError('release candidate must be a clean checkout at the current main head')
+    require_new_or_matching_draft(args.repo, args.version, args.sha, args.allow_existing_draft)
+    manifests = workspace_manifests()
+    for path in manifests:
+        package = tomllib.loads(path.read_text())['package']
+        if package.get('publish') is False or package['version'] != args.version:
             raise RuntimeError('crate version mismatch: ' + str(path))
     runs = wait_for_ci(args.repo, args.sha, args.wait_seconds)
     if gh_json('api', f'repos/{args.repo}/commits/main')['sha'] != args.sha:
         raise RuntimeError('main changed while waiting for CI')
     for workflow, run in runs.items():
         jobs = gh_json('api', f'repos/{args.repo}/actions/runs/{run["id"]}/jobs?per_page=100')
-        if jobs['total_count'] > 100 or not jobs['jobs'] or any(j['conclusion'] != 'success' for j in jobs['jobs']):
-            raise RuntimeError('CI job failed, was skipped, or was not inspected: ' + workflow)
+        try:
+            verify_jobs_success(jobs)
+        except RuntimeError as error:
+            raise RuntimeError(f'{error}: {workflow}') from error
     out = ROOT / 'dist/release' / args.version
     out.mkdir(parents=True, exist_ok=False)
     assets = out / 'assets'
@@ -157,7 +233,7 @@ def main():
     receipt = json.loads(unique(crates, 'receipt.json').read_text())
     verify_identity(receipt, args.sha, args.version)
     archives = list(crates.rglob('*.crate'))
-    expected = {f'{p.parent.name}-{args.version}.crate' for p in (ROOT / 'crates').glob('*/Cargo.toml')}
+    expected = {f"{tomllib.loads(p.read_text())['package']['name']}-{args.version}.crate" for p in manifests}
     if {a.name for a in archives} != expected or len(archives) != len(expected):
         raise RuntimeError('crate archive set does not match the workspace')
     for archive in archives:
@@ -196,7 +272,10 @@ def main():
     manifest = {'version': args.version, 'implementation_sha': args.sha, 'assets': hashes,
                 'runs': {name: run['html_url'] for name, run in runs.items()},
                 'experimental': ['C/JNI', 'Android AAR', 'Swift/XCFramework', 'WASM']}
-    (assets / 'release-manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
+    manifest_path = assets / 'release-manifest.json'
+    manifest_path.write_text(json.dumps(manifest, indent=2) + '\n')
+    (assets / 'release-manifest.json.sha256').write_text(digest(manifest_path) + '  release-manifest.json\n')
+    verify_prepared_assets_local(assets, args.version)
     (out / 'notes.md').write_text(release_notes(args.repo, args.version, args.sha))
     print(json.dumps(manifest, indent=2))
 
