@@ -2,7 +2,7 @@
 """Provider controls/metadata-only/raw-block differential with owned test media."""
 import argparse,hashlib,json,shlex,struct,subprocess,tempfile
 from pathlib import Path
-from package_native import source_identity
+from package_native import cargo_target_dir, source_identity
 ROOT=Path(__file__).resolve().parents[1];SHA='12fb3cb8d1649a5621c55dcf99e416d32e4c4ab3'
 def run(args,**kw):
  r=subprocess.run(list(map(str,args)),text=True,capture_output=True,**kw)
@@ -66,7 +66,7 @@ def main():
  out=Path(tempfile.mkdtemp(prefix='metadata-diff-',dir=ROOT/'evidence/local'));build=a.reference_build.resolve()/'lib/core';link=shlex.split((build/'CMakeFiles/motion_photo_tests.dir/link.txt').read_text());ref=out/'reference'
  includes=['-I'+str(source/'lib/core/motion_photo/includes'),'-I'+str(source/'lib/core/third_party/image_io/includes'),'-I'+str(build)]
  if a.protobuf_include:includes.append('-I'+str(a.protobuf_include))
- run(['c++','-std=c++17',*includes,ROOT/'scripts/metadata_reference_probe.cc','-o',ref,*link[link.index('-o')+2:]],cwd=build);run(['cargo','build','--locked','-p','liblivephoto-cli'],cwd=ROOT);cli=ROOT/'target/debug/llp'
+ run(['c++','-std=c++17',*includes,ROOT/'scripts/metadata_reference_probe.cc','-o',ref,*link[link.index('-o')+2:]],cwd=build);run(['cargo','build','--locked','-p','liblivephoto-cli'],cwd=ROOT);cli=cargo_target_dir(ROOT)/'debug/llp'
  movie=(ROOT/'web/public/demo/motion.mp4').read_bytes();still=(ROOT/'web/public/demo/cover.jpg').read_bytes();legacy='xmlns:c="http://ns.google.com/photos/1.0/camera/" c:MicroVideo="1" c:MicroVideoVersion="1" c:MicroVideoOffset="'+str(len(movie))+'" c:MicroVideoPresentationTimestampUs="812500"';op='xmlns:o="http://ns.oplus.com/photo/1.0/camera/" o:OLivePhotoVersion="2" o:VideoLength="'+str(len(movie))+'" o:PrimaryPresentationTimestampUs="812500"'
  cases=[('ordinary.jpg',still,False),('google.jpg',(ROOT/'web/public/demo/motion-photo.jpg').read_bytes(),True),('ordinary.heic',(ROOT/'web/public/acceptance/still.heic').read_bytes(),False),('legacy.jpg',jpeg(xmp(legacy),movie),True),('legacy-metadata-only.jpg',jpeg(xmp(legacy)),True),('oplus.jpg',jpeg(xmp(op),movie),True),('oplus-metadata-only.jpg',jpeg(xmp(op)),True),('samsung-raw.jpg',still+sef(movie,106),True)]
  cases.extend([('legacy-canonical.jpg',jpeg(xmp(legacy.replace('c:','GCamera:').replace('xmlns:c=','xmlns:GCamera=')),movie),True),('oplus-canonical.jpg',jpeg(xmp(op.replace('o:','OpCamera:').replace('xmlns:o=','xmlns:OpCamera=')),movie),True),('oplus-metadata-only.heic',heic_xmp(xmp(op.replace('o:','OpCamera:').replace('xmlns:o=','xmlns:OpCamera='))),True)])

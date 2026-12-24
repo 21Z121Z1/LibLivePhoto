@@ -11,6 +11,7 @@ import json
 import platform
 import subprocess
 from pathlib import Path
+from package_native import cargo_target_dir
 from syntax_contracts import ROOT, FIXTURES, NativeCore
 from test_syntax_contracts import box, boxes
 
@@ -128,7 +129,7 @@ def main():
         return box(k,p)+box(b'stsz', bytes(8)+len(sizes).to_bytes(4,'big')+b''.join(n.to_bytes(4,'big') for n in sizes))
     save('aac-mixed-sizes.mov', rewrite(indexed, mixed))
     library_name = {'Darwin':'liblivephoto_native.dylib', 'Windows':'livephoto_native.dll'}.get(platform.system(), 'liblivephoto_native.so')
-    core = NativeCore(ROOT/'target/debug'/library_name)
+    core = NativeCore(cargo_target_dir(ROOT)/'debug'/library_name)
     cases = []
     def fact(path, value): return {'path':path.split('.') if isinstance(path,str) else path, 'value':value}
     def case(id, request, primary, success=True, expect=None, movie=None, golden=False):
