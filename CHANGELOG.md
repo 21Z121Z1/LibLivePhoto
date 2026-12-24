@@ -2,7 +2,15 @@
 
 [简体中文](CHANGELOG.zh-CN.md)
 
-## Unreleased
+## 0.2.0 — 2026-12-24
+
+Release convergence and correctness hardening over the unreleased work below:
+
+- Fix silent color-field and metadata handling during build and conversion (conformance failures now block conversion; Edit List removal preserves sample timing; gained/rounded photo-time checks and orientation/dialect policies are enforced explicitly).
+- Make metadata edits preserve JPEG MPF and Gain Map payloads, and keep repeated Android saves byte-identical.
+- Improve parser and stream-reader robustness against malformed or truncated JPEG/SEF/box structures, harden JNI/native/Android descriptor lifecycle and bounds, and fix Swift bridge `photoTime` decoding.
+- Honor `CARGO_TARGET_DIR` (including relative paths) across packaging, verification and differential scripts.
+- Require exact-`main` SHA verification and unfiltered `push` CI on `main` for all four release-gate workflows; remove the one-time `v0.1.0` push-publish workflow and add loopback sparse-registry publication idempotency/recovery tests.
 
 - `llp build --target apple-pvt` writes an Apple `.pvt` directory from a Live Photo
   pair or another supported input. `llp parse` and `llp check` read that directory.
@@ -57,9 +65,9 @@ The 0.1.0 record summarizes completed device testing. [Compatibility](docs/COMPA
 
 ## Compatibility policy
 
-For the supported Rust core and `llp`, patch releases in 0.1.x preserve public
+For the supported Rust core and `llp`, patch releases in 0.2.x preserve public
 source compatibility and existing CLI option/JSON field meanings. Breaking
 changes require a new minor version. JSON consumers must accept additional
 fields and diagnostics; human-readable messages are not stable identifiers.
-The minimum Rust version remains 1.88 throughout 0.1.x. Experimental bindings,
+The minimum Rust version remains 1.88 throughout 0.2.x. Experimental bindings,
 `experimental-vendors` and `xdremux-compat` are outside this guarantee and will document incompatible changes.

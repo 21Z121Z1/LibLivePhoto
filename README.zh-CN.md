@@ -108,7 +108,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 - 轨道重封装要求输入为非分片 MP4 或 MOV，且不含顶层 `sidx` 盒。
 - 旧内存快照路径上限为 128 MiB，Android 服务为 32 MiB。受支持的单文件流式路径上限为 2 GiB；元数据与客户端响应预算仍独立。
-- 0.1 系列正式支持 Rust 核心库和 `llp`。
+- 0.2 系列正式支持 Rust 核心库和 `llp`。
   C/JNI、Android AAR、Swift、WASM 绑定和 `xdremux-compat` 仍处于实验阶段。
 
 ## 文档与许可

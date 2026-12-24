@@ -2,14 +2,14 @@
 
 [English](RELEASING.md)
 
-0.1 系列正式支持 Rust 核心和 `llp`。各平台绑定处于实验阶段。见 [0.1.x 兼容性约定](../CHANGELOG.zh-CN.md#兼容性约定)。
+0.2 系列正式支持 Rust 核心和 `llp`。各平台绑定处于实验阶段。见 [0.2.x 兼容性约定](../CHANGELOG.zh-CN.md#兼容性约定)。
 
 ## 安装
 
 从 GitHub 发布标签构建 CLI：
 
 ```sh
-cargo install --git https://github.com/21Z121Z1/LibLivePhoto.git --tag v0.1.0 --locked liblivephoto-cli
+cargo install --git https://github.com/21Z121Z1/LibLivePhoto.git --tag v0.2.0 --locked liblivephoto-cli
 llp version
 ```
 
@@ -17,11 +17,11 @@ llp version
 
 ```toml
 [dependencies]
-liblivephoto = "0.1.0"
+liblivephoto = "0.2.0"
 ```
 
 ```sh
-cargo install --locked liblivephoto-cli --version 0.1.0
+cargo install --locked liblivephoto-cli --version 0.2.0
 llp version
 ```
 
@@ -29,7 +29,7 @@ llp version
 
 ## 验证候选版本
 
-工作区打包需要 Python 3.11+ 和 Cargo 1.90+，最低版本测试使用 Rust 1.88.0。以下命令在干净的仓库根目录执行：
+工作区打包需要 Python 3.11+ 和 Cargo 1.90.0（与 CI 打包及 `PACKAGING_TOOLCHAIN` 一致；更新版 Cargo 的 dry-run 归档暂存路径不同），最低版本测试使用 Rust 1.88.0。以下命令在干净的仓库根目录执行：
 
 ```sh
 cargo +1.88.0 test --locked --workspace --all-targets --all-features
@@ -37,7 +37,7 @@ cargo fmt --all --check
 cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 python3 scripts/check_markdown_links.py
 python3 scripts/check_translations.py
-cargo run --locked --manifest-path tools/xtask/Cargo.toml -- verify-crates
+cargo +1.90.0 run --locked --manifest-path tools/xtask/Cargo.toml -- verify-crates
 ```
 
 `verify-crates` 模拟发布工作区，解包六个 crate，再运行测试与示例、doctest、rustdoc、独立 Rust 转换程序和 CLI 安装。依赖覆盖指向解包后的源码。注册表发布后再单独验证纯注册表安装。检查尚未提交的改动时可用 `--allow-dirty`。

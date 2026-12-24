@@ -2,14 +2,14 @@
 
 [简体中文](RELEASING.zh-CN.md)
 
-The supported 0.1 interfaces are the Rust core and `llp`. Platform bindings are experimental. See the [0.1.x compatibility policy](../CHANGELOG.md#compatibility-policy).
+The supported 0.2 interfaces are the Rust core and `llp`. Platform bindings are experimental. See the [0.2.x compatibility policy](../CHANGELOG.md#compatibility-policy).
 
 ## Install
 
 To build the CLI from the GitHub release tag:
 
 ```sh
-cargo install --git https://github.com/21Z121Z1/LibLivePhoto.git --tag v0.1.0 --locked liblivephoto-cli
+cargo install --git https://github.com/21Z121Z1/LibLivePhoto.git --tag v0.2.0 --locked liblivephoto-cli
 llp version
 ```
 
@@ -17,11 +17,11 @@ For a version published on crates.io, add the dependency or install the CLI:
 
 ```toml
 [dependencies]
-liblivephoto = "0.1.0"
+liblivephoto = "0.2.0"
 ```
 
 ```sh
-cargo install --locked liblivephoto-cli --version 0.1.0
+cargo install --locked liblivephoto-cli --version 0.2.0
 llp version
 ```
 
@@ -29,7 +29,7 @@ Check the SHA-256 file for the host SDK archive before use. [Native SDK](NATIVE_
 
 ## Verify the candidate
 
-Use Python 3.11+ and Cargo 1.90+ for workspace packaging and a Rust 1.88.0 toolchain for the minimum-version tests. Run these checks from a clean repository root:
+Use Python 3.11+ and Cargo 1.90.0 (matching CI packaging and `PACKAGING_TOOLCHAIN`; newer Cargo dry-run staging paths differ) for workspace packaging and a Rust 1.88.0 toolchain for the minimum-version tests. Run these checks from a clean repository root:
 
 ```sh
 cargo +1.88.0 test --locked --workspace --all-targets --all-features
@@ -37,7 +37,7 @@ cargo fmt --all --check
 cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 python3 scripts/check_markdown_links.py
 python3 scripts/check_translations.py
-cargo run --locked --manifest-path tools/xtask/Cargo.toml -- verify-crates
+cargo +1.90.0 run --locked --manifest-path tools/xtask/Cargo.toml -- verify-crates
 ```
 
 `verify-crates` dry-runs workspace publication, extracts the six crate archives, and runs tests and examples, doctests, rustdoc, an external Rust converter, and CLI installation. Local dependency patches point to the extracted archives. Registry-only installation runs after registry publication. Use `--allow-dirty` for a working-tree check.

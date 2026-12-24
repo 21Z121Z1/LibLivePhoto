@@ -30,7 +30,7 @@ The default Rust input budget is 256 MiB. The separate CLI/shared interface uses
 128 MiB. Parsing is not streaming. Native playback, editing and Gallery acceptance
 depend on the host, format and device.
 
-The 0.1.x Rust API preserves source compatibility across patch releases. Breaking
+The 0.2.x Rust API preserves source compatibility across patch releases. Breaking
 changes use a new minor version. The opt-in `xdremux-compat` feature and platform
 bindings remain experimental.
 

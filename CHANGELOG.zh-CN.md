@@ -2,7 +2,15 @@
 
 [English](CHANGELOG.md)
 
-## 未发布
+## 0.2.0 — 2026-12-24
+
+在下述此前未发布工作的基础上，进行发布收敛与正确性加固：
+
+- 修复 build 与转换中的色彩字段及元数据处理（conformance 失败会阻止转换；移除 Edit List 时保持 sample 时间；严格执行照片时间取整/丢失检查与方向、方言策略）。
+- 元数据编辑保留 JPEG MPF 与 Gain Map 载荷，Android 重复保存产物字节保持一致。
+- 提升解析器与流式读取器对畸形或截断 JPEG/SEF/box 结构的健壮性，加固 JNI/native/Android 文件描述符生命周期与边界，并修正 Swift bridge `photoTime` 解码。
+- 在打包、验证与差分脚本中支持 `CARGO_TARGET_DIR`（含相对路径）。
+- 四组发布门禁工作流要求精确 `main` SHA 校验以及 `main` 上无路径过滤的 `push` CI；移除一次性的 `v0.1.0` push 发布工作流，新增本地回环稀疏 registry 发布幂等/恢复测试。
 
 - `llp build --target apple-pvt` 可从实况照片配对或其他受支持输入写出 Apple `.pvt` 目录。`llp parse` 和 `llp check` 可以读取该目录。已有配对保留原字节。新配对使用 `--pair-id` 和现有 Apple 静图/视频写入器。不宣称 Photos 可以导入。
 
@@ -44,4 +52,4 @@ Rust 核心与 `llp` CLI 的首个普通版本。GitHub Releases 提供源码和
 
 ## 兼容性约定
 
-正式支持的 Rust 核心和 `llp` 在 0.1.x 补丁版本中保持公开源码兼容，以及已有 CLI 选项/JSON 字段含义。不兼容改动使用新的次版本。JSON 消费程序必须接受新增字段和诊断；面向人的消息不是稳定标识符。0.1.x 期间最低 Rust 版本保持 1.88。实验绑定与 `xdremux-compat` 不在此保证内，其不兼容改动会另行说明。
+正式支持的 Rust 核心和 `llp` 在 0.2.x 补丁版本中保持公开源码兼容，以及已有 CLI 选项/JSON 字段含义。不兼容改动使用新的次版本。JSON 消费程序必须接受新增字段和诊断；面向人的消息不是稳定标识符。0.2.x 期间最低 Rust 版本保持 1.88。实验绑定与 `xdremux-compat` 不在此保证内，其不兼容改动会另行说明。

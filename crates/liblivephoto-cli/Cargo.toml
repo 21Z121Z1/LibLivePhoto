@@ -1,6 +1,6 @@
 [package]
 name = "liblivephoto-cli"
-version = "0.1.0"
+version = "0.2.0"
 edition.workspace = true
 rust-version.workspace = true
 readme = "README.md"
@@ -12,8 +12,8 @@ description = "Inspect, extract, build and check Live Photos and Motion Photos"
 name = "llp"
 path = "src/main.rs"
 [dependencies]
-liblivephoto = { path = "../liblivephoto", version = "0.1.0" }
-liblivephoto-interface = { path = "../liblivephoto-interface", version = "0.1.0" }
+liblivephoto = { path = "../liblivephoto", version = "0.2.0" }
+liblivephoto-interface = { path = "../liblivephoto-interface", version = "0.2.0" }
 serde_json = "1.0"
 [lints]
 workspace = true

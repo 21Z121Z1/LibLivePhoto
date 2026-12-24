@@ -1,6 +1,6 @@
 [package]
 name = "liblivephoto"
-version = "0.1.0"
+version = "0.2.0"
 edition.workspace = true
 rust-version.workspace = true
 readme = "README.md"
@@ -12,7 +12,7 @@ description = "Portable resource-based Live Photo and Motion Photo format librar
 [dependencies]
 quick-xml = "0.42"
 serde_json = "1.0"
-liblivephoto-format = { version = "0.1.0", path = "../liblivephoto-format" }
+liblivephoto-format = { version = "0.2.0", path = "../liblivephoto-format" }
 
 [features]
 default = []
