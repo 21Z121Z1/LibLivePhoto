@@ -518,7 +518,12 @@ def update_distribution_notes(text, status, summary, verification=None):
 
 def update_local_registry_status(directory, version, sha, status, summary, verification):
     assets = Path(directory) / 'assets'
-    manifest = verify_prepared_assets_local(assets, version)
+    # verify_registry.py writes its receipt straight into assets/ before the
+    # manifest knows about it. Ignore those two transient names for the
+    # initial inventory check (they may be unlisted or stale); the closing
+    # strict verification below runs only after they match the new manifest.
+    receipt_files = ('registry-verification.json', 'registry-verification.json.sha256')
+    manifest = verify_prepared_assets_local(assets, version, transient=receipt_files)
     receipt = {
         'version': version,
         'implementation_sha': sha,

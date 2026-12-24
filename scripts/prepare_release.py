@@ -205,10 +205,16 @@ def verify_sdk(path, sha, version):
                 raise RuntimeError('SDK member hash mismatch: ' + name)
 
 
-def verify_prepared_assets_local(assets_dir, version):
-    """Validate exact prepared files, checksum sidecars and manifest consistency."""
+def verify_prepared_assets_local(assets_dir, version, transient=()):
+    """Validate exact prepared files, checksum sidecars and manifest consistency.
+
+    Names in ``transient`` (for example the receipt written by
+    verify_registry.py before the manifest is updated) are ignored entirely.
+    Callers must re-verify without ``transient`` once final digests are listed.
+    """
+    transient = set(transient)
     assets_dir = Path(assets_dir)
-    entries = list(assets_dir.iterdir())
+    entries = [p for p in assets_dir.iterdir() if p.name not in transient]
     if any(not p.is_file() for p in entries):
         raise RuntimeError('release assets directory contains a non-file entry')
     files = {p.name: p for p in entries}
@@ -218,7 +224,7 @@ def verify_prepared_assets_local(assets_dir, version):
     manifest = json.loads(manifest_path.read_text())
     if manifest.get('version') != version or not isinstance(manifest.get('assets'), dict):
         raise RuntimeError('release manifest version/assets mismatch')
-    listed = manifest['assets']
+    listed = {name: expected for name, expected in manifest['assets'].items() if name not in transient}
     for name in listed:
         if (Path(name).name != name or name in ('', '.', '..') or name == 'release-manifest.json'
                 or name.endswith('.sha256')):

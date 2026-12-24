@@ -1013,6 +1013,28 @@ class CratePublishTests(unittest.TestCase):
             verify_prepared_assets_local(out / 'assets', '0.2.0')
             self.assertFalse((out / 'assets/registry-verification.json').exists())
 
+    def test_update_local_registry_status_accepts_preexisting_verify_receipt(self):
+        # verify_registry.py writes assets/registry-verification.json before the
+        # manifest lists it; the first inventory check must not reject it.
+        with tempfile.TemporaryDirectory() as tmp:
+            out = write_prepared_fixture(Path(tmp), SHA, '0.2.0')
+            verify_receipt = {'status': 'published_and_verified', 'external_rust_consumer': 'passed'}
+            (out / 'assets/registry-verification.json').write_text(json.dumps(verify_receipt))
+            ok_summary = {'upload_attempted': True, 'status': 'all_present',
+                          'crates': [{'name': c['name'], 'version': '0.2.0', 'action': 'published'} for c in self.crates]}
+            publish_release.update_local_registry_status(out, '0.2.0', SHA, 'published_and_verified',
+                                                         ok_summary, verify_receipt)
+            verify_prepared_assets_local(out / 'assets', '0.2.0')
+            self.assertEqual(json.loads((out / 'assets/registry-verification.json').read_text()), verify_receipt)
+            self.assertFalse(list((out / 'assets').glob('.*.staged')))
+            # A non-passing status must discard a pre-existing passing receipt too.
+            (out / 'assets/registry-verification.json').write_text(json.dumps(verify_receipt))
+            (out / 'assets/registry-verification.json.sha256').unlink()
+            publish_release.update_local_registry_status(out, '0.2.0', SHA, 'partial', ok_summary, None)
+            verify_prepared_assets_local(out / 'assets', '0.2.0')
+            self.assertFalse((out / 'assets/registry-verification.json').exists())
+            self.assertFalse(list((out / 'assets').glob('.*.staged')))
+
     def test_main_without_upload_crates_is_pure_read_only(self):
         argv = ['publish_release.py', '--mode', 'registry', '--sha', SHA, '--version', '0.2.0']
         summary = {'upload_attempted': False, 'status': 'not_attempted', 'crates': []}
