@@ -370,7 +370,8 @@ fn splice(jpeg: &[u8], change: Range<usize>, bytes: &[u8]) -> Result<Vec<u8>> {
                         .checked_add(offset)
                         .filter(|v| *v < jpeg.len())
                         .ok_or(Error::InvalidStill)?;
-                    let mapped = map_position(absolute, &change, bytes.len())?
+                    let mapped_absolute = map_position(absolute, &change, bytes.len())?;
+                    let mapped = mapped_absolute
                         .checked_sub(new_tiff)
                         .ok_or(Error::InvalidStill)?;
                     put_u32(
@@ -379,6 +380,19 @@ fn splice(jpeg: &[u8], change: Range<usize>, bytes: &[u8]) -> Result<Vec<u8>> {
                         u32::try_from(mapped).map_err(|_| Error::InvalidStill)?,
                         le,
                     )?;
+                    // Keep secondary directory size consistent with the physical
+                    // secondary JPEG at its remapped SOI. Non-SOI positions are left
+                    // untouched so validation rejects them instead of repairing data.
+                    if let Some(tail) = output.get(mapped_absolute..) {
+                        if let Ok(physical_len) = liblivephoto_format::jpeg_image_end(tail, 0) {
+                            put_u32(
+                                &mut output,
+                                new_tiff + mp + 4,
+                                u32::try_from(physical_len).map_err(|_| Error::InvalidStill)?,
+                                le,
+                            )?;
+                        }
+                    }
                 } else {
                     if mp != start {
                         return Err(Error::InvalidStill);
@@ -526,14 +540,26 @@ pub(crate) fn prepare_motion_still(jpeg: &[u8]) -> Result<(&[u8], Vec<MotionPhot
         }
         padding = usize::try_from(primary.padding).map_err(|_| Error::InvalidStill)?;
     }
-    let unpadded_end = items.iter().skip(1).try_fold(jpeg_end, |end, item| {
+    let mut unpadded_end = jpeg_end;
+    for item in items.iter_mut().skip(1) {
         if item.semantic.eq_ignore_ascii_case("MotionPhoto") || item.padding != 0 {
             return Err(Error::InvalidStill);
         }
-        end.checked_add(usize::try_from(item.length).map_err(|_| Error::InvalidStill)?)
-            .filter(|&end| end <= jpeg.len())
-            .ok_or(Error::InvalidStill)
-    })?;
+        let end = unpadded_end;
+        let declared = end
+            .checked_add(usize::try_from(item.length).map_err(|_| Error::InvalidStill)?)
+            .filter(|&e| e <= jpeg.len());
+        let next = match liblivephoto_format::jpeg_image_end(jpeg, end).ok() {
+            Some(physical) if physical > end && declared.is_none_or(|d| d >= physical) => {
+                // Oversize declared length includes non-JPEG slack after EOI; bound by
+                // the physical JPEG and write an exact tight Item:Length in outputs.
+                item.length = u64::try_from(physical - end).map_err(|_| Error::InvalidStill)?;
+                physical
+            }
+            _ => declared.ok_or(Error::InvalidStill)?,
+        };
+        unpadded_end = next;
+    }
     let padded_end = unpadded_end
         .checked_add(padding)
         .ok_or(Error::InvalidStill)?;
